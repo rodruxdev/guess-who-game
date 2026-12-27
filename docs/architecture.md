@@ -122,6 +122,14 @@ Time, randomness, storage and the rival are passed in. Tests can replay the same
 **Loading and fallback.**
 The 3D code loads after the first screen. Without WebGL, the same props go to a flat board.
 
+## Tests
+
+| Where | What it checks |
+|---|---|
+| `src/**/*.test.ts` | The rules, the rival, the session and the calculations of the board, without a browser. |
+| `src/app/*.test.tsx` | The screens and dialogs, with the flat board. |
+| `e2e` | Three full games in a real browser: the built game, the 3D board, the real rival and an accessibility check. |
+
 ## What to keep
 
 - The rules without a screen, network or clock, and their test of 300 random games.
@@ -148,13 +156,6 @@ These get in the way of friend rooms and the real AI.
 |---|---|---|---|
 | 6 | `createGameSession` is one function of about 330 lines that handles the cards, pictures, rival, saves and game life. | Move the card drawing and the rival's turn into their own files. | Medium |
 | 7 | `GameScreen.tsx` has 473 lines: focus, keyboard, drafts, dialogs, unread messages and two button layouts. Timers, mute and report would end up here too. | Extract the focus logic into a hook, and the step buttons and dialogs into components. | Medium |
-
-### Tests
-
-| # | Problem | Suggested change | Size |
-|---|---|---|---|
-| 11 | No automated test opens the 3D board. Its calculations are tested, but the app tests use the flat board. | One browser test that plays a full turn on the real board. | Medium |
-| 12 | Accessibility was checked by hand and with component tests only. | Add an automatic accessibility check to that browser test. | Small |
 
 ### Can wait
 
@@ -183,6 +184,5 @@ I wouldn't move the folders before the server exists. Until then it would add se
 
 ## Suggested order
 
-1. Number 11, so the bigger changes have a safety net.
-2. Numbers 6 and 7.
-3. Decide the hosting, then do 1 and 2 together with the server.
+1. Numbers 6 and 7.
+2. Decide the hosting, then do 1 and 2 together with the server.

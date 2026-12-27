@@ -37,13 +37,15 @@ describe("home", () => {
   it("changes the language, the page's lang and the rival's language, and remembers it", async () => {
     const { user, session } = await openApp();
     expect(document.documentElement.lang).toBe("en");
-    await user.click(button("Español"));
+    // The name has the text that is shown, for people who control the page with their voice.
+    expect(button("es, Español")).toHaveTextContent("es");
+    await user.click(button("es, Español"));
     expect(button(/Jugar contra la IA/)).toBeVisible();
-    expect(button("Español")).toHaveAttribute("aria-pressed", "true");
+    expect(button("es, Español")).toHaveAttribute("aria-pressed", "true");
     expect(document.documentElement.lang).toBe("es");
     expect(session.getSnapshot().language).toBe("es");
     expect(localStorage.getItem(LANGUAGE_KEY)).toBe("es");
-    await user.click(button("Português"));
+    await user.click(button("pt, Português"));
     expect(button(/Jogar contra a IA/)).toBeVisible();
   });
 });

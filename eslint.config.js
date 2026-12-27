@@ -106,12 +106,12 @@ const borders = [
 ].flat(Infinity);
 
 export default defineConfig([
-  globalIgnores(["dist", "coverage", "design"]),
+  globalIgnores(["dist", "coverage", "design", "playwright-report", "test-results"]),
   {
     linterOptions: { reportUnusedDisableDirectives: "error" },
   },
   {
-    files: ["*.config.js"],
+    files: ["*.config.js", "scripts/*.js"],
     extends: [js.configs.recommended],
     languageOptions: { globals: globals.node },
   },
