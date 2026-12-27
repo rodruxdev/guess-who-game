@@ -137,6 +137,11 @@ export const en = {
     refused: "That can't be sent now. Check whose turn it is.",
     tooLong: "That message is too long. Make it shorter.",
   },
+  otherTab: {
+    title: "The game is open in another tab",
+    text: "You can only play in one tab at a time. If you play here, the other tab stops. An unfinished game is kept.",
+    playHere: "Play here",
+  },
   crash: {
     title: "Something went wrong",
     text: "The game stopped working. Reload the page to go on.",

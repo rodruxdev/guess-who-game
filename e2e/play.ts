@@ -9,13 +9,13 @@ const OTHER_SITES =
 const isFromOtherSites = (message: ConsoleMessage): boolean =>
   OTHER_SITES.test(message.text()) || OTHER_SITES.test(message.location().url);
 
-/** Any other error in the page fails the test, even if the game goes on. */
+/** Any other error, in any tab, fails the test, even if the game goes on. */
 export const test = base.extend<{ pageErrors: string[] }>({
   pageErrors: [
-    async ({ page }, run) => {
+    async ({ context }, run) => {
       const errors: string[] = [];
-      page.on("pageerror", (error) => errors.push(String(error)));
-      page.on("console", (message) => {
+      context.on("weberror", (error) => errors.push(String(error.error())));
+      context.on("console", (message) => {
         if (message.type() === "error" && !isFromOtherSites(message)) errors.push(message.text());
       });
       await run(errors);

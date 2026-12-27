@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ErrorBoundary, GameApp } from "./app";
+import { ErrorBoundary, GameApp, OneTab } from "./app";
 import { createAvatarAdapter } from "./characters";
 import { createI18n, detectLanguage } from "./i18n";
 import { createScriptedRival } from "./rival";
@@ -28,7 +28,9 @@ function Game() {
 
 const App = () => (
   <ErrorBoundary onError={reportError} hasUnfinishedGame={hasUnfinishedGame}>
-    <Game />
+    <OneTab>
+      <Game />
+    </OneTab>
   </ErrorBoundary>
 );
 

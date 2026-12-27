@@ -7,7 +7,7 @@ Delivery: pull requests stacked on 13. Never merged or deployed by the agent. No
 
 - S1. "I want you to do 1, 3, 4 and 5. 2 is fine. The person that sees the screen is the player." So `player` always means the person looking at the screen, in every version of the session.
 - S2. "But besides that I do want to do from 6 to 12 from the list of improvements in @docs/architecture.md and I also want the small changes that are named there."
-- S3. Item 1: "Keep the `GameSession` interface, let actions finish later, and write two versions: local and remote." The remote one must not depend on a hosting provider or a socket library, because hosting isn't decided. A server is not part of this work.
+- S3. Item 1, as corrected by the user in L12: only one tab of the browser plays at a time. "If the game is open in another tab, do like Whatsapp that blocks both tabs and ask you to use just one tab in the browser for that page as you are playing." No backend work: "I want to discuss it first."
 - S4. Item 3: "One zod schema for actions, with length limits, used by both sides."
 - S5. Item 4: "Stop waiting after some seconds and show the retry button that already exists."
 - S6. Item 5: "Report a safe error code, and add an error screen for the whole app." A report never holds the rival's character or raw error text.
@@ -34,7 +34,7 @@ Delivery: pull requests stacked on 13. Never merged or deployed by the agent. No
 - [x] T3 | S9, S10, S11, S14 | delegated | Shared code in its place, no leftovers, new keys, borders enforced | PR 16
 - [x] T4 | S12, S13, S15-S20 | delegated | Few real browser tests with an accessibility check, their own CI, the light command, `CLAUDE.md` | PR 17
 - [x] T5 | S7, S8 | delegated | Split `gameSession.ts` and `GameScreen.tsx` | PR 18
-- [ ] T6 | S1, S3 | delegated | Session contract with a local and a remote version | PR 19
+- [x] T6 | S1, S3 | inline | Only one tab plays at a time | PR 19
 - [ ] T7 | S1-S21 | inline | Update `docs/architecture.md`, leave only the actual structure in it at the end, play the final result, close | with each PR
 
 ## Log

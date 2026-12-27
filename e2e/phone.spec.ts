@@ -14,7 +14,7 @@ import {
 // Without motion the board only draws when something changes, which is lighter for the computer.
 test.use({ ...devices["Pixel 7"], reducedMotion: "reduce" });
 
-test("plays on a phone and goes on after a reload", async ({ page }) => {
+test("plays on a phone and goes on after a reload and in another tab", async ({ page, context }) => {
   const chat = chatOf(page);
   const openChat = button(page, /^(Ask a question|Answer the rival|Open the chat|Read the answer)/);
   const cardsUp = page.getByText("You: 23 up").filter({ visible: true });
@@ -43,6 +43,22 @@ test("plays on a phone and goes on after a reload", async ({ page }) => {
   await expect(cardsUp).toBeVisible();
 
   await page.reload();
+  await button(page, "Continue game").tap();
+  await expect(cardsUp).toBeVisible();
+
+  // Only one tab plays: the new one asks first, and then this one stops.
+  const blocked = "The game is open in another tab";
+  const otherTab = await context.newPage();
+  await otherTab.goto("./");
+  await expect(otherTab.getByRole("heading", { name: blocked })).toBeVisible();
+  await expect(cardsUp).toBeVisible();
+  await expectAccessible(otherTab);
+  await button(otherTab, "Play here").tap();
+  await expect(page.getByRole("heading", { name: blocked })).toBeVisible();
+  await button(otherTab, "Continue game").tap();
+  await expect(otherTab.getByText("You: 23 up").filter({ visible: true })).toBeVisible();
+  // Once it closes, this one goes on without being asked.
+  await otherTab.close();
   await button(page, "Continue game").tap();
   await expect(cardsUp).toBeVisible();
   await openChat.tap();
