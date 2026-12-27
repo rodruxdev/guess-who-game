@@ -1,0 +1,71 @@
+import { useMemo } from "react";
+import { useTranslation } from "react-i18next";
+import type { Character } from "../../characters";
+import type { GameView } from "../../game";
+import { BoardScene, type BoardSceneProps, CARD_COUNT, pickLayout } from "../../scene";
+import { useReducedMotion, useWindowSize } from "../hooks";
+
+export interface BoardProps {
+  /** Null before a game: the board shows cards without anyone on them. */
+  view: GameView | null;
+  characters: readonly Character[];
+  picked: string | null;
+  isSmall: boolean;
+  onToggleCard: (position: number) => void;
+}
+
+const EMPTY_CARDS = Array.from({ length: CARD_COUNT }, (_, position) => ({
+  id: String(position),
+  name: "?",
+  pictureUrl: null,
+  down: [2, 8, 15, 21].includes(position),
+}));
+const EMPTY_RIVAL = EMPTY_CARDS.map((_, position) => ({ down: [1, 9, 16].includes(position) }));
+const ALL: ReadonlySet<number> = new Set(EMPTY_CARDS.keys());
+const NONE: ReadonlySet<number> = new Set();
+
+/** Turns the player's view into the props of the scene. Loaded apart from the first screen. */
+export default function Board({ view, characters, picked, isSmall, onToggleCard }: BoardProps) {
+  const { t } = useTranslation();
+  const reducedMotion = useReducedMotion();
+  const { width, height } = useWindowSize();
+
+  const cards = useMemo(() => {
+    if (!view) return EMPTY_CARDS;
+    const byId = new Map(characters.map((character) => [character.id, character]));
+    return view.own.cards.map(({ character: id, down }) => {
+      const character = byId.get(id);
+      return { id, down, name: character?.name ?? "", pictureUrl: character?.pictureUrl ?? null };
+    });
+  }, [view, characters]);
+  const rivalCards = useMemo(
+    () => (view ? view.other.down.map((down) => ({ down })) : EMPTY_RIVAL),
+    [view],
+  );
+  const strings = useMemo<BoardSceneProps["strings"]>(
+    () => ({
+      playerBoard: t("board.yours"),
+      cardLabel: (name, down) => t(down ? "board.cardDown" : "board.cardUp", { name }),
+      rivalBoard: (up, total) => t("board.rival", { up, total }),
+      up: t("board.up"),
+      down: t("board.down"),
+    }),
+    [t],
+  );
+  const highlighted = cards.findIndex(({ id }) => id === picked);
+
+  return (
+    <BoardScene
+      cards={cards}
+      rivalCards={rivalCards}
+      clickable={view && view.phase !== "ended" ? ALL : NONE}
+      onToggleCard={onToggleCard}
+      highlighted={highlighted === -1 ? null : highlighted}
+      turn={view && view.phase !== "choosing" && view.phase !== "ended" ? view.turn : null}
+      view={!view ? "home" : view.phase === "choosing" ? "choose" : "game"}
+      layout={isSmall ? pickLayout(width, height) : "desktop"}
+      reducedMotion={reducedMotion}
+      strings={strings}
+    />
+  );
+}

@@ -1,0 +1,120 @@
+import { useEffect, useLayoutEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
+import type { ChatMessage } from "../../session";
+import { FallingTile } from "../ui/icons";
+import { messageText } from "./messageText";
+
+interface Props {
+  messages: readonly ChatMessage[];
+  isTyping: boolean;
+}
+
+const NEAR_THE_END_PX = 48;
+
+export function MessageList({ messages, isTyping }: Props) {
+  const { t } = useTranslation();
+  const list = useRef<HTMLDivElement>(null);
+  /** Someone reading older messages is not moved. */
+  const followsEnd = useRef(true);
+
+  const toEnd = () => {
+    if (followsEnd.current && list.current) list.current.scrollTop = list.current.scrollHeight;
+  };
+  useLayoutEffect(toEnd, [messages.length, isTyping]);
+  useEffect(() => {
+    if (!list.current || typeof ResizeObserver === "undefined") return;
+    // The on-screen keyboard and longer controls make the list shorter.
+    const observer = new ResizeObserver(toEnd);
+    observer.observe(list.current);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div
+      ref={list}
+      role="log"
+      aria-label={t("game.chat")}
+      aria-live="polite"
+      tabIndex={0}
+      onScroll={({ currentTarget: { scrollHeight, scrollTop, clientHeight } }) => {
+        followsEnd.current = scrollHeight - scrollTop - clientHeight < NEAR_THE_END_PX;
+      }}
+      className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-5 pt-3 pb-2 -outline-offset-3 small:px-4"
+    >
+      <div className="mx-auto mt-auto flex w-full max-w-[680px] flex-col">
+        <p className="self-center px-4 text-center text-sm text-muted">{t("game.intro")}</p>
+        {messages.map((message, index) => {
+          const { role } = message;
+          if (role === "system") {
+            return (
+              <p key={message.id} className="mt-3 self-center px-4 text-center text-sm text-muted">
+                {messageText(t, message)}
+              </p>
+            );
+          }
+          return (
+            <Bubble
+              key={message.id}
+              isMine={role === "player"}
+              isFirst={messages[index - 1]?.role !== role}
+              isLast={messages[index + 1]?.role !== role && !(isTyping && !messages[index + 1])}
+              isInvalid={"status" in message && message.status === "invalid"}
+              text={messageText(t, message)}
+            />
+          );
+        })}
+        {isTyping && (
+          <div className="mt-3 flex items-end gap-2">
+            <Avatar />
+            <div className="flex h-10 items-center gap-1.5 rounded-lg rounded-bl-[2px] bg-mist px-4">
+              <span className="sr-only">{t("game.typing")}</span>
+              {[0, 150, 300].map((delay) => (
+                <span
+                  key={delay}
+                  aria-hidden="true"
+                  style={{ animationDelay: `${delay}ms` }}
+                  className="size-2 animate-dot rounded-full bg-muted"
+                />
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const Avatar = () => (
+  <span className="grid size-9 flex-none place-items-center rounded-md bg-orange text-ink">
+    <FallingTile className="size-6" />
+  </span>
+);
+
+interface BubbleProps {
+  isMine: boolean;
+  isFirst: boolean;
+  isLast: boolean;
+  isInvalid: boolean;
+  text: string;
+}
+
+function Bubble({ isMine, isFirst, isLast, isInvalid, text }: BubbleProps) {
+  const { t } = useTranslation();
+  const gap = isFirst ? "mt-3" : "mt-[3px]";
+  return (
+    <div className={`flex max-w-[85%] items-end gap-2 ${gap} ${isMine ? "self-end" : "self-start"}`}>
+      {!isMine && (isLast ? <Avatar /> : <span className="w-9 flex-none" />)}
+      <div
+        className={`min-w-0 rounded-lg px-3.5 py-2 leading-snug wrap-anywhere whitespace-pre-wrap ${
+          isMine ? "rounded-br-[2px] bg-blue text-white" : "rounded-bl-[2px] bg-mist"
+        }`}
+      >
+        <span className="sr-only">{t(isMine ? "game.you" : "game.rival")}: </span>
+        <span>{text}</span>
+        {isInvalid && (
+          <span className="mt-1 block border-t border-white/50 pt-1 text-sm">{t("game.notCounted")}</span>
+        )}
+      </div>
+    </div>
+  );
+}
