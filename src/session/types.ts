@@ -1,5 +1,5 @@
 import type { Character } from "../characters";
-import type { GameSummary, GameView, Rejection } from "../game";
+import type { GameSummary, GameView, PlayerAction, Rejection } from "../game";
 import type { RivalFailure } from "../rival";
 import type { Language } from "../shared";
 
@@ -75,3 +75,23 @@ export interface SessionSnapshot {
 export type ActResult =
   | { readonly ok: true }
   | { readonly ok: false; readonly rejection: Rejection };
+
+/** Works with React as `useSyncExternalStore(session.subscribe, session.getSnapshot)`. */
+export interface GameSession {
+  subscribe(this: void, listener: () => void): () => void;
+  getSnapshot(this: void): SessionSnapshot;
+  /** Draws the cards of the next game and loads their pictures, now and after each game. */
+  prepare(this: void): void;
+  /** Starts a game with the drawn cards, replacing any unfinished one. */
+  start(this: void): Promise<void>;
+  /** Goes back to the unfinished game. False if there is none that can be used. */
+  resume(this: void): boolean;
+  act(this: void, action: PlayerAction): ActResult;
+  /** Repeats what failed. Does nothing without an error. */
+  retry(this: void): void;
+  /** New cards, and the other side starts. Only after the end. */
+  rematch(this: void): Promise<void>;
+  /** Stops the rival and closes the game. An unfinished one can be resumed for 24 hours. */
+  leave(this: void): void;
+  setLanguage(this: void, language: Language): void;
+}
