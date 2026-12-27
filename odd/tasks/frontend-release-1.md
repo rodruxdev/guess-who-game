@@ -20,7 +20,7 @@ No backend, login or real AI. Delivery: stacked pull requests, never merged or d
 
 ## Tasks
 
-- [ ] T1 | S1 | inline | Brief, chosen design and this plan | commit: pending
+- [x] T1 | S1 | inline | Brief, chosen design and this plan | commit: 515736a
 - [ ] T2 | S2 | delegated | Update tooling and dependencies, test setup, CI checks | commit: pending
 - [ ] T3 | S6, S9 | delegated | Pure TypeScript game rules with tests | commit: pending
 - [ ] T4 | S4, S7 | delegated | Character set format, Avatar adapter, reviewed pool | commit: pending
