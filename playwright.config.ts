@@ -8,6 +8,8 @@ export default defineConfig({
   // One browser at a time: without a graphics card, each one draws the 3D board with the processor.
   workers: 1,
   timeout: 4 * 60_000,
+  // Less than the limit of the job in CI, so there is time to save the report.
+  globalTimeout: 15 * 60_000,
   // The computer may be slow. A wait ends as soon as the screen shows what it waits for.
   expect: { timeout: 30_000 },
   use: {

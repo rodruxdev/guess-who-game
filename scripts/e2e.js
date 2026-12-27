@@ -4,7 +4,7 @@
  * Without a graphics card, Chromium draws the 3D board with every core it finds. Here the
  * build, the server and the browser share a few slow cores, a low priority and a memory cap.
  * It uses the limits that this computer has and says which ones are missing.
- * Extra arguments go to Playwright: `npm run test:e2e -- phone`.
+ * Extra arguments go to Playwright: `npm run test:e2e -- phone`. Only the number of browsers is fixed.
  */
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -97,6 +97,9 @@ function startedBy(root) {
 }
 
 let toClose = [];
+// Without the unit of the cap to close at once, this is the only trace of them if the tests are killed.
+if (!hasMemoryCap) setInterval(() => (toClose = startedBy(tests.pid)), 3000).unref();
+
 function closeByForce() {
   if (hasMemoryCap) run("systemctl", "--user", "kill", "--signal=SIGKILL", `${unit}.scope`);
   for (const pid of toClose) {
@@ -121,7 +124,11 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
   });
 }
 
-tests.on("exit", (code) => {
+tests.on("exit", (code, signal) => {
+  if (signal && !isStopping) {
+    const reason = hasMemoryCap ? ` They may have needed more than the ${MEMORY_GB} GB they can use.` : "";
+    console.error(`Something closed the tests before they finished (${signal}).${reason}`);
+  }
   closeByForce();
   process.exit(code ?? 1);
 });
