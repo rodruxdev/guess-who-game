@@ -15,7 +15,7 @@ No backend, login or real AI. Delivery: stacked pull requests, never merged or d
 - S8. Phones and small tablets: "I want it to be full screen the board and have a button to open the chat and all that interaction and a button to close it." "The chat should also cover the complete screen when it's open".
 - S9. The rival's secret character is never exposed to the UI before the game ends. The rival's board exposes positions only.
 - S10. UI in Spanish, Portuguese and English.
-- S11. The app uses its own title, kept in one constant (working title: Tilefall), and original scene art and symbols.
+- S11. The app uses its own title, kept in one constant ("Whox?", see L15), and original scene art and symbols.
 - S12. "If there is a blocker on your side that may need my decision you can leave it for me later".
 
 ## Tasks
@@ -46,3 +46,4 @@ No backend, login or real AI. Delivery: stacked pull requests, never merged or d
 - L12. T8 evidence: lint, typecheck, build and 526 of 526 tests pass. Full games played in a test browser at three sizes and in three languages. First 3D frame 2.85 to 2.16 s with software rendering. Waiting for the owner: review of the character pool, a test on a real phone, the final title, and the backend plan.
 - L13. User feedback after trying the game: "I want them to load when it renders, so the board nevers is seen empty. Remove Yugoda from the game." and "the 3D design is different from the design we made." The user also asked for the official element symbols; the project's own symbols are used instead. Evidence: 562 tests, lint, typecheck and build pass; the scene was compared with the design at computer and phone sizes.
 - L14. PR 10: guessing after an answer and ending the turn at any step, as the user asked. PR 11: the element symbols can be replaced with local files, which git and builds leave out; the home page credits their author (JorMxDos on DeviantArt) while they are in use. No reuse license was found, so publishing the files waits for the artist's permission.
+- L15. User: "Add the symbols to the PRs, I got the confirmation." The four pictures by JorMxDos are now in the repository and in builds, with the credit on the home page. Name asked for: "something like 'Avatar guess whox?'". Set to "Whox?", without the two existing brand names. The user will review the character facts and try a real phone together with the backend.

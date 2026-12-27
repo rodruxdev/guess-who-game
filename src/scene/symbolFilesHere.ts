@@ -1,4 +1,4 @@
-/** The files on this computer. Only imported while developing, so a build never copies them. */
+/** The links of the files, apart so that tests can leave them out. */
 export default import.meta.glob<string>("./symbol-files/*.{png,svg}", {
   eager: true,
   query: "?url",

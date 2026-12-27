@@ -1,11 +1,14 @@
-# Your own element symbols
+# Element symbols
 
-Put `water`, `earth`, `fire` and `air` here, as PNG or SVG with a transparent background.
+`water`, `earth`, `fire` and `air`, as PNG or SVG with a transparent background.
 The game uses their shape and paints it in the color each place needs.
-An element without a usable file keeps the game's own symbol.
+An element without a usable file gets the game's own symbol.
 
-These files are ignored by git and left out of the production build, so they only show
-up with `npm run dev`. Only publish pictures that you have the right to distribute.
+## Credit
 
-While these files are in use, the home page names their author. Change the name and the link
-in `src/scene/symbolCredit.ts` if you use someone else's pictures.
+Symbol pictures by [JorMxDos](https://www.deviantart.com/jormxdos), used with the artist's
+permission as confirmed by the repository owner on 2026-12-27. The license of this project's
+code does not cover them, so ask the artist before using them elsewhere.
+
+The home page names the author while files are in use. If you replace the pictures, change the
+name and the link in `src/scene/symbolCredit.ts`. Only publish pictures you may distribute.
