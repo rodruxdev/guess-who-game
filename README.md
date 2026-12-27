@@ -1,4 +1,4 @@
-# Whox?
+# Whox that?
 
 A browser game about guessing characters. You and your rival each pick one of the same 24 characters in secret. You take turns asking questions, lower the cards that don't fit, and guess before your rival does.
 
