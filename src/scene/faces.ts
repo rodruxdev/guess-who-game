@@ -2,7 +2,7 @@ import { CanvasTexture, SRGBColorSpace } from "three";
 import { coverCrop, fitName } from "./faceLayout";
 import { createLoadQueue, loadPicture } from "./loadQueue";
 import { INK, MAT, MAT_GROUND } from "./palette";
-import { canvas, dryStroke, outline, randomFrom, type Pen } from "./paint";
+import { canvas, dryStroke, outline, penOf, type Pen } from "./paint";
 import type { PlayerCard } from "./types";
 
 /** Inner size of the card face, in canvas pixels. It matches the shape of the 3D face. */
@@ -45,14 +45,13 @@ export function drawFace(pen: Pen, name: string, picture: HTMLImageElement | nul
   pen.fillRect(0, 0, FACE.width, FACE.height);
   if (!picture) {
     /* the whole card becomes a name card */
-    const random = randomFrom(9);
     pen.fillStyle = MAT_GROUND;
     pen.beginPath();
     pen.roundRect(WINDOW.x, WINDOW.y, WINDOW.width, FACE.height - WINDOW.y * 2, 8);
     pen.fill();
     for (let i = 0; i < 5; i++) {
       const y = 50 + i * 62;
-      dryStroke(pen, random, [26, y], [236, y - 8], 34, "#fff4da", 0.35);
+      dryStroke(pen, [26, y], [236, y - 8], 34, "#fff6e0", 0.3, 9 + i, 4);
     }
     outline(pen, 3.5, INK, 0.8);
     pen.fillStyle = INK;
@@ -176,7 +175,7 @@ export class CardFaces {
   }
 
   private draw(face: Face) {
-    const pen = face.source.getContext("2d");
+    const pen = penOf(face.source);
     if (!pen) return;
     drawFace(pen, face.name, face.picture);
     face.texture.needsUpdate = true;

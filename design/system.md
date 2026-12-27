@@ -214,25 +214,30 @@ Both boards have 6 columns and 4 rows, split into four quadrants of 3 by 2 tiles
 
 - The color appears on the slots, the tile backs and the carved front edge, always with its motif. A slim wooden cross divides the board.
 - **A quadrant says nothing about the characters in it.** Tile faces stay neutral.
-- **Symbols in the app** are flat original shapes in `src/scene/symbols.ts`. Water is a bead above three ribbons, each shorter than the one before. Earth is two bricks with a seedling between them. Fire is a cut ember with a hollow heart and two sparks. Air is three sails filled by the same wind. They replace the motifs in the 04 artboard; the motifs above still belong to 01, 02 and 03.
+- **Symbols in the app** are the four brush motifs of the 04 artboard, in `src/scene/symbols.ts`: a falling drop and two ripples for water, three balanced stones for earth, two flame tongues for fire, and a gust that carries a leaf for air. The same outlines are used on textures and in SVG. The motifs under Component rules still belong to 01, 02 and 03.
+- **Carved edge:** a band with three motifs for each front quadrant (two on portrait phones), and a small medal with all four in the middle. A wooden boss marks the center of the cross.
 - **Turn marker:** an ochre cloth (`#d9a441`) lies under the board of the side whose turn it is, for both players. The flat board without WebGL has a frame of the same color. Do not use a blue border around a board.
-- **Frames:** natural wood for both players. Yours is pale (`#b98d5d`), the rival's is dark (`#7d553c`).
+- **Frames:** natural wood for both players. Yours is pale (`#b98d5d`), the rival's is dark (`#7d553c`). Steps are `#c79d6b` and `#805a42`, base plates `#a67a4c` and `#664737`, inlays `#dcc08d` and `#a98257`.
 - **Tile face:** 264 by 348, with a 238 by 214 picture window in a parchment mat (`#efe3c6`) and the name below. The name is as large as it fits, on one or two lines. Without a picture, the whole tile is a name card on a neutral ground (`#ddcfae`).
 - **Steps:** on desktop and tablets each row stands 0.75 above the next one, so lowered tiles can be seen behind standing ones. Phones use 0.5, because more would make the tiles smaller.
 
 ### Painting
 
-- **Ink:** `#3d302b`, a dark brown. Lines are 1 to 2.5px, taper and get thinner with distance.
+- **Source:** the app ports the painting code of the 04 artboard: `src/scene/sky.ts`, `textures.ts` and `drawings.ts`. Change the artboard and the app together.
+- **Ink:** `#3d302b`, a dark brown. Lines are 1 to 2.5px, taper and get thinner with distance. Hard edges have pen strokes and round shapes have an outline.
+- **Paper:** a light grain is multiplied over the whole picture.
 - **Washes:** thin layers with wandering edges and a darker rim, on visible paper.
 - **Light:** late afternoon, always from the upper left. One hard shadow tint, `#b9a8ae`.
-- **Setting:** an old stone terrace on sheer rock, with worn railings, wind-bent pines and long streamers.
-- **Camera:** 22 degree field of view. On desktop the whole terrace is in view while playing.
+- **Setting:** an old eight-sided stone terrace on sheer rock, with flagstones, a worn inlaid ring, a masonry wall, worn railings, two wind-bent pines, shrubs and two plain cloth streamers. Four stone pillars carry bowls with water, fire, air and earth. Behind it are a low sun, washed peaks and lying mist. No buildings, and no emblems, places or props from a series. The small shelter on a peak in the 04 artboard is left out of the app for this reason.
+- **Rival's platform:** 1.57 high, so your back row never covers the rival's cards.
+- **Camera:** 20 degree field of view in the app, 22 in the artboard. On desktop the whole terrace floor is in view while playing. The rock below it may leave the screen, so the cards stay large.
 - **No shared planes:** two surfaces never lie on the same plane. Parts are sunk into each other or have different heights. This prevents blinking.
-- **Pixel ratio:** 1.5 to 2 on desktop. If the device is slow it drops to 1, then the ambient drawings stop. This never happens during a game.
+- **Pixel ratio:** 1.5 to 2 on desktop. It is chosen once, at the start. A device that cannot draw the ambient frames in time stops them right after the start or between screens, never later during a game.
 
 ### Motion
 
-- **Element drawings and streamers:** six or eight frames, at most 10 per second.
+- **Element drawings and streamers:** six or eight frames, 10 per second. The scene is drawn again only for a new frame, and not at all in hidden tabs.
+- **Late scenery:** the board, terrace and open sky come first. Peaks, mist, trees and streamers fade in together in 0.7s.
 - **Landing:** a lowered tile stirs up its quadrant's element for 0.82s, about 2.5 tiles wide, in front of the other tiles and with a pale edge: a splash, stones in dust, a tall flame, or a whirl with leaves.
 - **Hover and focus:** the card grows to 1.18 in 0.15s. The real card and its target do not move. A lowered card is never enlarged.
 - **Turn change:** the ochre cloth moves to the other board. The panel or status line says whose turn it is in words.

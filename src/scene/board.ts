@@ -1,8 +1,9 @@
 import {
   BoxGeometry,
   BufferGeometry,
+  CircleGeometry,
   Color,
-  EdgesGeometry,
+  CylinderGeometry,
   ExtrudeGeometry,
   Float32BufferAttribute,
   Group,
@@ -18,8 +19,7 @@ import {
   ShapeGeometry,
   Vector3,
 } from "three";
-import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
-import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
+import { BAND_MOTIFS } from "./atlas";
 import type { CardFaces } from "./faces";
 import type { HitCard } from "./hit";
 import { MAX_ENLARGE } from "./interaction";
@@ -36,7 +36,7 @@ import {
 import { fall, FALL_MS, GROW_MS, IMPACT, progress, RISE_MS, smooth, still, valueAt } from "./motion";
 import type { Tween } from "./motion";
 import { PLAYER_BLUE, RIVAL_ORANGE, TURN_CLOTH } from "./palette";
-import { disposeGeometry, inflate, Solids, type Paints } from "./solids";
+import { disposeGeometry, smoothNormals, Solids, Strokes, type Paints } from "./solids";
 import { ELEMENT_KINDS, type ElementKind } from "./symbols";
 import { mapToCell } from "./terrace";
 
@@ -63,7 +63,6 @@ export interface CardShapes {
   body: BufferGeometry;
   /** Hollow frame that marks the place of a lowered card. */
   marker: BufferGeometry;
-  hull: BufferGeometry;
   face: BufferGeometry;
   backs: Record<ElementKind, BufferGeometry>;
   dispose: () => void;
@@ -77,6 +76,8 @@ export function createCardShapes(readLying: boolean): CardShapes {
     curveSegments: 4,
   });
   body.translate(0, 0, -CARD.thickness / 2);
+  /* the ink outline is the same solid, moved outward along these */
+  body.setAttribute("smoothNormal", smoothNormals(body));
   const innerWidth = CARD.width - RIM * 2;
   const innerHeight = CARD.height - RIM * 2;
   const panel = () => {
@@ -103,7 +104,6 @@ export function createCardShapes(readLying: boolean): CardShapes {
   const shapes = {
     body,
     marker: new ShapeGeometry(ring, 4),
-    hull: inflate(body, 0.02),
     face: panel(),
     backs: {
       water: back("water"),
@@ -118,7 +118,6 @@ export function createCardShapes(readLying: boolean): CardShapes {
       for (const geometry of [
         shapes.body,
         shapes.marker,
-        shapes.hull,
         shapes.face,
         ...Object.values(shapes.backs),
       ])
@@ -172,7 +171,7 @@ export class Board {
   readonly hitCards: HitCard[] = [];
   private readonly statics: Group;
   private readonly mat: Mesh<BufferGeometry, MeshToonMaterial>;
-  private readonly matLines: LineSegments2;
+  private readonly matLines: Mesh;
   private readonly marker: Mesh<BufferGeometry, MeshBasicMaterial>;
   private readonly bodies: InstancedMesh;
   private readonly hulls: InstancedMesh;
@@ -199,22 +198,13 @@ export class Board {
     const cloth = new BoxGeometry(this.metrics.width + 0.92, 0.1, this.metrics.depth + 0.92);
     this.mat = new Mesh(
       cloth,
-      new MeshToonMaterial({
-        color: TURN_CLOTH,
-        gradientMap: materials.card.gradientMap,
-        polygonOffset: true,
-        polygonOffsetFactor: 1,
-        polygonOffsetUnits: 2,
-      }),
+      new MeshToonMaterial({ color: TURN_CLOTH, gradientMap: materials.card.gradientMap }),
     );
     this.mat.position.y = -SKIRT - PLATE + 0.06;
     this.mat.receiveShadow = true;
-    const edges = new EdgesGeometry(cloth);
-    this.matLines = new LineSegments2(
-      new LineSegmentsGeometry().fromEdgesGeometry(edges),
-      materials.paints.line,
-    );
-    edges.dispose();
+    const edges = new Strokes();
+    edges.add(cloth);
+    this.matLines = edges.build(materials.paints);
     this.mat.add(this.matLines);
     this.group.add(this.mat);
 
@@ -225,7 +215,7 @@ export class Board {
 
     this.bodies = this.instances(shapes.body, materials.card);
     this.bodies.castShadow = true;
-    this.hulls = this.instances(shapes.hull, materials.paints.hull);
+    this.hulls = this.instances(shapes.body, materials.paints.hull);
     for (const kind of ELEMENT_KINDS) {
       const positions = Array.from({ length: CARD_COUNT }, (_, i) => i).filter(
         (i) => options.quadrant(i) === kind,
@@ -450,17 +440,33 @@ export class Board {
     plate.translate(0, -SKIRT - PLATE / 2, 0);
     solids.add(plate, { color: wood.base });
 
-    /* slim cross between the quadrants. Its parts have different heights and ends */
-    const rail = (w: number, h: number, d: number, cx: number, bottom: number, cz: number) => {
-      const box = new BoxGeometry(w, h + 0.04, d);
-      box.translate(cx, bottom + h / 2 - 0.02, cz);
-      solids.add(box, { color: wood.trim });
-    };
+    /* slim cross between the quadrants, with a boss in the middle. Its parts have different
+       heights and ends, so none of their faces share a plane */
+    const rail = (width: number, height: number, depth: number, bottom: number, z: number) =>
+      solids.block(
+        { width, height, depth, sink: 0.03 },
+        { x: 0, y: bottom + height, z },
+        wood.trim,
+      );
     for (let row = 0; row < grid.rows; row++)
-      rail(0.11, 0.07, pitch.z - 0.1, 0, y(row), zBack(row) + pitch.z / 2 + 0.01);
-    rail(width - 0.24, 0.1, 0.1, 0, y(middle - 1), zBack(middle) - cross.z / 2 - 0.02);
+      rail(0.11, 0.055, pitch.z - 0.1, y(row), zBack(row) + pitch.z / 2 + 0.01);
+    const crossing = zBack(middle) - cross.z / 2 - 0.02;
+    rail(width - 0.3, 0.085, 0.1, y(middle - 1), crossing);
+    const round = (radius: number, length: number, sides: number) =>
+      new CylinderGeometry(radius, radius, length, sides);
+    const boss = round(0.125, 0.16, 24);
+    boss.translate(0, y(middle - 1) + 0.05, crossing);
+    solids.add(boss, { color: wood.trim, ink: "hull" });
+    /* a round medal in the middle of the carved edge that faces the player */
+    const medal = { y: -SKIRT * 0.42, z: front + 0.04 };
+    if (!turned) {
+      const coin = round(SKIRT * 0.44, 0.1, 28);
+      coin.rotateX(Math.PI / 2);
+      coin.translate(0, medal.y, medal.z);
+      solids.add(coin, { color: wood.trim, ink: "hull" });
+    }
 
-    const group = solids.build(materials.paints);
+    const group = solids.build(materials.paints, "wood");
 
     /* the places for the cards, a clear step above the wood */
     const position: number[] = [];
@@ -483,14 +489,27 @@ export class Board {
       place.rotateY(upright);
       place.translate(x(col), y(row) + 0.018, zBack(row) + pitch.z / 2);
       quad(place);
-      /* painted edge that faces the player */
-      if (row === (turned ? 0 : grid.rows - 1)) {
-        const band = new PlaneGeometry(pitch.x, 0.36);
-        mapToCell(band, "band", quadrant(i));
-        band.rotateY(upright);
-        band.translate(x(col), -0.25, (turned ? -1 : 1) * (front + 0.014));
+    }
+    if (!turned) {
+      /* carved edge: one half for each front quadrant */
+      const motifs = grid.cols / 2;
+      const length = width / 2 - 0.42;
+      for (const [sideways, kind] of [
+        [-1, quadrant(CARD_COUNT - grid.cols)],
+        [1, quadrant(CARD_COUNT - 1)],
+      ] as const) {
+        const band = new PlaneGeometry(length, SKIRT * 0.62);
+        const uvs = band.getAttribute("uv");
+        for (let i = 0; i < uvs.count; i++)
+          uvs.setX(i, (uvs.getX(i) * (motifs - 0.06)) / BAND_MOTIFS + 0.03 / BAND_MOTIFS);
+        mapToCell(band, "band", kind);
+        band.translate(sideways * (length / 2 + 0.34), medal.y, front + 0.014);
         quad(band);
       }
+      const coin = new CircleGeometry(SKIRT * 0.36, 28);
+      mapToCell(coin, "medal");
+      coin.translate(0, medal.y, medal.z + 0.058);
+      quad(coin);
     }
     const places = new BufferGeometry();
     places.setAttribute("position", new Float32BufferAttribute(position, 3));

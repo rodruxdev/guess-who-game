@@ -3,6 +3,7 @@ import { CardButtons } from "./CardButtons";
 import { CardPicture } from "./CardPicture";
 import { ElementSymbol } from "./ElementSymbol";
 import { gridFor, quadrantOf, RIVAL_GRID, rivalQuadrantOf } from "./layout";
+import { PaintedSky } from "./PaintedSky";
 import { ELEMENT_COLORS } from "./palette";
 import type { ElementKind } from "./symbols";
 import type { BoardProps, Insets } from "./types";
@@ -43,6 +44,7 @@ export function FallbackBoard({
         }
       }
     >
+      <PaintedSky />
       <div className="gw-fallback__stage">
         <div className="gw-tray gw-tray--rival" role="img" aria-label={strings.rivalBoard(up, rivalCards.length)}>
           {/* seen from behind: the rival's last card is the first one here */}

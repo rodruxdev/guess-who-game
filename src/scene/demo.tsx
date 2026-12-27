@@ -4,6 +4,7 @@
  *   view=home|choose|game   layout=desktop|portrait|landscape   turn=player|rival
  *   down=1,5   rdown=0,7   highlight=3   reduced=1   quality=high|low
  *   fallback=1 (CSS board)   list=1 (list view)   panel=0 (no side panel)
+ *   insets=62,8,74,8 (top, right, bottom, left)
  *   pictures=<url>,<url> (encoded links, for a manual test)
  */
 import { StrictMode, useEffect, useMemo, useState } from "react";
@@ -18,6 +19,10 @@ const NAMES =
 const query = new URLSearchParams(location.search);
 const positions = (key: string) =>
   new Set((query.get(key) ?? "").split(",").filter(Boolean).map(Number));
+const [top = 0, right = 0, bottom = 0, left = 0] = (query.get("insets") ?? "")
+  .split(",")
+  .map(Number);
+const insets = { top, right, bottom, left };
 const pictures = (query.get("pictures") ?? "").split(",").filter(Boolean);
 const strings: BoardSceneProps["strings"] = {
   playerBoard: "Your cards",
@@ -79,6 +84,7 @@ function Demo() {
     layout: (query.get("layout") as BoardLayout | null) ?? pickLayout(stageWidth, height),
     reducedMotion: query.has("reduced") || matchMedia("(prefers-reduced-motion: reduce)").matches,
     strings,
+    insets,
     quality: (query.get("quality") as SceneQuality | null) ?? undefined,
     onReady: () => {
       document.body.dataset.ready ??= String(Math.round(performance.now()));
