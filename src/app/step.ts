@@ -35,6 +35,10 @@ export function stepOf(view: GameView, error: SessionSnapshot["error"]): Step {
   return "rivalLowers";
 }
 
+/** Steps where only the rival can go on. */
+export const isWaiting = (step: Step): boolean =>
+  ["waitAnswer", "waitBetter", "rivalThinks", "rivalLowers"].includes(step);
+
 /** Steps where the player writes, and whether it is a question or an answer. */
 export function writingAt(step: Step): "question" | "answer" | null {
   if (step === "ask" || step === "askAgain") return "question";

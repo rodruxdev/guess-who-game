@@ -67,6 +67,17 @@ There are no circular imports. `scene` doesn't import any other folder, and `gam
 
 The rest of the app imports `scene/index.ts`, or `scene/light.ts` when it must not load three.js.
 
+The two largest parts of the app are split by job:
+
+| File | Its job |
+|---|---|
+| `session/gameSession.ts` | The life of a game: start, resume, save and leave |
+| `session/rivalTurn.ts` | Everything the rival does, including trying again |
+| `session/nextCards.ts` | Draws the next cards, with their pictures |
+| `app/GameScreen.tsx` | Connects the session with the screen |
+| `app/stepActions.ts` | Which buttons each step offers, for every screen size |
+| `app/useGameFocus.ts` | Where the keyboard focus goes |
+
 ## What happens when you ask a question
 
 ```mermaid
@@ -150,13 +161,6 @@ These get in the way of friend rooms and the real AI.
 | 1 | The session only works inside one browser. `act` returns its result immediately, a rival is always required, and the mode is fixed to `ai` (`gameSession.ts`). | A server answers later, or not at all. A friend isn't a `Rival`. | Keep the `GameSession` interface, let actions finish later, and write two versions: local and remote. | Large |
 | 2 | The screens assume that you are always `player` (`step.ts`, `EndingScreen.tsx`, `messageText.ts`). | In a friend room, the second person would see everything reversed. | Let the server send each person a view in which they are `player`. The screens stay almost the same. | Medium |
 
-### Code
-
-| # | Problem | Suggested change | Size |
-|---|---|---|---|
-| 6 | `createGameSession` is one function of about 330 lines that handles the cards, pictures, rival, saves and game life. | Move the card drawing and the rival's turn into their own files. | Medium |
-| 7 | `GameScreen.tsx` has 473 lines: focus, keyboard, drafts, dialogs, unread messages and two button layouts. Timers, mute and report would end up here too. | Extract the focus logic into a hook, and the step buttons and dialogs into components. | Medium |
-
 ### Can wait
 
 - **Saved games:** if their format changes, an unfinished game is deleted. This matters less once the server stores the games.
@@ -184,5 +188,4 @@ I wouldn't move the folders before the server exists. Until then it would add se
 
 ## Suggested order
 
-1. Numbers 6 and 7.
-2. Decide the hosting, then do 1 and 2 together with the server.
+1. Decide the hosting, then do 1 and 2 together with the server.

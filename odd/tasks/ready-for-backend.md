@@ -33,7 +33,7 @@ Delivery: pull requests stacked on 13. Never merged or deployed by the agent. No
 - [x] T2 | S14 | delegated | Group `src/scene` and rename the repeated names | PR 15
 - [x] T3 | S9, S10, S11, S14 | delegated | Shared code in its place, no leftovers, new keys, borders enforced | PR 16
 - [x] T4 | S12, S13, S15-S20 | delegated | Few real browser tests with an accessibility check, their own CI, the light command, `CLAUDE.md` | PR 17
-- [ ] T5 | S7, S8 | delegated | Split `gameSession.ts` and `GameScreen.tsx` | PR 18
+- [x] T5 | S7, S8 | delegated | Split `gameSession.ts` and `GameScreen.tsx` | PR 18
 - [ ] T6 | S1, S3 | delegated | Session contract with a local and a remote version | PR 19
 - [ ] T7 | S1-S21 | inline | Update `docs/architecture.md`, leave only the actual structure in it at the end, play the final result, close | with each PR
 
@@ -49,3 +49,4 @@ Delivery: pull requests stacked on 13. Never merged or deployed by the agent. No
 - L8. User: "When you are done, clean the architecture file to just save the actual structure and not improvements." The list stays in the git history from PR 13.
 - L9. T3 evidence: 674 of 674 tests, lint, typecheck and build pass. 70 snippets proved the borders, and `i18n` got its own afterwards. A series' everyday words stay in `characters/avatar/commonWords.ts`, but the general `namesFor` imports them, so a second series needs a small change there.
 - L10. T4 evidence: 3 browser tests passed 5 times in a row and once more in the parent's own run (1.2 minutes, 811 MB, about 2.6 cores, every browser process inside the limits); 674 of 674 component tests, lint, typecheck and build pass. Failures of the picture service and Google Fonts don't fail the tests. The `run-e2e` workflow hasn't run yet: it waits for the user's label.
+- L11. T5 evidence: 684 of 684 tests, lint, typecheck and the 3 browser tests pass. The session gave the same snapshots, saves and reports in 500 random games; acting between microtasks, 2 seeds differed by one report each. The game screen gave the same HTML and focus in 10,118 states. Known: an error report can be skipped if the game is closed at the same instant; "End turn" on small screens is kept between steps, so its color may fade briefly.
