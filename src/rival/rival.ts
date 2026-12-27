@@ -69,17 +69,27 @@ export interface Rival {
   findMismatches(context: RivalContext): Promise<unknown>;
 }
 
+/** Why there is no usable reply. Safe to report: it never holds the rival's text. */
+export type RivalFailure =
+  | "rival_timeout"
+  | "rival_threw"
+  | "rival_malformed"
+  /** The shape is right, but the game doesn't allow it. */
+  | "rival_broke_rule";
+
 export type RivalResult<T> =
   | { readonly ok: true; readonly value: T }
   /** The game waits as it is, and the same call can be made again. */
-  | { readonly ok: false; readonly reason: "rival_unavailable"; readonly canRetry: true }
+  | {
+      readonly ok: false;
+      readonly reason: "rival_unavailable";
+      readonly cause: RivalFailure;
+      readonly canRetry: true;
+    }
   | { readonly ok: false; readonly reason: "aborted"; readonly canRetry: false };
 
-export const RIVAL_UNAVAILABLE = {
-  ok: false,
-  reason: "rival_unavailable",
-  canRetry: true,
-} as const;
+const unavailable = (cause: RivalFailure) =>
+  ({ ok: false, reason: "rival_unavailable", cause, canRetry: true }) as const;
 
 const MOVES_BY_PHASE: Partial<Record<GameView["phase"], readonly RivalMove["type"][]>> = {
   asking: ["ask", "guess"],
@@ -109,32 +119,52 @@ const JOBS = {
 
 type Job = keyof typeof JOBS;
 
+/** Enough for a real service. The scripted rival needs less than 2 seconds. */
+const TIME_LIMIT_MS = 20_000;
+
 /**
- * The only way to call a rival. Errors are dropped on purpose: their text could
- * hold the hidden character or details of a service.
+ * The only way to call a rival. An error only becomes its cause: the text could
+ * hold the hidden character or details of a service. Waiting ends with the time
+ * limit or with the caller's signal, and both also stop the rival's work.
  */
 export async function askRival<J extends Job>(
   rival: Rival,
   job: J,
   context: RivalContext,
+  timeLimitMs = TIME_LIMIT_MS,
 ): Promise<RivalResult<z.infer<(typeof JOBS)[J]>>> {
   const { signal, view } = context;
   const aborted = { ok: false, reason: "aborted", canRetry: false } as const;
   if (signal.aborted) return aborted;
-  let stopWaiting = () => {};
+  const work = new AbortController();
+  let stop = () => {};
+  const stopped = new Promise<never>((_resolve, reject) => {
+    stop = () => {
+      clearTimeout(timer);
+      // First, so a reply that the rival sends on being stopped comes too late.
+      reject(new Error("Stopped"));
+      work.abort();
+    };
+  });
+  const timer = setTimeout(stop, timeLimitMs);
+  signal.addEventListener("abort", stop, { once: true });
   try {
-    const stopped = new Promise<never>((_resolve, reject) => {
-      stopWaiting = () => reject(new Error("Aborted"));
-      signal.addEventListener("abort", stopWaiting, { once: true });
-    });
-    const result: unknown = await Promise.race([rival[job](context), stopped]);
+    const reply: unknown = await Promise.race([
+      rival[job]({ ...context, signal: work.signal }),
+      stopped,
+    ]);
     if (signal.aborted) return aborted;
-    const value = JOBS[job].parse(result);
-    if (job === "playTurn" && !fitsTheGame(value as RivalMove, view)) return RIVAL_UNAVAILABLE;
-    return { ok: true, value: value as z.infer<(typeof JOBS)[J]> };
+    const checked = JOBS[job].safeParse(reply);
+    if (!checked.success) return unavailable("rival_malformed");
+    if (job === "playTurn" && !fitsTheGame(checked.data as RivalMove, view)) {
+      return unavailable("rival_broke_rule");
+    }
+    return { ok: true, value: checked.data as z.infer<(typeof JOBS)[J]> };
   } catch {
-    return signal.aborted ? aborted : RIVAL_UNAVAILABLE;
+    if (signal.aborted) return aborted;
+    return unavailable(work.signal.aborted ? "rival_timeout" : "rival_threw");
   } finally {
-    signal.removeEventListener("abort", stopWaiting);
+    clearTimeout(timer);
+    signal.removeEventListener("abort", stop);
   }
 }

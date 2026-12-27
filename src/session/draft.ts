@@ -1,8 +1,16 @@
 import type { Character } from "../characters";
-import { type Action, applyAction, type GameEvent, type GameState, mentions, type Side } from "../game";
+import {
+  type Action,
+  applyAction,
+  type GameEvent,
+  type GameState,
+  mentions,
+  type PlayerAction,
+  type Side,
+} from "../game";
 import type { RivalMove, RivalReply } from "../rival";
 import type { SavedGame } from "./savedGame";
-import type { ChatMessage, MessageKey, MessageParams, PlayerAction } from "./types";
+import type { ChatMessage, MessageKey, MessageParams } from "./types";
 
 /** A message of the player that waits for the rival's reaction. */
 export type Pending = NonNullable<SavedGame["pending"]>;

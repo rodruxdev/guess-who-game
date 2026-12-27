@@ -1,5 +1,6 @@
 import { type KeyboardEvent, useId } from "react";
 import { useTranslation } from "react-i18next";
+import { MAX_MESSAGE_LENGTH } from "../../game";
 import { type Step, writingAt } from "../step";
 import { ArrowUp } from "../ui/icons";
 
@@ -27,8 +28,6 @@ const PLACEHOLDERS = {
   failed: "field.failed",
 } as const satisfies Record<Step, string>;
 
-const MAX_LENGTH = 200;
-
 export function Composer({ step, draft, error, onDraft, onSend }: Props) {
   const { t } = useTranslation();
   const errorId = useId();
@@ -55,7 +54,7 @@ export function Composer({ step, draft, error, onDraft, onSend }: Props) {
       <div className="relative">
         <textarea
           rows={1}
-          maxLength={MAX_LENGTH}
+          maxLength={MAX_MESSAGE_LENGTH}
           enterKeyHint="send"
           autoComplete="off"
           aria-label={t(writing ? `field.${writing}` : "field.message")}

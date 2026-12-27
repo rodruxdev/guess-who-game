@@ -1,16 +1,17 @@
 import { type Character, type CharacterSetAdapter, drawCharacters } from "../characters";
 import {
-  applyAction,
+  applyPlayerAction,
   createGame,
   createRematch,
   type GameState,
+  type PlayerAction,
   summarize,
   viewFor,
 } from "../game";
-import { askRival, type Language, namesFor, type Rival } from "../rival";
+import { askRival, type Language, namesFor, type Rival, type RivalResult } from "../rival";
 import { currentState, Draft, type SessionGame } from "./draft";
 import { createSaves, type SaveStorage } from "./savedGame";
-import type { ActResult, PlayerAction, SessionError, SessionSnapshot } from "./types";
+import type { ActResult, ErrorReport, SessionError, SessionSnapshot } from "./types";
 
 const CARDS = 24;
 const RESUME_WITHIN_MS = 24 * 60 * 60 * 1_000;
@@ -23,8 +24,12 @@ export interface GameSessionOptions {
   readonly random?: () => number;
   /** Wall clock in milliseconds. Default: Date.now. */
   readonly now?: () => number;
+  /** How long to wait for each reply of the rival. Default: 20 seconds. */
+  readonly rivalTimeLimitMs?: number;
   /** Default: the browser's localStorage. */
   readonly storage?: SaveStorage;
+  /** Told about every failure, also those the player doesn't notice. */
+  readonly onError?: (report: ErrorReport) => void;
 }
 
 interface Deck {
@@ -58,10 +63,19 @@ export function createGameSession({
   rival,
   random = Math.random,
   now = Date.now,
+  rivalTimeLimitMs,
   storage,
+  onError,
   ...options
 }: GameSessionOptions): GameSession {
-  const saves = createSaves(() => storage ?? globalThis.localStorage);
+  const report = (code: ErrorReport["code"]): void => {
+    try {
+      onError?.({ code });
+    } catch {
+      // The game matters more than the report, and there is nobody else to tell.
+    }
+  };
+  const saves = createSaves(storage, report);
   const listeners = new Set<() => void>();
   let language = options.language;
   let game: SessionGame | null = null;
@@ -75,7 +89,7 @@ export function createGameSession({
   let load: () => Promise<void> = () => Promise.resolve();
   /** The cards of the next game. They keep getting pictures after the game takes them. */
   let deck: Deck | null = null;
-  let drawing: Promise<Deck> | null = null;
+  let drawing: Promise<Deck | null> | null = null;
   let drawsAhead = false;
   let snapshot = createSnapshot();
 
@@ -136,12 +150,13 @@ export function createGameSession({
       const request = context(state, game.characters, work.signal);
       const outcome =
         view.phase === "answering"
-          ? { job: "answer" as const, result: await askRival(rival, "answer", request) }
-          : { job: "playTurn" as const, result: await askRival(rival, "playTurn", request) };
+          ? { job: "answer" as const, result: await askRival(rival, "answer", request, rivalTimeLimitMs) }
+          : { job: "playTurn" as const, result: await askRival(rival, "playTurn", request, rivalTimeLimitMs) };
       // The game was left, ended or replaced meanwhile.
       if (thinking !== work) return;
       thinking = null;
       error = { code: "rival_unavailable", canRetry: true };
+      reportRival(outcome.result);
       try {
         const draft = new Draft(game, now());
         if (outcome.job === "answer" && outcome.result.ok) {
@@ -152,12 +167,17 @@ export function createGameSession({
           error = null;
         }
       } catch {
-        // It broke a rule, such as naming its own character. The reason stays private.
+        // Such as naming its own character. The reason stays private.
+        report("rival_broke_rule");
       }
       if (hasEnded()) void checkAnswers();
       // Only published here when the loop stops: the next round publishes itself.
       if (error || hasEnded() || !isRivalsTurn()) publish();
     }
+  }
+
+  function reportRival(result: RivalResult<unknown>): void {
+    if (!result.ok && result.reason === "rival_unavailable") report(result.cause);
   }
 
   const isRivalsTurn = (): boolean =>
@@ -173,15 +193,17 @@ export function createGameSession({
       rival,
       "findMismatches",
       context(game.state, game.characters, work.signal),
+      rivalTimeLimitMs,
     );
     if (thinking === work) thinking = null;
+    reportRival(result);
     if (!result.ok || token !== gameToken) return;
     mismatches = result.value;
     publish();
   }
 
-  /** Draws the next cards once, however many times it is called. */
-  function drawDeck(): Promise<Deck> {
+  /** Draws the next cards once, however many times it is called. Null if they didn't load. */
+  function drawDeck(): Promise<Deck | null> {
     drawing ??= (async () => {
       try {
         const { characters: pool } = await adapter.loadSet();
@@ -189,16 +211,18 @@ export function createGameSession({
         deck = drawn;
         drawn.pictures = adapter.resolvePictures(drawn.characters).then(
           (resolved) => {
+            if (resolved.failures.length > 0) report("pictures_not_loaded");
             drawn.characters = resolved.characters;
             if (!game && deck === drawn) publish();
           },
           // Cards without a picture show the character's name.
-          () => undefined,
+          () => report("pictures_not_loaded"),
         );
         return drawn;
-      } catch (reason) {
+      } catch {
         drawing = null;
-        throw reason;
+        report("cards_not_loaded");
+        return null;
       }
     })();
     return drawing;
@@ -207,12 +231,9 @@ export function createGameSession({
   /** So the board always has someone on it. A failure shows up when a game starts. */
   function drawAhead(): void {
     if (!drawsAhead) return;
-    drawDeck().then(
-      () => {
-        if (!game) publish();
-      },
-      () => undefined,
-    );
+    void drawDeck().then((drawn) => {
+      if (drawn && !game) publish();
+    });
   }
 
   async function addPictures(token: object, characters: readonly Character[]): Promise<void> {
@@ -221,9 +242,11 @@ export function createGameSession({
     if (missing.length === 0) return;
     try {
       const resolved = await adapter.resolvePictures(missing);
+      if (resolved.failures.length > 0) report("pictures_not_loaded");
       showPictures(token, resolved.characters);
     } catch {
       // Cards without a picture show the character's name.
+      report("pictures_not_loaded");
     }
   }
 
@@ -250,9 +273,14 @@ export function createGameSession({
       status = "loading";
       error = null;
       publish();
+      const drawn = await drawDeck();
+      if (token !== gameToken) return;
+      const fail = () => {
+        error = { code: "load_failed", canRetry: true };
+        publish();
+      };
+      if (!drawn) return fail();
       try {
-        const drawn = await drawDeck();
-        if (token !== gameToken) return;
         const { characters } = drawn;
         const cast = { characters: characters.map(({ id }) => id), names: namesFor(characters) };
         const state = previous
@@ -270,9 +298,9 @@ export function createGameSession({
           void drawn.pictures.then(() => showPictures(token, drawn.characters));
         }
       } catch {
-        if (token !== gameToken) return;
-        error = { code: "load_failed", canRetry: true };
-        publish();
+        // They loaded, but a game can't be made with them.
+        report("cards_not_loaded");
+        fail();
       }
     };
     return load();
@@ -304,6 +332,7 @@ export function createGameSession({
       try {
         currentState(restored, now());
       } catch {
+        report("save_not_read");
         saves.clear();
         publish();
         return false;
@@ -330,7 +359,8 @@ export function createGameSession({
       if (!game || status !== "playing") {
         return { ok: false, rejection: { code: "game_ended" } };
       }
-      const attempt = applyAction(currentState(game, now()), "player", action, { now: now() });
+      const current = currentState(game, now());
+      const attempt = applyPlayerAction(current, "player", action, { now: now() });
       if (!attempt.ok) return { ok: false, rejection: attempt.rejection };
 
       const draft = new Draft(game, now()).showPlayer(action);

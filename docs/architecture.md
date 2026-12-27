@@ -43,7 +43,7 @@ graph TD
 
 | Folder | What it does | Start reading at |
 |---|---|---|
-| `src/game` | Rules: turns, answers, guesses, endings. Plain TypeScript, imports nothing. | `applyAction.ts` |
+| `src/game` | Rules: turns, answers, guesses, endings. Plain TypeScript; its only package is zod. | `applyAction.ts` |
 | `src/characters` | One common character format, the draw of 24, and the adapter for the current API. | `character.ts`, `adapter.ts` |
 | `src/rival` | What any opponent must do (`Rival`), and the scripted one. | `rival.ts` |
 | `src/session` | Runs a game: draws cards, calls the rival, keeps the chat, saves and resumes. | `gameSession.ts` |
@@ -91,7 +91,10 @@ The game depends on an interface, not on a specific API or AI. A new series is a
 The session keeps the state outside React and exposes `subscribe` and `getSnapshot`. React reads it with `useSyncExternalStore`, so no state library is needed.
 
 **Validation at the borders** (zod).
-Data from outside is checked before use: the API, the rival's replies and the saved game.
+Data from outside is checked before use: the API, the rival's replies, the saved game and what the player sends. Player actions are checked inside the rules (`applyPlayerAction`), so a server can't skip it.
+
+**Safe failures** (`session/types.ts`).
+Every failure becomes a short code, such as `rival_timeout`. The code goes to one reporter in `App.tsx`, and never includes names, messages or the hidden character. If the rival takes more than 20 seconds, the player gets a retry button. If the app crashes, they get a page with a reload button.
 
 **Dependency injection.**
 Time, randomness, storage and the rival are passed in. Tests can replay the same game with a fixed seed. `App.tsx` is the only place that picks the real pieces.
@@ -104,14 +107,14 @@ The 3D code loads after the first screen. Without WebGL, the same props go to a 
 
 ## What to keep
 
-- The rules without dependencies, and their test of 300 random games.
+- The rules without a screen, network or clock, and their test of 300 random games.
 - `viewFor` as the only way to show a game to a side.
 - `askRival` as the only way to call a rival.
 - Real buttons behind the 3D board, for keyboards and screen readers.
 
 ## What to improve
 
-Sizes are rough: small is one short pull request, large is several.
+Sizes are rough: small is one short pull request, large is several. Numbers don't change, so a missing one is already done.
 
 ### Before the backend
 
@@ -121,9 +124,6 @@ These get in the way of friend rooms and the real AI.
 |---|---|---|---|---|
 | 1 | The session only works inside one browser. `act` returns its result immediately, a rival is always required, and the mode is fixed to `ai` (`gameSession.ts`). | A server answers later, or not at all. A friend isn't a `Rival`. | Keep the `GameSession` interface, let actions finish later, and write two versions: local and remote. | Large |
 | 2 | The screens assume that you are always `player` (`step.ts`, `EndingScreen.tsx`, `messageText.ts`). | In a friend room, the second person would see everything reversed. | Let the server send each person a view in which they are `player`. The screens stay almost the same. | Medium |
-| 3 | Actions have types but aren't checked when the game runs (`applyAction.ts`). The 200-character limit exists only in the text field. | Anyone can send anything to a server. | One zod schema for actions, with length limits, used by both sides. | Small |
-| 4 | A call to the rival has no time limit (`rival.ts`). | If the AI service hangs, the player sees "typing" until they leave. | Stop waiting after some seconds and show the retry button that already exists. | Small |
-| 5 | Errors are dropped without a trace (`gameSession.ts`, `rival.ts`), and only the board has an error screen. | A bug looks the same as an outage, and an error outside the board leaves a blank page. | Report a safe error code, and add an error screen for the whole app. | Small |
 
 ### Code
 
@@ -176,7 +176,7 @@ I wouldn't move the folders before the server exists. Until then it would add se
 
 ## Suggested order
 
-1. Numbers 3, 4, 5, 8, 9 and 10: small, independent and useful in any case.
+1. Numbers 8, 9 and 10: small, independent and useful in any case.
 2. Number 11, so the bigger changes have a safety net.
 3. Numbers 6 and 7.
 4. Decide the hosting, then do 1 and 2 together with the server.

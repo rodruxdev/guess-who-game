@@ -105,29 +105,6 @@ export interface GameState {
   readonly result: GameResult | null;
 }
 
-export type Action =
-  | { readonly type: "choose"; readonly character: string }
-  | { readonly type: "ask"; readonly text: string }
-  | { readonly type: "guess"; readonly character: string }
-  | { readonly type: "answer"; readonly text: string }
-  | { readonly type: "dontKnow" }
-  | { readonly type: "requestBetter"; readonly text?: string }
-  /** The answering side asks for a clearer question; the asker keeps the turn. */
-  | { readonly type: "askToClarify"; readonly text?: string }
-  | { readonly type: "accept" }
-  | { readonly type: "setCard"; readonly position: number; readonly down: boolean }
-  | { readonly type: "endTurn" }
-  | { readonly type: "surrender" }
-  /** The caller judged this side's message off-topic, abusive or asking for the name. */
-  | { readonly type: "invalidMessage" }
-  | { readonly type: "disconnect" }
-  | { readonly type: "reconnect" }
-  | { readonly type: "claimWin" }
-  /** AI games only: this side left and didn't come back in time. The caller keeps that clock. */
-  | { readonly type: "abandon" }
-  /** Applies the step's timeout once its deadline has passed. Either side may send it. */
-  | { readonly type: "tick" };
-
 export interface ActionContext {
   /** Milliseconds, from any steady clock the caller owns. */
   readonly now: number;
@@ -162,7 +139,10 @@ export type GameEvent =
   | { readonly type: "ended"; readonly result: GameResult };
 
 export type RejectionCode =
+  /** Also for a person who sends what only the system may send. */
   | "unknown_action"
+  | "malformed_action"
+  | "message_too_long"
   | "game_ended"
   | "wrong_phase"
   | "not_your_turn"

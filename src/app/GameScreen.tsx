@@ -1,7 +1,7 @@
 import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { GameView } from "../game";
-import type { GameSession, PlayerAction, SessionSnapshot } from "../session";
+import type { GameView, PlayerAction, RejectionCode } from "../game";
+import type { GameSession, SessionSnapshot } from "../session";
 import { Composer } from "./chat/Composer";
 import { MessageList } from "./chat/MessageList";
 import { messageText } from "./chat/messageText";
@@ -25,7 +25,14 @@ type OpenDialog =
   | { type: "leave" | "surrender" }
   | { type: "guess"; ids: readonly string[]; fromQuestion: boolean };
 
-type ErrorKey = "error.namesOwn" | "error.guessNeeded" | "error.refused";
+type ErrorKey = "error.namesOwn" | "error.guessNeeded" | "error.tooLong" | "error.refused";
+
+/** What the player can fix in the text. Anything else is "error.refused". */
+const ERRORS: Partial<Record<RejectionCode, ErrorKey>> = {
+  names_secret: "error.namesOwn",
+  guess_needs_confirmation: "error.guessNeeded",
+  message_too_long: "error.tooLong",
+};
 
 /** The second click of a double click would press the button that took the place of the first. */
 const once = (action: () => void) => (event: MouseEvent) => {
@@ -98,10 +105,8 @@ export function GameScreen({ session, snapshot, view, isSmall, isChatOpen, onCha
       return true;
     }
     const { code, characters: named } = result.rejection;
-    if (code === "guess_needs_confirmation" && named) {
-      setError("error.guessNeeded");
-      setDialog({ type: "guess", ids: named, fromQuestion: true });
-    } else setError(code === "names_secret" ? "error.namesOwn" : "error.refused");
+    setError(ERRORS[code] ?? "error.refused");
+    if (named) setDialog({ type: "guess", ids: named, fromQuestion: true });
     return false;
   };
   const sendDraft = () => {
