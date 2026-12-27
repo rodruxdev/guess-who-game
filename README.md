@@ -44,7 +44,8 @@ Open the address that Vite prints. It ends in `/guess-who-game/`. The names are 
 | `npm run coverage` | Runs the tests with a coverage report |
 | `npm run deploy` | Publishes `dist` to GitHub Pages; build first |
 
-Pull requests and pushes to `main` run lint, type check, tests and build on GitHub Actions.
+GitHub Actions runs lint, type check, tests and build only when you add the `run-ci` label to a pull request.
+New commits and merges don't start it. To run it again, remove the label and add it back.
 
 ## Change it
 
