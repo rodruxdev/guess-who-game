@@ -20,17 +20,21 @@ Delivery: pull requests stacked on 13. Never merged or deployed by the agent. No
 - S13. Item 12: "Add an automatic accessibility check to that browser test."
 - S14. Small changes: enforce the borders with `no-restricted-imports`; group `src/scene` in `engine`, `paint`, `flat` and `symbols`; give `Board` and `Stage` in `app` and `scene` different names; rename the storage keys and `package.json`, which still say "guess-who-game".
 - S15. From the first project: "try to use the most known libraries. If you can't confirm that a library is safe to use, don't use it." Only `@playwright/test` and `@axe-core/playwright` are added, both for tests.
-- S16. CI runs only with the `run-ci` label. The user adds it, not the agent.
+- S16. CI runs only with a label that the user adds, never the agent. "CI for playwright should be separate": its own workflow with its own label, `run-e2e`. The `run-ci` checks never start a browser.
+- S17. "to run it locally make a special command to not use a lot of the PC in the process": the local command is the limited one by default, with one browser at a time.
+- S18. "Try to do real e2e tests for playwright and do few tests." The tests use the production build, the real 3D board and the real rival, and act like a person. Nothing inside the app is replaced.
+- S19. "Save this instructions in claude.md when you work on it." S16 to S18 and S20 go in `CLAUDE.md`, in the pull request of T4.
+- S20. "this game is not released anywhere so we can brake things and keep doing braking changes safely. We are just going to release after the backend is done." No migrations, aliases or compatibility code.
 
 ## Tasks
 
 - [ ] T1 | S4, S5, S6 | delegated | Check actions, limit the wait for the rival, report errors, app error screen | PR 14
 - [ ] T2 | S14 | delegated | Group `src/scene` and rename the repeated names | PR 15
 - [ ] T3 | S9, S10, S11, S14 | delegated | Shared code in its place, no leftovers, new keys, borders enforced | PR 16
-- [ ] T4 | S12, S13, S15, S16 | delegated | Browser test on the real board, with an accessibility check | PR 17
+- [ ] T4 | S12, S13, S15-S20 | delegated | Few real browser tests with an accessibility check, their own CI, the light command, `CLAUDE.md` | PR 17
 - [ ] T5 | S7, S8 | delegated | Split `gameSession.ts` and `GameScreen.tsx` | PR 18
 - [ ] T6 | S1, S3 | delegated | Session contract with a local and a remote version | PR 19
-- [ ] T7 | S1-S16 | inline | Update `docs/architecture.md`, play the final result, close | with each PR
+- [ ] T7 | S1-S20 | inline | Update `docs/architecture.md`, play the final result, close | with each PR
 
 ## Log
 
@@ -38,3 +42,4 @@ Delivery: pull requests stacked on 13. Never merged or deployed by the agent. No
 - L2. Order: T1 and T2 touch different files and run at the same time. T4 comes before T5 and T6 so that the bigger changes have a browser test behind them.
 - L3. The deploy path (`base` in `vite.config.ts`, `homepage` in `package.json`) keeps "guess-who-game", because it is the address of the repository. It changes with the hosting.
 - L4. The computer has to stay responsive: browsers run one at a time, on four slow cores and with a memory limit.
+- L5. User: "Some considerations I want you to have are: - CI for playwright should be separate and to run it locally make a special command to not use a lot of the PC in the process. Try to do real e2e tests for playwright and do few tests. Save this instructions in claude.md when you work on it. - For now, this game is not released anywhere so we can brake things and keep doing braking changes safely. We are just going to release after the backend is done."
