@@ -17,6 +17,7 @@ export function openQuestion({ history }: GameState): QuestionEntry | null {
 }
 
 const MAX_REQUESTS = 2;
+const MAX_CLARIFICATIONS = 2;
 const SURRENDER_FROM = 5;
 const CLAIM_MISSED_TURNS = 2;
 const CLAIM_WAIT_MS = 2 * 60_000;
@@ -24,6 +25,13 @@ const CLAIM_WAIT_MS = 2 * 60_000;
 export function requestsLeft(state: GameState): number {
   const question = openQuestion(state);
   return question ? MAX_REQUESTS - question.requests.length : 0;
+}
+
+/** Once a question has an answer it was clear enough, so there is nothing to clarify. */
+export function clarificationsLeft(state: GameState): number {
+  const question = openQuestion(state);
+  if (!question || question.answers.length > 0) return 0;
+  return MAX_CLARIFICATIONS - state.clarifyCount;
 }
 
 export const canSurrender = (state: GameState, side: Side): boolean =>

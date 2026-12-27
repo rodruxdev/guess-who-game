@@ -26,7 +26,7 @@ export interface GameSetup {
   readonly messageLimit?: number;
 }
 
-export type QuestionOutcome = "open" | "accepted" | "unknown" | "unanswered";
+export type QuestionOutcome = "open" | "accepted" | "unknown" | "unanswered" | "unclear";
 
 export interface QuestionEntry {
   readonly type: "question";
@@ -39,6 +39,8 @@ export interface QuestionEntry {
   /** Requests for a better answer; the text may be empty. */
   readonly requests: readonly string[];
   readonly outcome: QuestionOutcome;
+  /** Only when the outcome is "unclear": what the other side asked back; may be empty. */
+  readonly clarification?: string;
 }
 
 export interface GuessEntry {
@@ -58,7 +60,8 @@ export type EndReason =
   | "claimed"
   | "unknown_answers"
   | "no_discards"
-  | "message_limit";
+  | "message_limit"
+  | "abandoned";
 
 export interface GameResult {
   /** null means a draw. */
@@ -94,6 +97,8 @@ export interface GameState {
   readonly messageCount: number;
   /** Invalid messages sent this turn by the side whose turn it is. */
   readonly invalidCount: number;
+  /** Clearer questions asked for this turn. */
+  readonly clarifyCount: number;
   readonly deadline: number | null;
   readonly aiIdleTurns: number;
   readonly aiLoweredThisTurn: boolean;
@@ -107,6 +112,8 @@ export type Action =
   | { readonly type: "answer"; readonly text: string }
   | { readonly type: "dontKnow" }
   | { readonly type: "requestBetter"; readonly text?: string }
+  /** The answering side asks for a clearer question; the asker keeps the turn. */
+  | { readonly type: "askToClarify"; readonly text?: string }
   | { readonly type: "accept" }
   | { readonly type: "setCard"; readonly position: number; readonly down: boolean }
   | { readonly type: "endTurn" }
@@ -116,6 +123,8 @@ export type Action =
   | { readonly type: "disconnect" }
   | { readonly type: "reconnect" }
   | { readonly type: "claimWin" }
+  /** AI games only: this side left and didn't come back in time. The caller keeps that clock. */
+  | { readonly type: "abandon" }
   /** Applies the step's timeout once its deadline has passed. Either side may send it. */
   | { readonly type: "tick" };
 
@@ -132,6 +141,7 @@ export type GameEvent =
   | { readonly type: "answered"; readonly side: Side; readonly text: string }
   | { readonly type: "didNotKnow"; readonly side: Side; readonly count: number }
   | { readonly type: "betterRequested"; readonly side: Side; readonly text: string }
+  | { readonly type: "clarifyRequested"; readonly side: Side; readonly text: string }
   | { readonly type: "accepted"; readonly side: Side }
   | {
       readonly type: "guessed";
@@ -167,6 +177,7 @@ export type RejectionCode =
   | "ai_games_only"
   | "connection_unchanged"
   | "claim_not_available"
+  | "clarify_not_available"
   | "not_due";
 
 export interface Rejection {
@@ -215,6 +226,8 @@ export interface GameView {
   readonly canGuess: boolean;
   /** Requests for a better answer left on the open question. */
   readonly requestsLeft: number;
+  /** Requests for a clearer question left to the side answering the open question. */
+  readonly clarificationsLeft: number;
   readonly own: OwnView;
   readonly other: OtherView;
   readonly history: readonly HistoryEntry[];

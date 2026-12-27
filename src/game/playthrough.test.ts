@@ -33,6 +33,7 @@ function randomMove(state: GameState, random: () => number): [Side, Action] {
     { type: "answer", text: pick(["Yes", "Katara", "Name7", " "], random) },
     { type: "dontKnow" },
     { type: "requestBetter", text: pick(["Clearer?", "Name3?"], random) },
+    { type: "askToClarify", text: pick(["What?", "Katara", ""], random) },
     { type: "accept" },
     { type: "setCard", position, down: random() < 0.7 },
     { type: "endTurn" },
@@ -47,7 +48,7 @@ function randomMove(state: GameState, random: () => number): [Side, Action] {
   if (random() < 0.3 || toAct === null) return [pick(SIDES, random), pick(anything, random)];
   const sensible: Partial<Record<typeof phase, Action["type"][]>> = {
     asking: ["ask", "ask", "ask", "guess"],
-    answering: ["answer", "answer", "answer", "dontKnow"],
+    answering: ["answer", "answer", "answer", "dontKnow", "askToClarify"],
     reviewing: ["accept", "accept", "requestBetter"],
     lowering: ["setCard", "setCard", "endTurn", "guess"],
   };
@@ -118,7 +119,7 @@ describe("seeded random games", () => {
           continue;
         }
         game.state = result.state;
-        const isMessage = ["ask", "answer", "dontKnow", "requestBetter", "invalidMessage"];
+        const isMessage = ["ask", "answer", "dontKnow", "requestBetter", "askToClarify", "invalidMessage"];
         if (isMessage.includes(action.type)) messages += 1;
         expect(viewFor(game.state, "player").messageCount).toBe(messages);
         const events = result.events.filter((event) => event.type !== "guessed");

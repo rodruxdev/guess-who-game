@@ -1,5 +1,5 @@
 /** Lowercase words without accents or punctuation, padded so whole words can be matched. */
-function toWords(text: string): string {
+export function toWords(text: string): string {
   const words = text
     .normalize("NFKD")
     .toLowerCase()
