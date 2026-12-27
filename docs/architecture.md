@@ -12,7 +12,7 @@ This is why the scripted rival can be replaced by a real AI, and why the rules c
 
 ## Modules
 
-An arrow means "imports from".
+An arrow means "imports from". `app` also uses types from `game`, `rival` and `characters`, left out here to keep it readable.
 
 ```mermaid
 graph TD
