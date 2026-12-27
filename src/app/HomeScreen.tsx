@@ -57,7 +57,7 @@ export function HomeScreen({ language, canResume, onLanguage, onStart, onResume 
         <div className="isolate">
           <h1
             tabIndex={-1}
-            className="relative mr-3 mb-7 w-fit rounded-lg border-4 border-blue bg-paper px-6 py-4 text-[clamp(38px,4vw,60px)] leading-none before:absolute before:inset-0 before:-z-10 before:translate-x-4 before:translate-y-4 before:rounded-lg before:border-4 before:border-orange small:mb-6 small:px-4 small:py-2.5 small:text-4xl"
+            className="relative mr-3 mb-7 w-fit rounded-lg border-4 border-blue bg-paper px-6 py-4 text-[clamp(34px,3.2vw,48px)] whitespace-nowrap leading-none before:absolute before:inset-0 before:-z-10 before:translate-x-4 before:translate-y-4 before:rounded-lg before:border-4 before:border-orange small:mb-6 small:px-4 small:py-2.5 small:text-4xl"
           >
             {APP_TITLE}
           </h1>
