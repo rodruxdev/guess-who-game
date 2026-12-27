@@ -1,5 +1,6 @@
 import { type FormEvent, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { SYMBOL_AUTHOR, usesSymbolFiles } from "../scene/symbolCredit";
 import { LANGUAGES, TRANSLATIONS } from "../i18n";
 import type { Language } from "../rival";
 import { APP_TITLE } from "./title";
@@ -115,6 +116,14 @@ export function HomeScreen({ language, canResume, onLanguage, onStart, onResume 
 
       <footer className="text-[13px] leading-snug text-muted">
         <p>{t("home.footer")}</p>
+        {usesSymbolFiles && (
+          <p className="mt-1 text-[10px]">
+            {t("home.symbols")}{" "}
+            <a className="underline" href={SYMBOL_AUTHOR.url} target="_blank" rel="noreferrer">
+              {t("home.symbolsAuthor", { name: SYMBOL_AUTHOR.name })}
+            </a>
+          </p>
+        )}
       </footer>
 
       {open === "replace" && (

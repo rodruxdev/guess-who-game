@@ -26,6 +26,8 @@ export const en = {
     signIn: "Sign in",
     footer:
       "Unofficial fan project. Character names and pictures belong to their owners and come from a third-party API.",
+    symbols: "Element symbols:",
+    symbolsAuthor: "{{name}} on DeviantArt",
   },
   soon: {
     title: "Coming soon",

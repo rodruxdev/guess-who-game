@@ -28,6 +28,8 @@ export const es: Translation = {
     signIn: "Iniciar sesión",
     footer:
       "Proyecto de fans no oficial. Los nombres y las imágenes de los personajes pertenecen a sus dueños y vienen de una API de terceros.",
+    symbols: "Símbolos de los elementos:",
+    symbolsAuthor: "{{name}} en DeviantArt",
   },
   soon: {
     title: "Próximamente",
