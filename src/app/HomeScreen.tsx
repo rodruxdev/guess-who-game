@@ -1,8 +1,8 @@
 import { type FormEvent, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { TRANSLATIONS } from "../i18n";
 import { SYMBOL_AUTHOR, usesSymbolFiles } from "../scene/light";
-import { LANGUAGES, TRANSLATIONS } from "../i18n";
-import type { Language } from "../rival";
+import { type Language, LANGUAGES } from "../shared";
 import { APP_TITLE } from "./title";
 import { Button } from "./ui/Button";
 import { Dialog } from "./ui/Dialog";

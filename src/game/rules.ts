@@ -1,3 +1,10 @@
+import {
+  CLAIM_MISSED_TURNS,
+  CLAIM_WAIT_MS,
+  MAX_CLARIFICATIONS,
+  MAX_REQUESTS,
+  SURRENDER_FROM,
+} from "./limits";
 import type { GameState, QuestionEntry, Side, SideState } from "./types";
 
 export const otherSide = (side: Side): Side => (side === "player" ? "rival" : "player");
@@ -15,12 +22,6 @@ export function openQuestion({ history }: GameState): QuestionEntry | null {
   const last = history.at(-1);
   return last?.type === "question" && last.outcome === "open" ? last : null;
 }
-
-const MAX_REQUESTS = 2;
-const MAX_CLARIFICATIONS = 2;
-const SURRENDER_FROM = 5;
-const CLAIM_MISSED_TURNS = 2;
-const CLAIM_WAIT_MS = 2 * 60_000;
 
 export function requestsLeft(state: GameState): number {
   const question = openQuestion(state);

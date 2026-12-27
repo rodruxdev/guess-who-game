@@ -1,7 +1,5 @@
-export { namesFor } from "./characterNames";
 export { askRival } from "./rival";
 export type {
-  Language,
   Rival,
   RivalContext,
   RivalFailure,

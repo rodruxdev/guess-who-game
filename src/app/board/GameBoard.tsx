@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import type { Character } from "../../characters";
-import type { GameView } from "../../game";
+import { CHARACTER_COUNT, type GameView } from "../../game";
 import { BoardScene, type BoardSceneProps, CARD_COUNT, pickLayout } from "../../scene";
 import { useReducedMotion, useWindowSize } from "../hooks";
 
@@ -19,7 +19,13 @@ interface Props extends GameBoardProps {
   onReady: () => void;
 }
 
-const EMPTY_CARDS = Array.from({ length: CARD_COUNT }, (_, position) => ({
+/**
+ * The scene doesn't know the rules, so it has its own count of cards, which depends
+ * on its grids. If the two counts differ, this line doesn't pass the type check.
+ */
+const CARDS: typeof CARD_COUNT = CHARACTER_COUNT;
+
+const EMPTY_CARDS = Array.from({ length: CARDS }, (_, position) => ({
   id: String(position),
   name: "",
   pictureUrl: null,
@@ -37,7 +43,7 @@ export default function GameBoard({ view, characters, picked, isSmall, onToggleC
 
   const cards = useMemo(() => {
     if (!view) {
-      return characters.length === CARD_COUNT
+      return characters.length === CARDS
         ? characters.map(({ id, name, pictureUrl }) => ({ id, name, pictureUrl, down: false }))
         : EMPTY_CARDS;
     }

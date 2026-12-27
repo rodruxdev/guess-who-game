@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import { type Action, actionSchema, playerActionSchema } from "./actionSchema";
+import { IDLE_AI_TURNS_DRAW, MAX_INVALID_MESSAGES, UNKNOWN_DRAW } from "./limits";
 import { mentions } from "./names";
 import {
   canGuess,
@@ -36,10 +37,6 @@ interface Move {
 }
 
 type Verdict = Rejection | null;
-
-const UNKNOWN_DRAW = 10;
-const IDLE_AI_TURNS_DRAW = 3;
-const MAX_INVALID_MESSAGES = 3;
 
 /** Taking one of these steps shows the player is there. */
 const STEPS: readonly Action["type"][] = [

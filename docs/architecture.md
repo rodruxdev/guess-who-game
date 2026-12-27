@@ -12,7 +12,7 @@ This is why the scripted rival can be replaced by a real AI, and why the rules c
 
 ## Modules
 
-An arrow means "imports from". `app` also uses types from `game`, `rival` and `characters`, left out here to keep it readable.
+An arrow means "imports from". Two things are left out to keep it readable: `app` also uses types from `characters`, and every folder except `scene` can import `src/shared`.
 
 ```mermaid
 graph TD
@@ -37,8 +37,8 @@ graph TD
   session --> rival
   session --> characters
   rival --> game
-  rival -. "types only" .-> characters
-  i18n -. "types only" .-> rival
+  rival --> characters
+  app -- "limits and types" --> game
 ```
 
 | Folder | What it does | Start reading at |
@@ -50,8 +50,11 @@ graph TD
 | `src/app` | React screens. It only draws what the session gives it. | `GameApp.tsx` |
 | `src/scene` | The 3D board and the flat one for devices without 3D. Knows cards and positions, not rules. | `BoardScene.tsx` |
 | `src/i18n` | Texts and language detection. | `index.ts` |
+| `src/shared` | What several folders use: the list of languages and how to compare words. | `index.ts` |
 
-There are no circular imports. `game` and `scene` don't import any other folder.
+There are no circular imports. `scene` doesn't import any other folder, and `game` only imports `shared`.
+
+**ESLint enforces these borders** (`eslint.config.js`). Lint fails if a folder imports one it shouldn't, reaches inside another folder instead of using its `index.ts`, or uses the browser from code that a server will share.
 
 `src/scene` has four groups. Each one imports only from the ones after it:
 
@@ -88,6 +91,9 @@ sequenceDiagram
 Every change follows the same path: **action, rules, new state, new snapshot, new screen**. Nothing changes the state in any other way.
 
 ## Patterns
+
+**One source for the numbers** (`game/limits.ts`).
+The rules, the saved game, the rival and the texts all take the limits of the game from there.
 
 **State machine with a reducer** (`game/applyAction.ts`).
 The game is always in one phase: choosing, asking, answering, reviewing, lowering or ended. `applyAction` receives the state and an action, and returns either a new state or a rejection. It is like a `useReducer`, but outside React, so it is easy to test and can run on a server.
@@ -142,9 +148,6 @@ These get in the way of friend rooms and the real AI.
 |---|---|---|---|
 | 6 | `createGameSession` is one function of about 330 lines that handles the cards, pictures, rival, saves and game life. | Move the card drawing and the rival's turn into their own files. | Medium |
 | 7 | `GameScreen.tsx` has 473 lines: focus, keyboard, drafts, dialogs, unread messages and two button layouts. Timers, mute and report would end up here too. | Extract the focus logic into a hook, and the step buttons and dialogs into components. | Medium |
-| 8 | Shared things live in the wrong place. `Language` and `namesFor` are inside `rival`, but everyone uses them. | Move `Language` to a shared file and `namesFor` to `characters`. | Small |
-| 9 | Numbers are repeated. "24 cards" is defined in several files, and "10 unknown answers" is in the rules, the ending screen and the texts. | Export the limits from `game` and use them everywhere. | Small |
-| 10 | The old app left `services/getCharacters.ts`, `constants.ts` and axios, used in one place. | Use `fetch` inside the adapter and delete the three. | Small |
 
 ### Tests
 
@@ -159,11 +162,6 @@ These get in the way of friend rooms and the real AI.
 - **The scripted rival's vocabulary** is written for this series. Improving it isn't worth it if the real AI replaces it.
 
 ## Directory structure
-
-### Small changes now
-
-- **Enforce the borders.** Nothing stops `game` from importing React today. ESLint's own `no-restricted-imports` rule can prevent it without a new package.
-- **Rename what still says "guess-who-game":** the storage keys and `package.json`. It is free now, because this version isn't published and nobody has a saved game.
 
 ### With the backend
 
@@ -185,7 +183,6 @@ I wouldn't move the folders before the server exists. Until then it would add se
 
 ## Suggested order
 
-1. Numbers 8, 9 and 10: small, independent and useful in any case.
-2. Number 11, so the bigger changes have a safety net.
-3. Numbers 6 and 7.
-4. Decide the hosting, then do 1 and 2 together with the server.
+1. Number 11, so the bigger changes have a safety net.
+2. Numbers 6 and 7.
+3. Decide the hosting, then do 1 and 2 together with the server.

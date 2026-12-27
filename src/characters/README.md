@@ -31,3 +31,7 @@ All links were checked on 2026-12-27, and the only character with a broken one w
 ## Adding a set
 
 Write an adapter that implements `CharacterSetAdapter`. `testing/inventedAdapter.ts` is a small example.
+
+A question that names a character counts as a guess, and `characterNames.ts` decides which words name one.
+If the names of the set have everyday words, such as "painted" in "The Painted Lady", list them next to
+the adapter, as in `avatar/commonWords.ts`, and add the list to `characterNames.ts`.

@@ -1,10 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 import type { GameState } from "../game";
+import type { Language } from "../shared";
 import {
   askRival,
   createScriptedRival,
-  type Language,
   type Rival,
   type RivalMove,
 } from "./index";

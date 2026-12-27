@@ -1,13 +1,13 @@
-import type { Character } from "../characters";
-import { toWords } from "../game";
+import { toWords } from "../shared";
+import { AVATAR_COMMON_WORDS } from "./avatar/commonWords";
+import type { Character } from "./character";
 
-/** Titles and everyday words that are part of a name but don't give anyone away. */
-const COMMON_WORDS = new Set(
-  (
-    "aunt cabbage captain chief general guru king lady long lord man master mechanist merchant " +
-    "monk painted prince princess professor queen the"
-  ).split(" "),
-);
+/** Part of many names, but they don't give anyone away. Each series keeps its own words with its data. */
+const TITLES = [
+  "aunt", "captain", "chief", "general", "guru", "king", "lady", "lord", "man", "master",
+  "merchant", "monk", "prince", "princess", "professor", "queen", "the",
+];
+const COMMON_WORDS = new Set([...TITLES, ...AVATAR_COMMON_WORDS]);
 const MIN_LETTERS = 4;
 
 const wordsOf = (text: string): string[] => toWords(text).trim().split(" ");

@@ -1,8 +1,9 @@
 import { z } from "zod";
-import { ENDPOINT } from "../../constants";
 import type { CharacterSetAdapter, PictureFailure } from "../adapter";
 import { characterSetSchema, type Character } from "../character";
 import { avatarPoolSchema } from "./poolSchema";
+
+const API = "https://last-airbender-api.fly.dev/api/v1/characters/";
 
 /** The only host in the API's picture links (all 483 on 2026-12-26). */
 const PICTURE_HOSTS = new Set(["vignette.wikia.nocookie.net"]);
@@ -62,17 +63,32 @@ export function createAvatarAdapter(): CharacterSetAdapter {
   };
 }
 
+/** Rejects if the request fails or takes too long, which also cancels it. */
 async function askApi(path: string): Promise<unknown> {
-  // Loaded apart, so the text of the first screen doesn't wait for it.
-  const { fetchCharacters } = await import("../../services/getCharacters");
-  // One path per call: fetchCharacters rejects everything if one fails.
-  return (await fetchCharacters<unknown>(ENDPOINT, [path]))?.[0];
+  const request = new AbortController();
+  const timer = setTimeout(() => request.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    const response = await fetch(`${API}${path}`, { signal: request.signal });
+    if (!response.ok) throw new Error(`The API answered with status ${response.status}`);
+    return parseJson(await response.text());
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Null for anything else, such as an error page. The schemas reject it. */
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
 }
 
 /** Picture links by id. Null if the list can't be used, so each card asks for its own. */
 async function listPictures(): Promise<Map<string, string> | null> {
   try {
-    const list = z.array(z.unknown()).parse(await withTimeout(askApi(WHOLE_LIST)));
+    const list = z.array(z.unknown()).parse(await askApi(WHOLE_LIST));
     // One bad entry doesn't spoil the others.
     return new Map(
       list.flatMap((entry) => {
@@ -88,7 +104,7 @@ async function listPictures(): Promise<Map<string, string> | null> {
 async function findPicture(id: string): Promise<PictureResult> {
   let body: unknown;
   try {
-    body = await withTimeout(askApi(id));
+    body = await askApi(id);
   } catch {
     return { reason: "request-failed" };
   }
@@ -114,17 +130,6 @@ function toAllowedPictureUrl(value: string): string | null {
     url.username === "" &&
     url.password === "";
   return allowed ? url.href : null;
-}
-
-function withTimeout<T>(request: Promise<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout>;
-  const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(
-      () => reject(new Error("The request took too long")),
-      REQUEST_TIMEOUT_MS
-    );
-  });
-  return Promise.race([request, timeout]).finally(() => clearTimeout(timer));
 }
 
 /** Like `Promise.all(items.map(run))`, with a few items running at a time. */

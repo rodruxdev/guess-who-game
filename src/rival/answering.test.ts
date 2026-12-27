@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import type { Character } from "../characters";
-import { askRival, createScriptedRival, type Language, type RivalReply } from "./index";
+import type { Language } from "../shared";
+import { askRival, createScriptedRival, type RivalReply } from "./index";
 import { BRAM, contextFor, MIRA, play, startedWith } from "./testing";
 
 const rival = createScriptedRival({ random: () => 0.5, wait: () => Promise.resolve() });

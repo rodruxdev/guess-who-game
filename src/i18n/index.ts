@@ -1,13 +1,12 @@
 import i18next, { type i18n } from "i18next";
 import { initReactI18next } from "react-i18next";
-import type { Language } from "../rival";
+import { type Language, LANGUAGES } from "../shared";
 import { en, type Translation } from "./en";
 import { es } from "./es";
 import { pt } from "./pt";
 
 export const TRANSLATIONS: Readonly<Record<Language, Translation>> = { es, pt, en };
-export const LANGUAGES: readonly Language[] = ["es", "pt", "en"];
-export const LANGUAGE_KEY = "guess-who-game.language";
+export const LANGUAGE_KEY = "whox-that.language";
 
 declare module "i18next" {
   interface CustomTypeOptions {

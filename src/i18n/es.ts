@@ -3,6 +3,7 @@ import type { Translation } from "./en";
 export const es: Translation = {
   languageName: "Español",
   languageGroup: "Idioma",
+  numberWord: { "3": "Tres" },
   board: {
     region: "Tablero",
     loading: "Preparando el tablero…",
@@ -143,7 +144,7 @@ export const es: Translation = {
     saved: "Tu partida sin terminar está guardada en este navegador. Después de recargar, elige «Continuar partida».",
   },
   surrenderOffer:
-    "Respondiste «No lo sé» {{count}} veces. A las 10, la partida termina en empate. También puedes rendirte.",
+    "Respondiste «No lo sé» {{count}} veces. A las {{limit}}, la partida termina en empate. También puedes rendirte.",
   guess: {
     title: "Adivinar",
     help: "¿Quién es el personaje del rival? Si fallas, termina tu turno.",
@@ -161,7 +162,7 @@ export const es: Translation = {
   },
   leave: {
     title: "¿Salir de la partida?",
-    text: "Puedes continuarla en este navegador durante 24 horas. Después cuenta como derrota.",
+    text: "Puedes continuarla en este navegador durante {{hours}} horas. Después cuenta como derrota.",
     confirm: "Salir",
     stay: "Seguir jugando",
   },
@@ -180,7 +181,7 @@ export const es: Translation = {
     left_other: "Le quedan {{count}} cartas en pie.",
     ended: "La partida terminó.",
     invalidMessage:
-      "Sigamos con el juego: pregunta o responde sobre los personajes, sin pedir el nombre. Tres mensajes así en un turno lo terminan.",
+      "Sigamos con el juego: pregunta o responde sobre los personajes, sin pedir el nombre. {{limit}} mensajes así en un turno lo terminan.",
     dontKnow: "No lo sé.",
     requestBetter: "¿Puedes darme una respuesta mejor?",
     askToClarify: "¿Puedes preguntarlo con más claridad?",
@@ -213,10 +214,10 @@ export const es: Translation = {
       winLeft: "El rival salió de la partida.",
       loseGuess: "El rival descubrió tu personaje primero.",
       loseSurrender: "Te rendiste.",
-      loseLeft: "La partida esperó más de 24 horas, así que cuenta como derrota.",
-      drawUnknownYou: "Respondiste «No lo sé» 10 veces.",
-      drawUnknownRival: "El rival respondió «No lo sé» 10 veces.",
-      drawNoCards: "El rival no bajó ninguna carta en 3 de sus turnos seguidos.",
+      loseLeft: "La partida esperó más de {{hours}} horas, así que cuenta como derrota.",
+      drawUnknownYou: "Respondiste «No lo sé» {{times}} veces.",
+      drawUnknownRival: "El rival respondió «No lo sé» {{times}} veces.",
+      drawNoCards: "El rival no bajó ninguna carta en {{turns}} de sus turnos seguidos.",
       drawMessages: "El chat llegó a su límite de {{count}} mensajes.",
     },
   },

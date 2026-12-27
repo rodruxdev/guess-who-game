@@ -1,16 +1,21 @@
-import { type Character, createAvatarAdapter, drawCharacters } from "../characters";
+import { type Character, createAvatarAdapter, drawCharacters, namesFor } from "../characters";
 import {
   type Action,
   applyAction,
+  CHARACTER_COUNT,
   createGame,
   type GameState,
   type GameView,
   type Side,
   viewFor,
 } from "../game";
-import { type Language, namesFor, type RivalContext } from "./index";
+import type { Language } from "../shared";
+import type { RivalContext } from "./index";
 
 export { createSeededRandom } from "../characters/testing/seededRandom";
+/** For players in tests that read questions like the scripted rival. */
+export { groupsTruth } from "./facts";
+export { understandQuestion } from "./understand";
 
 type Attributes = Character["attributes"];
 
@@ -84,7 +89,7 @@ export const CAST: readonly Character[] = [
 
 export async function drawAvatar(random: () => number): Promise<Character[]> {
   const { characters } = await createAvatarAdapter().loadSet();
-  return drawCharacters(characters, 24, random);
+  return drawCharacters(characters, CHARACTER_COUNT, random);
 }
 
 export function play(state: GameState, ...moves: readonly (readonly [Side, Action])[]): GameState {

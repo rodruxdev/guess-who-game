@@ -1,6 +1,12 @@
 import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { GameView, PlayerAction, RejectionCode } from "../game";
+import {
+  type GameView,
+  type PlayerAction,
+  type RejectionCode,
+  RESUME_HOURS,
+  UNKNOWN_DRAW,
+} from "../game";
 import type { GameSession, SessionSnapshot } from "../session";
 import { Composer } from "./chat/Composer";
 import { MessageList } from "./chat/MessageList";
@@ -227,7 +233,7 @@ export function GameScreen({ session, snapshot, view, isSmall, isChatOpen, onCha
           <>
             {view.own.canSurrender && (
               <p className="w-full text-[15px] text-muted">
-                {t("surrenderOffer", { count: view.own.unknownCount })}
+                {t("surrenderOffer", { count: view.own.unknownCount, limit: UNKNOWN_DRAW })}
               </p>
             )}
             {(["yes", "no"] as const).map((word) => (
@@ -434,7 +440,7 @@ export function GameScreen({ session, snapshot, view, isSmall, isChatOpen, onCha
             </>
           }
         >
-          <p>{t("leave.text")}</p>
+          <p>{t("leave.text", { hours: RESUME_HOURS })}</p>
         </Dialog>
       )}
       {dialog?.type === "surrender" && (

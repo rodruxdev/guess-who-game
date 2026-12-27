@@ -1,8 +1,10 @@
+import type { TIMER_MINUTES } from "./limits";
+
 /** Everything here is plain JSON data, so a server can own the state later. */
 
 export type Side = "player" | "rival";
 export type Mode = "human" | "ai";
-export type TimerMinutes = 1 | 2 | 5;
+export type TimerMinutes = (typeof TIMER_MINUTES)[number];
 
 export type Phase =
   | "choosing"
@@ -22,7 +24,7 @@ export interface GameSetup {
   readonly aiSide?: Side;
   /** Per-step timer, or null for none. AI games never have one. */
   readonly timerMinutes?: TimerMinutes | null;
-  /** AI games only; counts both sides. Default: 100. */
+  /** AI games only; counts both sides. Default: DEFAULT_MESSAGE_LIMIT. */
   readonly messageLimit?: number;
 }
 

@@ -1,9 +1,9 @@
-import type { Character } from "../characters";
+import { type Character, namesFor } from "../characters";
 import { type GameView, mentions, type QuestionEntry } from "../game";
-import { namesFor } from "./characterNames";
+import type { Language } from "../shared";
 import { claimTruth, conceptTruth, groupsTruth } from "./facts";
 import { PHRASES, questionAbout, shortAnswer, statement } from "./phrases";
-import type { Language, Rival, RivalContext, RivalMove, RivalReply } from "./rival";
+import type { Rival, RivalContext, RivalMove, RivalReply } from "./rival";
 import {
   conceptsFor,
   describeFact,

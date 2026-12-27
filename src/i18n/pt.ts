@@ -3,6 +3,7 @@ import type { Translation } from "./en";
 export const pt: Translation = {
   languageName: "Português",
   languageGroup: "Idioma",
+  numberWord: { "3": "Três" },
   board: {
     region: "Tabuleiro",
     loading: "Preparando o tabuleiro…",
@@ -143,7 +144,7 @@ export const pt: Translation = {
     saved: "Seu jogo inacabado está salvo neste navegador. Depois de recarregar, escolha «Continuar jogo».",
   },
   surrenderOffer:
-    "Você respondeu «Não sei» {{count}} vezes. Na 10ª, o jogo termina em empate. Você também pode desistir.",
+    "Você respondeu «Não sei» {{count}} vezes. Na {{limit}}ª, o jogo termina em empate. Você também pode desistir.",
   guess: {
     title: "Adivinhar",
     help: "Quem é o personagem do rival? Se errar, sua vez termina.",
@@ -161,7 +162,7 @@ export const pt: Translation = {
   },
   leave: {
     title: "Sair do jogo?",
-    text: "Você pode continuar neste navegador por 24 horas. Depois disso, conta como derrota.",
+    text: "Você pode continuar neste navegador por {{hours}} horas. Depois disso, conta como derrota.",
     confirm: "Sair",
     stay: "Continuar jogando",
   },
@@ -180,7 +181,7 @@ export const pt: Translation = {
     left_other: "Ele tem {{count}} cartas em pé.",
     ended: "O jogo terminou.",
     invalidMessage:
-      "Vamos continuar no jogo: pergunte ou responda sobre os personagens, sem pedir o nome. Três mensagens assim na mesma vez a terminam.",
+      "Vamos continuar no jogo: pergunte ou responda sobre os personagens, sem pedir o nome. {{limit}} mensagens assim na mesma vez a terminam.",
     dontKnow: "Não sei.",
     requestBetter: "Pode me dar uma resposta melhor?",
     askToClarify: "Pode perguntar isso com mais clareza?",
@@ -213,10 +214,10 @@ export const pt: Translation = {
       winLeft: "O rival saiu do jogo.",
       loseGuess: "O rival descobriu o seu personagem primeiro.",
       loseSurrender: "Você desistiu.",
-      loseLeft: "O jogo esperou mais de 24 horas, então conta como derrota.",
-      drawUnknownYou: "Você respondeu «Não sei» 10 vezes.",
-      drawUnknownRival: "O rival respondeu «Não sei» 10 vezes.",
-      drawNoCards: "O rival não abaixou nenhuma carta em 3 das suas vezes seguidas.",
+      loseLeft: "O jogo esperou mais de {{hours}} horas, então conta como derrota.",
+      drawUnknownYou: "Você respondeu «Não sei» {{times}} vezes.",
+      drawUnknownRival: "O rival respondeu «Não sei» {{times}} vezes.",
+      drawNoCards: "O rival não abaixou nenhuma carta em {{turns}} das suas vezes seguidas.",
       drawMessages: "O chat chegou ao limite de {{count}} mensagens.",
     },
   },

@@ -1,5 +1,5 @@
 import type { CharacterAttributes } from "../characters";
-import type { Language } from "./rival";
+import type { Language } from "../shared";
 
 export type Attribute = keyof CharacterAttributes;
 export type Fact = readonly [attribute: Attribute, value: string];

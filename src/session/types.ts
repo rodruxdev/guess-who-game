@@ -1,6 +1,7 @@
 import type { Character } from "../characters";
 import type { GameSummary, GameView, Rejection } from "../game";
-import type { Language, RivalFailure } from "../rival";
+import type { RivalFailure } from "../rival";
+import type { Language } from "../shared";
 
 export type MessageParams = Readonly<Record<string, string | number | boolean>>;
 
