@@ -10,7 +10,7 @@ const Button = ({
   color,
   disabled,
   children,
-}: ButtonProps): JSX.Element => {
+}: ButtonProps): React.JSX.Element => {
   return (
     <button
       className={`${color} block w-[280px] py-4 px-3 rounded-lg text-lg`}

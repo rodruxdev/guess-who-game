@@ -1,6 +1,6 @@
 import { ELEMENT_X_COLORS } from "../constants";
 
-const CardSelected = ({ src, name, element }: CardProps): JSX.Element => {
+const CardSelected = ({ src, name, element }: CardProps): React.JSX.Element => {
   return (
     <div
       className={`w-40 h-48 flex flex-col justify-center items-center gap-2 px-4 rounded-lg ${ELEMENT_X_COLORS[element]}`}

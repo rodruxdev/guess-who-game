@@ -1,27 +1,39 @@
-# React + TypeScript + Vite
+# Guess Who Game
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A browser version of the classic "Guess Who?" board game with characters from *Avatar: The Last Airbender*, built with React, TypeScript and Vite. The current game is a single board in Spanish: pick your character, start, and flip down the cards you rule out. Questions and answers happen outside the app.
 
-Currently, two official plugins are available:
+A new version with a rival, chat and three languages is in progress:
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+- Brief: [`docs/release-1-brief.md`](docs/release-1-brief.md)
+- Plan: [`odd/tasks/frontend-release-1.md`](odd/tasks/frontend-release-1.md)
 
-## Expanding the ESLint configuration
+## Run it
 
-If you are developing a production application, we recommend updating the configuration to enable type aware lint rules:
+You need the current Node.js LTS (or Node.js 24.15 or later in the 24 line).
 
-- Configure the top-level `parserOptions` property like this:
-
-```js
-   parserOptions: {
-    ecmaVersion: 'latest',
-    sourceType: 'module',
-    project: ['./tsconfig.json', './tsconfig.node.json'],
-    tsconfigRootDir: __dirname,
-   },
+```sh
+npm ci --ignore-scripts
+npm run dev
 ```
 
-- Replace `plugin:@typescript-eslint/recommended` to `plugin:@typescript-eslint/recommended-type-checked` or `plugin:@typescript-eslint/strict-type-checked`
-- Optionally add `plugin:@typescript-eslint/stylistic-type-checked`
-- Install [eslint-plugin-react](https://github.com/jsx-eslint/eslint-plugin-react) and add `plugin:react/recommended` & `plugin:react/jsx-runtime` to the `extends` list
+Then open the address Vite prints, which ends in `/guess-who-game/`. Characters load from a third-party API, so you need an internet connection.
+
+## Scripts
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Starts the development server |
+| `npm run build` | Checks types and builds into `dist` |
+| `npm run preview` | Serves the built version locally |
+| `npm run lint` | Runs ESLint; warnings fail |
+| `npm run typecheck` | Checks types only |
+| `npm test` | Runs the tests once |
+| `npm run test:watch` | Runs the tests on every change |
+| `npm run coverage` | Runs the tests with a coverage report |
+| `npm run deploy` | Publishes `dist` to GitHub Pages; build first |
+
+Pull requests and pushes to `main` run lint, type check, tests and build on GitHub Actions.
+
+## Unofficial fan project
+
+This is an unofficial fan project. It is not affiliated with, endorsed by or sponsored by the owners of *Avatar: The Last Airbender*. The character data and pictures come from the third-party [Last Airbender API](https://last-airbender-api.fly.dev/) and belong to their respective owners. They are not covered by this repository's [license](LICENSE).

@@ -2,8 +2,7 @@ import axios, { AxiosResponse } from 'axios';
 
 export async function fetchCharacters<T>(endpoint: string, ids: string[]): Promise<T[] | undefined> {
   const charactersPromises: Promise<AxiosResponse<T>>[] = [];
-  for (let i = 0; i < ids.length; i++) {
-    const id = ids[i];
+  for (const id of ids) {
     const finalEndpoint = `${endpoint}${id}`;
     const characterPromise = axios.get<T>(finalEndpoint);
     charactersPromises.push(characterPromise);
@@ -15,9 +14,9 @@ export async function fetchCharacters<T>(endpoint: string, ids: string[]): Promi
     return charactersInfo;
   } catch (error: unknown) {
     if (error instanceof Error) {
-      throw new Error(`Error fetching data: ${error.message}`);
+      throw new Error(`Error fetching data: ${error.message}`, { cause: error });
     } else {
-      throw new Error(`Unexpected error: ${error}`);
+      throw new Error(`Unexpected error: ${String(error)}`, { cause: error });
     }
   }
 }
