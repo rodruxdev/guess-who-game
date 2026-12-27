@@ -32,7 +32,8 @@ The same rules apply against a person and against the AI.
 3. **Answer.** The other side answers in natural language without naming the character. The server blocks answers that contain the name.
 4. **Accept or clarify.** If the answer isn't good enough, you can ask for a better one up to 2 times. Then the game moves on.
 5. **Discard.** You lower the cards you have ruled out.
-6. **Last card.** If only one card is still up, you can guess right away. Otherwise, the turn passes.
+6. **Guess or end the turn.** After the answer, you can also guess, whatever the number of cards still up. A wrong guess ends your turn.
+7. **Talking outside the chat.** You can end your turn at any step of it, even without writing a question. This helps players who are in a call.
 
 Questions can be about how the character looks in the picture or about the story of the show. They don't have to be yes/no questions.
 

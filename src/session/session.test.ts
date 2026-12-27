@@ -62,7 +62,7 @@ describe("starting", () => {
     const unsubscribe = session.subscribe(listener);
     const before = session.getSnapshot();
     expect(session.getSnapshot()).toBe(before);
-    expect(session.act({ type: "endTurn" })).toEqual({
+    expect(session.act({ type: "accept" })).toEqual({
       ok: false,
       rejection: { code: "wrong_phase" },
     });
