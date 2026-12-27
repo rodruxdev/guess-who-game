@@ -41,6 +41,7 @@ import { MAT, PLAYER_WOOD, RIVAL_WOOD } from "./palette";
 import { canvas, inChunks, penOf, type Painting, type Pen } from "./paint";
 import { paintSheet, SKY_SHEETS } from "./sky";
 import { celRamp, createPaints, disposeGeometry } from "./solids";
+import { loadSymbolFiles } from "./symbolFiles";
 import { ELEMENT_KINDS, type ElementKind } from "./symbols";
 import { buildFurniture, buildTerrace, FLOOR_SPOTS } from "./terrace";
 import {
@@ -192,6 +193,8 @@ export class Stage {
   async build(signal: AbortSignal): Promise<boolean> {
     const { renderer, scene, camera, quality } = this.context;
     this.signal = signal;
+    await loadSymbolFiles();
+    if (signal.aborted) return false;
     const detail = DETAIL[quality];
     const texture = (source: HTMLCanvasElement, repeat = false) =>
       this.texture(source, { repeat, slanted: true });

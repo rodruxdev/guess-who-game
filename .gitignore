@@ -23,3 +23,7 @@ coverage
 *.njsproj
 *.sln
 *.sw?
+
+# Symbol pictures that stay on this computer
+src/scene/symbol-files/*
+!src/scene/symbol-files/README.md
