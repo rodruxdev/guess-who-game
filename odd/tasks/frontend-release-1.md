@@ -25,7 +25,7 @@ No backend, login or real AI. Delivery: stacked pull requests, never merged or d
 - [x] T3 | S6, S9 | delegated | Pure TypeScript game rules with tests | commit: 3e8944c, PR 3
 - [x] T4 | S4, S7 | delegated | Character set format, Avatar adapter, reviewed pool | commit: 4a5413e, PR 4
 - [x] T5 | S3, S9 | delegated | Scripted rival behind a replaceable interface | commit: 966fb4c, PR 5
-- [ ] T6 | S5, S8, S10, S11 | delegated | Home, choose, game, chat and ending screens | commit: pending
+- [x] T6 | S5, S8, S10, S11 | delegated | Home, choose, game, chat and ending screens | commit: d7a7084, PR 7
 - [x] T7 | S4, S8, S11 | delegated | 3D scene, card pictures, non-WebGL fallback | commit: 6edae5a, PR 6
 - [ ] T8 | S1-S11 | delegated | Browser checks at all sizes, accessibility, start-up time | commit: pending
 
@@ -41,3 +41,4 @@ No backend, login or real AI. Delivery: stacked pull requests, never merged or d
 - L8. T7 scene must be original: own setting, symbols, shapes and colors. No places, props, emblems or drawn characters from any series. Character pictures come only from the API links.
 - L9. T5 evidence: 316 tests outside the scene pass, lint and typecheck pass; the rival won 103 of 200 simulated games. Delivery order: board scene (T7) as PR 6, screens (T6) as PR 7, final checks (T8) as PR 8.
 - L10. T7 evidence: 68 scene tests and lint pass; viewed at six sizes; 4 of 4 live pictures loaded on the cards. The turn marker was changed from blue to ochre because the user asked for no blue border. Not measured: speed on a real graphics card or phone.
+- L11. T6 evidence: lint, typecheck, build and 430 of 430 tests pass; home, choose, game, guess and ending screens viewed on desktop and phone with the real scene and live pictures. For T8: README is outdated, Yugoda's link returns a gray placeholder, some card names are small, lowered back-row cards are partly hidden, start-up time.
