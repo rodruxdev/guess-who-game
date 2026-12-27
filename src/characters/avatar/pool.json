@@ -860,27 +860,6 @@
     }
   },
   {
-    "id": "5cf5679a915ecad153ab6aad",
-    "name": "Yugoda",
-    "reviewed": false,
-    "toReview": ["kind", "ageGroup", "facialHair"],
-    "useNameCard": true,
-    "attributes": {
-      "kind": "human",
-      "gender": "female",
-      "ageGroup": "elder",
-      "hairPresent": "yes",
-      "hairColor": "gray",
-      "facialHair": "no",
-      "eyeColor": "unknown",
-      "home": "water-tribe",
-      "groups": ["northern-water-tribe"],
-      "abilities": ["waterbending", "healing"],
-      "roles": ["healer"],
-      "traits": "unknown"
-    }
-  },
-  {
     "id": "5cf5679a915ecad153ab6956",
     "name": "Hama",
     "reviewed": false,

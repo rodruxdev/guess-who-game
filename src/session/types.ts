@@ -63,7 +63,7 @@ export interface SessionError {
 export interface SessionSnapshot {
   readonly status: "idle" | "loading" | "playing" | "ended";
   readonly language: Language;
-  /** The 24 characters of the game. */
+  /** The 24 characters of the game or, before it, the ones drawn for the next one. */
   readonly characters: readonly Character[];
   /** The player's own view, never the GameState. */
   readonly view: GameView | null;

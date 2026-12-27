@@ -76,6 +76,44 @@ describe("starting", () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
+  it("draws the next cards ahead, with pictures, and starts the game with them", async () => {
+    const pictureUrl = "https://pictures.test/a.png";
+    const resolvePictures = vi.fn((drawn: readonly Character[]) =>
+      Promise.resolve({ characters: drawn.map((card) => ({ ...card, pictureUrl })), failures: [] }),
+    );
+    const session = newSession({ adapter: adapterFor(CAST, { resolvePictures }) });
+    session.prepare();
+    session.prepare();
+    await vi.waitFor(() => expect(session.getSnapshot().characters[0]?.pictureUrl).toBe(pictureUrl));
+    const ahead = session.getSnapshot();
+    expect(ahead).toMatchObject({ status: "idle", view: null });
+    expect(ahead.characters).toHaveLength(24);
+    expect(ahead.characters.every((card) => card.pictureUrl === pictureUrl)).toBe(true);
+
+    await session.start();
+    expect(session.getSnapshot().characters).toEqual(ahead.characters);
+    expect(resolvePictures).toHaveBeenCalledTimes(1);
+
+    session.leave();
+    await vi.waitFor(() => expect(session.getSnapshot().characters).toHaveLength(24));
+    expect(resolvePictures).toHaveBeenCalledTimes(2);
+  });
+
+  it("still offers a retry when the cards couldn't be drawn ahead", async () => {
+    const adapter = adapterFor(CAST);
+    const loadSet = vi.spyOn(adapter, "loadSet").mockRejectedValue(new Error("offline"));
+    const session = newSession({ adapter });
+    session.prepare();
+    await vi.waitFor(() => expect(loadSet).toHaveBeenCalled());
+    expect(session.getSnapshot()).toMatchObject({ status: "idle", error: null });
+    await session.start();
+    expect(session.getSnapshot().error).toMatchObject({ code: "load_failed" });
+    loadSet.mockRestore();
+    session.retry();
+    await settled(session);
+    expect(session.getSnapshot()).toMatchObject({ status: "playing", error: null });
+  });
+
   it("adds the pictures when they arrive and plays without them if they fail", async () => {
     const pictureUrl = "https://pictures.test/a.png";
     const adapter = adapterFor(CAST, {

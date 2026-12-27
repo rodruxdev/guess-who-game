@@ -50,6 +50,8 @@ export function GameApp({ session, i18n }: Props) {
     document.documentElement.lang = language;
   }, [language]);
 
+  useEffect(() => session.prepare(), [session]);
+
   const page = useRef<HTMLDivElement>(null);
   const shownScreen = useRef(screen);
   useEffect(() => {
