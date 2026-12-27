@@ -4,6 +4,8 @@ The user chose the look of their portfolio, `../rodruxdev.github.io`, as the sou
 
 The old light-blue page palette (`#bae6fd` in `tailwind.config.js` and `src/index.css`) and the Outfit font are being replaced at the user's request. Do not use them in new designs.
 
+The numbers 01 to 04 are design mockups. 04 became the app, and none of them is in the repository anymore. Where this page and the app differ, the app is right.
+
 Rows marked **derived** are not in any source. They are shades of the source colors, used for depth, lighting, quiet text or borders.
 
 ## Colors: web app
@@ -145,7 +147,7 @@ The portfolio defines no shadows, and flat color blocks do that work. In the app
 
 ## Light theme (04)
 
-Used by `game-platform/04-painted-sky.html`. The source tokens above keep their values and change role. The dark rules above still apply to 01, 02 and 03.
+Used by the app. The source tokens above keep their values and change role. The dark rules above still apply to 01, 02 and 03.
 
 | Token | Value | Role in the light theme |
 | --- | --- | --- |
@@ -223,7 +225,7 @@ Both boards have 6 columns and 4 rows, split into four quadrants of 3 by 2 tiles
 
 ### Painting
 
-- **Source:** the app ports the painting code of the 04 artboard: `src/scene/sky.ts`, `textures.ts` and `drawings.ts`. Change the artboard and the app together.
+- **Source:** the painting code is in `src/scene/sky.ts`, `textures.ts` and `drawings.ts`.
 - **Ink:** `#3d302b`, a dark brown. Lines are 1 to 2.5px, taper and get thinner with distance. Hard edges have pen strokes and round shapes have an outline.
 - **Paper:** a light grain is multiplied over the whole picture.
 - **Washes:** thin layers with wandering edges and a darker rim, on visible paper.

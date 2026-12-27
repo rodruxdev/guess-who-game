@@ -1,5 +1,5 @@
 /**
- * Geometry of the brush drawings, ported from design/game-platform/04-painted-sky.html.
+ * Geometry of the brush drawings.
  * Nothing here needs a canvas.
  */
 export type Point = readonly [x: number, y: number];
@@ -11,7 +11,7 @@ export interface Stroke {
 
 export type Random = () => number;
 
-/** Same seed, same picture. The generator of the design file, so its drawings stay the same. */
+/** Same seed, same picture. Another generator would change every drawing. */
 export function randomFrom(seed: number): Random {
   let state = Math.abs(Math.trunc(seed)) || 1;
   return () => {

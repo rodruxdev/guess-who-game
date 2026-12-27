@@ -1,7 +1,7 @@
 import { brushOutline, strokePaths, type Point } from "./brush";
 
 /**
- * The four brush motifs of design/game-platform/04-painted-sky.html, drawn for this game.
+ * The four brush motifs drawn for this game.
  * They are kept as outlines in a 100x100 box, so canvas textures and SVG use the same shapes.
  */
 export type ElementKind = "water" | "earth" | "fire" | "air";
@@ -15,7 +15,7 @@ interface Motif {
   shapes?: readonly string[];
 }
 
-/** Boxes go from -50 to 50, as in the design file. */
+/** Boxes go from -50 to 50. */
 const MOTIFS: Record<ElementKind, Motif> = {
   /* a falling drop and the two ripples it opens */
   water: {

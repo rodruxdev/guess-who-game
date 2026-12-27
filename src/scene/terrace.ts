@@ -31,8 +31,8 @@ import type { ElementKind } from "./symbols";
 import type { BoardLayout } from "./types";
 
 /**
- * An old stone terrace: eight sides, chipped corners and a masonry wall on sheer rock. Ported
- * from design/game-platform/04-painted-sky.html, a little narrower so the cards stay large.
+ * An old stone terrace: eight sides, chipped corners and a masonry wall on sheer rock. It is
+ * narrow so the cards stay large.
  */
 export const TERRACE = { halfWidth: 7.62, halfDepth: 9.05, z: -1.72 };
 const SEGMENTS = 48;
