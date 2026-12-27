@@ -21,8 +21,8 @@ import {
 import { createAmbient } from "./ambient";
 import { Board, createCardShapes, type BoardMaterials } from "./board";
 import { Cutouts, type CutoutKind } from "./cutouts";
-import { BOWL_DRAWINGS, LANDING_FRAMES, LANDINGS, paintFrame, streamer, type Drawing } from "./drawings";
-import { CardFaces } from "./faces";
+import { BOWL_DRAWINGS, LANDING_FRAMES, LANDINGS, paintFrame, streamer, type Drawing } from "../paint/drawings";
+import { CardFaces } from "../paint/faces";
 import { cardAt } from "./hit";
 import { enlargedCard } from "./interaction";
 import {
@@ -37,12 +37,12 @@ import {
   rivalQuadrantOf,
 } from "./layout";
 import { CAMERA_MS, EFFECT_MS, FADE_MS, smooth } from "./motion";
-import { MAT, PLAYER_WOOD, RIVAL_WOOD } from "./palette";
-import { canvas, inChunks, penOf, type Painting, type Pen } from "./paint";
-import { paintSheet, SKY_SHEETS } from "./sky";
-import { celRamp, createPaints, disposeGeometry } from "./solids";
-import { loadSymbolFiles } from "./symbolFiles";
-import { ELEMENT_KINDS, type ElementKind } from "./symbols";
+import { MAT, PLAYER_WOOD, RIVAL_WOOD } from "../paint/palette";
+import { canvas, inChunks, penOf, type Painting, type Pen } from "../paint/paint";
+import { paintSheet, SKY_SHEETS } from "../paint/sky";
+import { celRamp, createPaints, disposeGeometry } from "../paint/solids";
+import { loadSymbolFiles } from "../symbols/symbolFiles";
+import { ELEMENT_KINDS, type ElementKind } from "../symbols/symbols";
 import { buildFurniture, buildTerrace, FLOOR_SPOTS } from "./terrace";
 import {
   atlasCanvas,
@@ -56,8 +56,8 @@ import {
   paintWall,
   paintWoodTile,
   toTexture,
-} from "./textures";
-import type { BoardProps, Insets, SceneQuality } from "./types";
+} from "../paint/textures";
+import type { BoardProps, Insets, SceneQuality } from "../types";
 import { FOV, skySheet, viewPose, type ViewPose } from "./views";
 
 export type StageState = Pick<

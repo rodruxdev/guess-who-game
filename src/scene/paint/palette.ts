@@ -1,4 +1,4 @@
-import type { ElementKind } from "./symbols";
+import type { ElementKind } from "../symbols/symbols";
 
 /** Illustration colors, derived from the scene tokens in design/system.md. */
 export const INK = "#3d302b";

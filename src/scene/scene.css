@@ -145,7 +145,7 @@
   background: linear-gradient(#805a42, #664737);
 }
 
-/* The same ochre as the cloth in the 3D scene: TURN_CLOTH in palette.ts. */
+/* The same ochre as the cloth in the 3D scene: TURN_CLOTH in paint/palette.ts. */
 [data-turn="player"] .gw-tray--player,
 [data-turn="rival"] .gw-tray--rival {
   outline: 5px solid #d9a441;

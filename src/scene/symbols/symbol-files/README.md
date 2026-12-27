@@ -11,4 +11,4 @@ permission as confirmed by the repository owner on 2026-12-27. The license of th
 code does not cover them, so ask the artist before using them elsewhere.
 
 The home page names the author while files are in use. If you replace the pictures, change the
-name and the link in `src/scene/symbolCredit.ts`. Only publish pictures you may distribute.
+name and the link in `src/scene/symbols/symbolCredit.ts`. Only publish pictures you may distribute.

@@ -2,12 +2,12 @@ import type { CSSProperties } from "react";
 import { CardButtons } from "./CardButtons";
 import { CardPicture } from "./CardPicture";
 import { ElementSymbol } from "./ElementSymbol";
-import { gridFor, quadrantOf, RIVAL_GRID, rivalQuadrantOf } from "./layout";
+import { gridFor, quadrantOf, RIVAL_GRID, rivalQuadrantOf } from "../engine/layout";
 import { PaintedSky } from "./PaintedSky";
-import { ELEMENT_COLORS } from "./palette";
-import type { ElementKind } from "./symbols";
-import type { BoardProps, Insets } from "./types";
-import "./scene.css";
+import { ELEMENT_COLORS } from "../paint/palette";
+import type { ElementKind } from "../symbols/symbols";
+import type { BoardProps, Insets } from "../types";
+import "../scene.css";
 
 const colors = (kind: ElementKind) =>
   ({

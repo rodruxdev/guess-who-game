@@ -1,7 +1,7 @@
 import { CardButtons } from "./CardButtons";
 import { CardPicture } from "./CardPicture";
-import type { BoardProps } from "./types";
-import "./scene.css";
+import type { BoardProps } from "../types";
+import "../scene.css";
 
 type Props = Pick<BoardProps, "cards" | "clickable" | "onToggleCard" | "strings"> & {
   highlighted?: number | null;

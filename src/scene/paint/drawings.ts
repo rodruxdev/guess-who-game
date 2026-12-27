@@ -1,6 +1,6 @@
-import { oval, polygon, randomFrom, type Point, type Stroke } from "./brush";
+import { oval, polygon, randomFrom, type Point, type Stroke } from "../symbols/brush";
 import { brushLine, canvas, flat, tinted, trace, type Pen } from "./paint";
-import type { ElementKind } from "./symbols";
+import type { ElementKind } from "../symbols/symbols";
 
 /**
  * Frame-by-frame drawings. Every frame has its own canvas, so no drawing can bleed into the

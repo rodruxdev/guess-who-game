@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import pool from "../characters/avatar/pool.json";
+import pool from "../../characters/avatar/pool.json";
 import { fitName } from "./faceLayout";
 import { NAME_BOX, NAME_LINES } from "./faces";
 

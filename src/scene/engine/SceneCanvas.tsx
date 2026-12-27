@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { PerspectiveCamera } from "three";
-import { MIST } from "./palette";
+import { MIST } from "../paint/palette";
 import { chooseQuality, pixelRatio } from "./quality";
 import { Stage, type StageState } from "./stage";
-import type { SceneQuality } from "./types";
+import type { SceneQuality } from "../types";
 
 export interface SceneCanvasProps {
   state: StageState;

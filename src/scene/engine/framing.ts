@@ -1,5 +1,5 @@
 import { PerspectiveCamera, Vector3 } from "three";
-import type { Insets } from "./types";
+import type { Insets } from "../types";
 
 export interface CameraPose {
   position: Vector3;

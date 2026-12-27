@@ -14,7 +14,7 @@ import {
   SKIRT,
 } from "./layout";
 import { terracePoints } from "./terrace";
-import type { BoardLayout, CameraView, Insets } from "./types";
+import type { BoardLayout, CameraView, Insets } from "../types";
 
 /** A long lens keeps the painting flat and the back rows large. */
 export const FOV = 20;

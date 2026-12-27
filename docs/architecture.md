@@ -53,6 +53,17 @@ graph TD
 
 There are no circular imports. `game` and `scene` don't import any other folder.
 
+`src/scene` has four groups. Each one imports only from the ones after it:
+
+| Group | What it has |
+|---|---|
+| `flat` | The board without 3D and the list of cards |
+| `engine` | Everything that moves: the canvas, camera, layout, cards and terrace |
+| `paint` | Drawings, textures and colors |
+| `symbols` | The four element symbols and their files |
+
+The rest of the app imports `scene/index.ts`, or `scene/light.ts` when it must not load three.js.
+
 ## What happens when you ask a question
 
 ```mermaid
@@ -100,7 +111,7 @@ Every failure becomes a short code, such as `rival_timeout`. The code goes to on
 Time, randomness, storage and the rival are passed in. Tests can replay the same game with a fixed seed. `App.tsx` is the only place that picks the real pieces.
 
 **Declarative shell, imperative core** (`scene`).
-`BoardScene` is a normal React component with props. Inside, a class (`stage.ts`) moves the cards directly, because updating React on every frame would be too slow.
+`BoardScene` is a normal React component with props. Inside, a class (`engine/stage.ts`) moves the cards directly, because updating React on every frame would be too slow.
 
 **Loading and fallback.**
 The 3D code loads after the first screen. Without WebGL, the same props go to a flat board.
@@ -152,8 +163,6 @@ These get in the way of friend rooms and the real AI.
 ### Small changes now
 
 - **Enforce the borders.** Nothing stops `game` from importing React today. ESLint's own `no-restricted-imports` rule can prevent it without a new package.
-- **Group `src/scene`.** It has more than 30 files in one folder. Suggested groups: `engine` (movement, camera, layout), `paint` (drawings and textures), `flat` (the board without 3D) and `symbols`.
-- **Rename repeated names.** `Board` and `Stage` exist in both `app` and `scene` with different meanings.
 - **Rename what still says "guess-who-game":** the storage keys and `package.json`. It is free now, because this version isn't published and nobody has a saved game.
 
 ### With the backend

@@ -15,8 +15,8 @@ import {
   Vector2,
   Vector3,
 } from "three";
-import { atlasUv, type AtlasCell } from "./atlas";
-import { randomFrom } from "./brush";
+import { atlasUv, type AtlasCell } from "../paint/atlas";
+import { randomFrom } from "../symbols/brush";
 import {
   boardMetrics,
   gridFor,
@@ -25,10 +25,10 @@ import {
   RIVAL_GRID,
   RIVAL_SCALE,
 } from "./layout";
-import { BOWL_COLORS, STONE } from "./palette";
-import { Solids, Strokes, type Paints } from "./solids";
-import type { ElementKind } from "./symbols";
-import type { BoardLayout } from "./types";
+import { BOWL_COLORS, STONE } from "../paint/palette";
+import { Solids, Strokes, type Paints } from "../paint/solids";
+import type { ElementKind } from "../symbols/symbols";
+import type { BoardLayout } from "../types";
 
 /**
  * An old stone terrace: eight sides, chipped corners and a masonry wall on sheer rock. It is

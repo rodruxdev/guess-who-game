@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
-import { moveFocus } from "./interaction";
-import type { BoardProps, PlayerCard } from "./types";
+import { moveFocus } from "../engine/interaction";
+import type { BoardProps, PlayerCard } from "../types";
 
 type Props = Pick<BoardProps, "cards" | "clickable" | "onToggleCard" | "strings"> & {
   className: string;

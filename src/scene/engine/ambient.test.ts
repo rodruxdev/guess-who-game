@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAmbient, type Ambient } from "./ambient";
-import { inChunks } from "./paint";
+import { inChunks } from "../paint/paint";
 
 describe("ambient drawings", () => {
   beforeEach(() => void vi.useFakeTimers());

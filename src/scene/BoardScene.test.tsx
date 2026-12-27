@@ -2,8 +2,8 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BoardScene } from "./BoardScene";
-import { CardList } from "./CardList";
-import { FallbackBoard } from "./FallbackBoard";
+import { CardList } from "./flat/CardList";
+import { FallbackBoard } from "./flat/FallbackBoard";
 import type { BoardProps } from "./types";
 
 const props = (changes: Partial<BoardProps> = {}): BoardProps => ({

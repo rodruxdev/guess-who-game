@@ -10,10 +10,10 @@ import {
   type Point,
   type Random,
   type Stroke,
-} from "./brush";
+} from "../symbols/brush";
 import { INK } from "./palette";
-import { symbolPicture } from "./symbolFiles";
-import { SYMBOL_PATHS, type ElementKind } from "./symbols";
+import { symbolPicture } from "../symbols/symbolFiles";
+import { SYMBOL_PATHS, type ElementKind } from "../symbols/symbols";
 
 /* Ink and gouache tools. */
 

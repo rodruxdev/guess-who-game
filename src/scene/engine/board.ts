@@ -19,8 +19,8 @@ import {
   ShapeGeometry,
   Vector3,
 } from "three";
-import { BAND_MOTIFS } from "./atlas";
-import type { CardFaces } from "./faces";
+import { BAND_MOTIFS } from "../paint/atlas";
+import type { CardFaces } from "../paint/faces";
 import type { HitCard } from "./hit";
 import { MAX_ENLARGE } from "./interaction";
 import {
@@ -35,9 +35,9 @@ import {
 } from "./layout";
 import { fall, FALL_MS, GROW_MS, IMPACT, progress, RISE_MS, smooth, still, valueAt } from "./motion";
 import type { Tween } from "./motion";
-import { PLAYER_BLUE, RIVAL_ORANGE, TURN_CLOTH } from "./palette";
-import { disposeGeometry, smoothNormals, Solids, Strokes, type Paints } from "./solids";
-import { ELEMENT_KINDS, type ElementKind } from "./symbols";
+import { PLAYER_BLUE, RIVAL_ORANGE, TURN_CLOTH } from "../paint/palette";
+import { disposeGeometry, smoothNormals, Solids, Strokes, type Paints } from "../paint/solids";
+import { ELEMENT_KINDS, type ElementKind } from "../symbols/symbols";
 import { mapToCell } from "./terrace";
 
 const PLATE = 0.17;

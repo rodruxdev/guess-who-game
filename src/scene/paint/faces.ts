@@ -3,7 +3,7 @@ import { coverCrop, fitName } from "./faceLayout";
 import { createLoadQueue, loadPicture } from "./loadQueue";
 import { INK, MAT, MAT_GROUND } from "./palette";
 import { canvas, dryStroke, outline, penOf, type Pen } from "./paint";
-import type { PlayerCard } from "./types";
+import type { PlayerCard } from "../types";
 
 /** Inner size of the card face, in canvas pixels. It matches the shape of the 3D face. */
 export const FACE = { width: 264, height: 348 };

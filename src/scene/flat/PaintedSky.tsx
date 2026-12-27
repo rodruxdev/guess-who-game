@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { inChunks, penOf } from "./paint";
+import { inChunks, penOf } from "../paint/paint";
 
 const SIZE = 1000;
 
@@ -9,7 +9,7 @@ export function PaintedSky() {
   useEffect(() => {
     const abort = new AbortController();
     void (async () => {
-      const { paintSheet, SKY_SHEETS } = await import("./sky");
+      const { paintSheet, SKY_SHEETS } = await import("../paint/sky");
       const pen = target.current && penOf(target.current);
       if (!pen || abort.signal.aborted) return;
       await inChunks(

@@ -1,4 +1,4 @@
-import type { SceneQuality } from "./types";
+import type { SceneQuality } from "../types";
 
 const MAX_PIXEL_RATIO = 2;
 
