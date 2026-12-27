@@ -1,0 +1,382 @@
+import { mentions } from "./names";
+import {
+  canGuess,
+  canSurrender,
+  claimWinAt,
+  openQuestion,
+  otherSide,
+  requestsLeft,
+  sideToAct,
+} from "./rules";
+import type {
+  Action,
+  ActionContext,
+  ActionResult,
+  EndReason,
+  GameEvent,
+  GameState,
+  Phase,
+  QuestionEntry,
+  QuestionOutcome,
+  Rejection,
+  RejectionCode,
+  Side,
+} from "./types";
+
+type Mutable<T> = T extends object ? { -readonly [K in keyof T]: Mutable<T[K]> } : T;
+
+/** One action being applied to a private copy of the state. */
+interface Move {
+  readonly state: Mutable<GameState>;
+  readonly side: Side;
+  readonly now: number;
+  readonly events: GameEvent[];
+}
+
+type Verdict = Rejection | null;
+
+const UNKNOWN_DRAW = 10;
+const IDLE_AI_TURNS_DRAW = 3;
+const MAX_INVALID_MESSAGES = 3;
+
+/** Taking one of these steps shows the player is there. */
+const STEPS: readonly Action["type"][] = [
+  "ask",
+  "guess",
+  "answer",
+  "dontKnow",
+  "requestBetter",
+  "accept",
+  "endTurn",
+];
+
+const isBlank = (text: string): boolean => text.trim() === "";
+
+const reject = (code: RejectionCode): Rejection => ({ code });
+
+/** Applies one action. A rejection returns the very same state. */
+export function applyAction(
+  state: GameState,
+  side: Side,
+  action: Action,
+  context: ActionContext,
+): ActionResult {
+  const move: Move = {
+    state: structuredClone(state) as Mutable<GameState>,
+    side,
+    now: context.now,
+    events: [],
+  };
+  const rejection = state.phase === "ended" ? reject("game_ended") : perform(move, action);
+  if (rejection) return { ok: false, state, rejection };
+  if (STEPS.includes(action.type)) move.state.sides[side].missedTurns = 0;
+  const { phase, messageCount, messageLimit } = move.state;
+  if (phase !== "ended" && messageLimit !== null && messageCount >= messageLimit) {
+    end(move, null, "message_limit");
+  }
+  return { ok: true, state: move.state, events: move.events };
+}
+
+function perform(move: Move, action: Action): Verdict {
+  switch (action.type) {
+    case "choose":
+      return choose(move, action.character);
+    case "ask":
+      return ask(move, action.text);
+    case "guess":
+      return guess(move, action.character);
+    case "answer":
+      return answer(move, action.text);
+    case "requestBetter":
+      return requestBetter(move, action.text ?? "");
+    case "accept":
+      return accept(move);
+    case "setCard":
+      return setCard(move, action.position, action.down);
+    case "endTurn":
+      return endTurn(move);
+    case "dontKnow":
+      return dontKnow(move);
+    case "surrender":
+      return surrender(move);
+    case "invalidMessage":
+      return invalidMessage(move);
+    case "disconnect":
+      return setConnected(move, false);
+    case "reconnect":
+      return setConnected(move, true);
+    case "claimWin":
+      return claimWin(move);
+    case "tick":
+      return tick(move);
+    default:
+      return reject("unknown_action");
+  }
+}
+
+function choose(move: Move, character: string): Verdict {
+  const { state, side, events } = move;
+  if (state.phase !== "choosing") return reject("wrong_phase");
+  if (state.sides[side].secret !== null) return reject("already_chosen");
+  if (!state.characters.includes(character)) return reject("unknown_character");
+  state.sides[side].secret = character;
+  events.push({ type: "chose", side });
+  if (state.sides[otherSide(side)].secret !== null) {
+    startTurn(move, state.firstTurn);
+  }
+  return null;
+}
+
+function ask(move: Move, text: string): Verdict {
+  const { state, side, events } = move;
+  const rejection = outOfTurn(move, "asking") ?? checkQuestion(state, text);
+  if (rejection) return rejection;
+  state.history.push({
+    type: "question",
+    id: state.history.length + 1,
+    turnNumber: state.turnNumber,
+    side,
+    text,
+    answers: [],
+    requests: [],
+    outcome: "open",
+  });
+  state.messageCount += 1;
+  events.push({ type: "asked", side, text });
+  enter(move, "answering");
+  return null;
+}
+
+function answer(move: Move, text: string): Verdict {
+  const { state, side, events } = move;
+  const rejection = outOfTurn(move, "answering");
+  if (rejection) return rejection;
+  if (isBlank(text)) return reject("empty_message");
+  // Only the answerer's own name is blocked: "she is Aang's friend" is a fair answer.
+  if (mentions(text, namesOf(state, state.sides[side].secret))) return reject("names_secret");
+  question(state).answers.push(text);
+  state.messageCount += 1;
+  events.push({ type: "answered", side, text });
+  if (requestsLeft(state) > 0) enter(move, "reviewing");
+  // "Then the game moves on": the answer to the last request needs no review.
+  else acceptAnswer(move);
+  return null;
+}
+
+function requestBetter(move: Move, text: string): Verdict {
+  const { state, side, events } = move;
+  const rejection = outOfTurn(move, "reviewing");
+  if (rejection) return rejection;
+  // The text is optional: a plain "please be clearer" button is enough.
+  if (!isBlank(text)) {
+    const named = checkQuestion(state, text);
+    if (named) return named;
+  }
+  question(state).requests.push(text);
+  state.messageCount += 1;
+  events.push({ type: "betterRequested", side, text });
+  enter(move, "answering");
+  return null;
+}
+
+function dontKnow(move: Move): Verdict {
+  const { state, side, events } = move;
+  const rejection = outOfTurn(move, "answering");
+  if (rejection) return rejection;
+  const own = state.sides[side];
+  own.unknownCount += 1;
+  state.messageCount += 1;
+  closeQuestion(state, "unknown");
+  events.push({ type: "didNotKnow", side, count: own.unknownCount });
+  if (own.unknownCount >= UNKNOWN_DRAW) end(move, null, "unknown_answers");
+  else enter(move, "asking");
+  return null;
+}
+
+function surrender(move: Move): Verdict {
+  if (!canSurrender(move.state, move.side)) return reject("surrender_not_offered");
+  end(move, otherSide(move.side), "surrender");
+  return null;
+}
+
+function invalidMessage(move: Move): Verdict {
+  const { state, side, events } = move;
+  if (state.mode !== "ai") return reject("ai_games_only");
+  if (state.phase === "choosing" || state.phase === "lowering") return reject("wrong_phase");
+  if (sideToAct(state) !== side) return reject("not_your_turn");
+  state.messageCount += 1;
+  events.push({ type: "invalidMessage", side });
+  // Invalid answers only use up messages: passing the turn would reward the answerer.
+  if (side !== state.turn) return null;
+  state.invalidCount += 1;
+  if (state.invalidCount >= MAX_INVALID_MESSAGES) {
+    if (state.phase === "reviewing") closeQuestion(state, "accepted");
+    passTurn(move);
+  }
+  return null;
+}
+
+function setConnected({ state, side, now, events }: Move, connected: boolean): Verdict {
+  const own = state.sides[side];
+  if ((own.disconnectedAt === null) === connected) return reject("connection_unchanged");
+  own.disconnectedAt = connected ? null : now;
+  events.push({ type: connected ? "reconnected" : "disconnected", side });
+  return null;
+}
+
+function claimWin(move: Move): Verdict {
+  const from = claimWinAt(move.state, move.side);
+  if (from === null || move.now < from) return reject("claim_not_available");
+  end(move, move.side, "claimed");
+  return null;
+}
+
+/** A late action still counts if it arrives before the tick that reports the timeout. */
+function tick(move: Move): Verdict {
+  const { state, now, events } = move;
+  const late = sideToAct(state);
+  if (late === null || state.deadline === null || now < state.deadline) return reject("not_due");
+  events.push({ type: "timedOut", side: late, phase: state.phase });
+  // Only not asking or not answering is a missed turn. Not reviewing or not
+  // lowering cards has a harmless default: accept the answer, end the turn.
+  if (state.phase === "asking") {
+    state.sides[late].missedTurns += 1;
+    passTurn(move);
+  } else if (state.phase === "answering") {
+    state.sides[late].missedTurns += 1;
+    if (question(state).answers.length > 0) acceptAnswer(move);
+    else {
+      // The asker shouldn't lose the turn because the other side is away.
+      closeQuestion(state, "unanswered");
+      enter(move, "asking");
+    }
+  } else if (state.phase === "reviewing") acceptAnswer(move);
+  else passTurn(move);
+  return null;
+}
+
+function accept(move: Move): Verdict {
+  const rejection = outOfTurn(move, "reviewing");
+  if (!rejection) acceptAnswer(move);
+  return rejection;
+}
+
+function guess(move: Move, character: string): Verdict {
+  const { state, side, events } = move;
+  if (!canGuess(state, side)) {
+    const theirTurn = state.phase !== "choosing" && state.turn !== side;
+    return reject(theirTurn ? "not_your_turn" : "wrong_phase");
+  }
+  if (!state.characters.includes(character)) return reject("unknown_character");
+  const correct = state.sides[otherSide(side)].secret === character;
+  // A guess is a move, not a chat message, so it doesn't use up the message limit.
+  state.history.push({
+    type: "guess",
+    id: state.history.length + 1,
+    turnNumber: state.turnNumber,
+    side,
+    character,
+    correct,
+  });
+  events.push({ type: "guessed", side, character, correct });
+  if (correct) end(move, side, "correct_guess");
+  else passTurn(move);
+  return null;
+}
+
+function setCard({ state, side, events }: Move, position: number, down: boolean): Verdict {
+  const cards = state.sides[side].down;
+  if (!Number.isInteger(position) || cards[position] === undefined || typeof down !== "boolean") {
+    return reject("invalid_position");
+  }
+  if (cards[position] === down) return reject("card_unchanged");
+  cards[position] = down;
+  // Any lowered card counts as a discard, even one lowered between the AI's turns.
+  if (down && side === state.aiSide) {
+    state.aiIdleTurns = 0;
+    state.aiLoweredThisTurn = state.turn === side;
+  }
+  events.push({ type: "cardMoved", side, position, down });
+  return null;
+}
+
+function endTurn(move: Move): Verdict {
+  const rejection = outOfTurn(move, "lowering");
+  if (!rejection) passTurn(move);
+  return rejection;
+}
+
+/** Rejects a step taken in another phase or by the side that isn't expected to act. */
+function outOfTurn({ state, side }: Move, phase: Phase): Verdict {
+  if (state.phase !== phase) return reject("wrong_phase");
+  return sideToAct(state) === side ? null : reject("not_your_turn");
+}
+
+/**
+ * Naming any of the 24 is a guess the asker must confirm with a "guess" action.
+ * Checking only the secret would tell the asker whether they are right.
+ */
+function checkQuestion(state: GameState, text: string): Verdict {
+  if (isBlank(text)) return reject("empty_message");
+  const characters = state.characters.filter((id) => mentions(text, namesOf(state, id)));
+  return characters.length > 0 ? { code: "guess_needs_confirmation", characters } : null;
+}
+
+const namesOf = (state: GameState, id: string | null): readonly string[] =>
+  (id !== null && state.names[id]) || [];
+
+function question(state: Mutable<GameState>): Mutable<QuestionEntry> {
+  const open = openQuestion(state);
+  if (!open) throw new Error("No open question");
+  return open as Mutable<QuestionEntry>;
+}
+
+function closeQuestion(state: Mutable<GameState>, outcome: QuestionOutcome): void {
+  question(state).outcome = outcome;
+}
+
+function acceptAnswer(move: Move): void {
+  closeQuestion(move.state, "accepted");
+  move.events.push({ type: "accepted", side: move.state.turn });
+  enter(move, "lowering");
+}
+
+/** Every step has its own clock when a timer is on. */
+function enter({ state, now }: Move, phase: Phase): void {
+  state.phase = phase;
+  state.deadline = state.timerMinutes === null ? null : now + state.timerMinutes * 60_000;
+}
+
+function passTurn(move: Move): void {
+  const { state } = move;
+  if (state.turn === state.aiSide && !state.aiLoweredThisTurn && !onlyUnknownAnswers(state)) {
+    state.aiIdleTurns += 1;
+  }
+  if (state.aiIdleTurns >= IDLE_AI_TURNS_DRAW) end(move, null, "no_discards");
+  else startTurn(move, otherSide(state.turn));
+}
+
+/** Such a turn gave the AI nothing to discard with, so it doesn't count as idle. */
+function onlyUnknownAnswers(state: GameState): boolean {
+  const questions = state.history.filter(
+    (entry) => entry.type === "question" && entry.turnNumber === state.turnNumber,
+  ) as QuestionEntry[];
+  return questions.length > 0 && questions.every((entry) => entry.outcome === "unknown");
+}
+
+function startTurn(move: Move, side: Side): void {
+  const { state, events } = move;
+  state.turn = side;
+  state.turnNumber += 1;
+  state.invalidCount = 0;
+  state.aiLoweredThisTurn = false;
+  events.push({ type: "turnStarted", side, turnNumber: state.turnNumber });
+  enter(move, "asking");
+}
+
+function end({ state, events }: Move, winner: Side | null, reason: EndReason): void {
+  state.phase = "ended";
+  state.deadline = null;
+  state.result = { winner, reason };
+  events.push({ type: "ended", result: { winner, reason } });
+}
