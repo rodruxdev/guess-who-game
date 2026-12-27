@@ -20,8 +20,8 @@ No backend, login or real AI. Delivery: stacked pull requests, never merged or d
 
 ## Tasks
 
-- [x] T1 | S1 | inline | Brief, chosen design and this plan | commit: 515736a
-- [ ] T2 | S2 | delegated | Update tooling and dependencies, test setup, CI checks | commit: pending
+- [x] T1 | S1 | inline | Brief, chosen design and this plan | commit: 515736a, PR 1
+- [x] T2 | S2 | delegated | Update tooling and dependencies, test setup, CI checks | commit: f03acdd, PR 2
 - [ ] T3 | S6, S9 | delegated | Pure TypeScript game rules with tests | commit: pending
 - [ ] T4 | S4, S7 | delegated | Character set format, Avatar adapter, reviewed pool | commit: pending
 - [ ] T5 | S3, S9 | delegated | Scripted rival behind a replaceable interface | commit: pending
@@ -36,3 +36,4 @@ No backend, login or real AI. Delivery: stacked pull requests, never merged or d
 - L3. Reviews: if a native review needs the user's click, skip it and mark it on the pull request. Later: "it's fine if you use RDD and review things" and "Try to advance as much as you can without my permissions".
 - L4. Decision: designs 01 to 03 and the earlier copy of 04 contain drawn lookalikes of the show's characters, so they stay out of the repository.
 - L5. Browser checks run one at a time under CPU and memory limits (see Engram `config/pc-resource-limits`).
+- L6. T2 evidence: independent check in a clean clone passed (install, lint, typecheck, 5 of 5 tests, build, audit with 0 vulnerabilities) and GitHub CI passed. The native high-risk review was skipped as agreed in L3. For T8: JavaScript grew from 59 to 92 kB gzipped; consider adding `engines` to package.json.
