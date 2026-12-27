@@ -5,6 +5,7 @@ export const pt: Translation = {
   languageGroup: "Idioma",
   board: {
     region: "Tabuleiro",
+    loading: "Preparando o tabuleiro…",
     yours: "Suas cartas",
     cardUp: "{{name}}, em pé",
     cardDown: "{{name}}, abaixada",

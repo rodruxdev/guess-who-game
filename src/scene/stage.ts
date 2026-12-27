@@ -26,8 +26,8 @@ import {
   gridFor,
   placements,
   PLAYER_LEAN,
-  PLAYER_RISER,
   quadrantOf,
+  riserFor,
   RIVAL_GRID,
   RIVAL_LEAN,
   RIVAL_SCALE,
@@ -123,6 +123,8 @@ export class Stage {
   private focused: number | null = null;
   private sway = { x: 0, y: 0, toX: 0, toY: 0 };
   private built = false;
+  /** Nothing may change while the shaders compile. The caller repeats its size and state after `build`. */
+  private compiling = false;
 
   constructor(
     private readonly context: StageContext,
@@ -278,6 +280,17 @@ export class Stage {
       signal,
     );
     if (signal.aborted) return false;
+    this.root.add(this.skyGroup);
+    this.built = true;
+    this.placeCamera(false);
+    this.update(performance.now());
+    this.compiling = true;
+    /* three.js would wait for each shader to look for errors in it. Only needed while developing */
+    renderer.debug.checkShaderErrors = import.meta.env.DEV;
+    /* the browser compiles in the background while the textures are sent */
+    const compiled = renderer.extensions.has("KHR_parallel_shader_compile")
+      ? renderer.compileAsync(this.root, camera, scene)
+      : renderer.compile(this.root, camera, scene);
     /* sent to the graphics card one by one, not all in the first frame */
     const uploads = [...this.textures, ...this.state.cards.map((_, i) => this.faces.texture(i))];
     await inChunks(
@@ -285,13 +298,14 @@ export class Stage {
       signal,
     );
     if ((signal as { aborted: boolean }).aborted) return false;
-    this.root.add(this.skyGroup);
-    this.built = true;
-    this.placeCamera(false);
-    this.update(performance.now());
-    /* without this extension the browser would only compile the same shaders in one block */
-    if (renderer.extensions.has("KHR_parallel_shader_compile"))
-      await renderer.compileAsync(this.root, camera, scene);
+    if (compiled instanceof Promise) await compiled;
+    /* without that extension each program is waited for on its own, so the page can respond between */
+    else
+      await inChunks(
+        (renderer.info.programs ?? []).map((program) => () => void program.getUniforms()),
+        signal,
+      );
+    this.compiling = false;
     /* aborted while the shaders were compiling */
     if ((signal as { aborted: boolean }).aborted) return false;
     scene.add(this.root);
@@ -303,6 +317,7 @@ export class Stage {
   }
 
   setState(state: StageState) {
+    if (this.compiling) return;
     const before = this.state;
     this.state = state;
     if (!this.built) return;
@@ -324,6 +339,7 @@ export class Stage {
   }
 
   resize(width: number, height: number) {
+    if (this.compiling) return;
     if (!width || !height || (width === this.size.width && height === this.size.height)) return;
     this.size = { width, height };
     if (this.built) {
@@ -420,7 +436,7 @@ export class Stage {
     this.furniture = buildFurniture(materials.paints, materials.atlas, layout);
     this.player = new Board({
       grid,
-      riser: PLAYER_RISER,
+      riser: riserFor(layout),
       lean: PLAYER_LEAN,
       scale: 1,
       turned: false,

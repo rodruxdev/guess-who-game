@@ -87,6 +87,8 @@ export function GameScreen({ session, snapshot, view, isSmall, isChatOpen, onCha
     const isClosedField = activeElement instanceof HTMLTextAreaElement && activeElement.readOnly;
     const isStale = activeElement === focusedForThem.current && !activeElement?.matches("[data-next]");
     if (isLost || isClosedField || isStale) focusNext(isChatShown ? chat.current : bar.current);
+    // While the rival acts there is no next control, so the message field keeps the place.
+    if (document.activeElement === document.body) chat.current?.querySelector("textarea")?.focus();
   }, [step, dialog, isChatShown]);
 
   const send = (action: PlayerAction): boolean => {
@@ -292,7 +294,7 @@ export function GameScreen({ session, snapshot, view, isSmall, isChatOpen, onCha
           <div
             ref={bar}
             inert={isCovering}
-            className="row-start-3 flex flex-wrap gap-2 bg-paper px-4 pt-2 pb-[max(10px,env(safe-area-inset-bottom))] *:flex-1 land:col-start-2 land:row-start-1 land:flex-nowrap land:px-3 land:py-1 land:whitespace-nowrap"
+            className="row-start-3 flex flex-wrap gap-2 bg-paper px-4 pt-2 pb-[max(10px,env(safe-area-inset-bottom))] *:flex-1 land:*:flex-auto land:col-start-2 land:row-start-1 land:flex-nowrap land:px-3 land:py-1 land:whitespace-nowrap"
           >
             {boardButtons()}
           </div>
@@ -389,10 +391,10 @@ export function GameScreen({ session, snapshot, view, isSmall, isChatOpen, onCha
           onClose={() => setDialog(null)}
           actions={
             <>
-              <Button look="outline" onClick={() => setDialog(null)}>
+              <Button look="primary" onClick={() => setDialog(null)}>
                 {t("leave.stay")}
               </Button>
-              <Button look="primary" onClick={session.leave}>
+              <Button look="outline" onClick={session.leave}>
                 {t("leave.confirm")}
               </Button>
             </>
@@ -407,10 +409,10 @@ export function GameScreen({ session, snapshot, view, isSmall, isChatOpen, onCha
           onClose={() => setDialog(null)}
           actions={
             <>
-              <Button look="outline" onClick={() => setDialog(null)}>
+              <Button look="primary" onClick={() => setDialog(null)}>
                 {t("leave.stay")}
               </Button>
-              <Button look="primary" onClick={() => send({ type: "surrender" })}>
+              <Button look="outline" onClick={() => send({ type: "surrender" })}>
                 {t("surrender.confirm")}
               </Button>
             </>

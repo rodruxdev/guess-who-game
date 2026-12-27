@@ -168,9 +168,11 @@ export function createGameSession({
   }
 
   async function addPictures(token: object, characters: readonly Character[]): Promise<void> {
-    if (characters.every(({ pictureUrl }) => pictureUrl !== null)) return;
+    // A resumed game already has most of them, and the source is a free service.
+    const missing = characters.filter(({ pictureUrl }) => pictureUrl === null);
+    if (missing.length === 0) return;
     try {
-      const resolved = await adapter.resolvePictures(characters);
+      const resolved = await adapter.resolvePictures(missing);
       if (token !== gameToken || !game) return;
       const pictures = new Map(resolved.characters.map((card) => [card.id, card.pictureUrl]));
       const next = game.characters.map((card) => ({

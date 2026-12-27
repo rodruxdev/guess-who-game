@@ -16,6 +16,7 @@ describe("home", () => {
     expect(document.title).toBe(APP_TITLE);
     expect(screen.getByText(/ask good questions and find your rival's/)).toBeVisible();
     expect(button(/Play against the AI/)).toHaveAccessibleDescription(/not a real AI/);
+    expect(button(/Play against the AI/)).toHaveClass("bg-orange");
     expect(screen.getByRole("contentinfo")).toHaveTextContent(
       "Unofficial fan project. Character names and pictures belong to their owners and come from a third-party API.",
     );
@@ -54,6 +55,8 @@ describe("an unfinished game", () => {
     await user.click(await card("ExtraC"));
     unmount();
     const again = await openApp({ storage });
+    expect(button("Continue game")).toHaveClass("bg-orange");
+    expect(button(/Play against the AI/)).not.toHaveClass("bg-orange");
     await again.user.click(button("Continue game"));
     expect(await card("ExtraC")).toHaveAccessibleName("ExtraC, down");
     expect(screen.getByRole("status")).toHaveTextContent("Your turn");

@@ -1,7 +1,8 @@
-import { Component, lazy, type ReactNode, Suspense } from "react";
+import { Component, lazy, type ReactNode, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../ui/Button";
 import type { BoardProps } from "./Board";
+import { BoardLoading } from "./BoardLoading";
 
 /* The scene is large, so the text of the first screen never waits for it. */
 const Board = lazy(() => import("./Board"));
@@ -37,6 +38,7 @@ interface Props extends BoardProps {
 /** One board for every screen, so the camera travels instead of starting again. */
 export function Stage({ className, isInert, ...props }: Props) {
   const { t } = useTranslation();
+  const [isReady, setReady] = useState(false);
   return (
     <section
       aria-label={t("board.region")}
@@ -46,8 +48,9 @@ export function Stage({ className, isInert, ...props }: Props) {
     >
       <BoardBoundary fallback={<BoardFailed />}>
         <Suspense fallback={null}>
-          <Board {...props} />
+          <Board {...props} onReady={() => setReady(true)} />
         </Suspense>
+        {!isReady && <BoardLoading />}
       </BoardBoundary>
     </section>
   );

@@ -7,29 +7,29 @@ import type { PlayerCard } from "./types";
 
 /** Inner size of the card face, in canvas pixels. It matches the shape of the 3D face. */
 export const FACE = { width: 264, height: 348 };
-const WINDOW = { x: 13, y: 13, width: 238, height: 246 };
-const NAME = { x: 10, y: 264, width: 244, height: 78 };
+const WINDOW = { x: 13, y: 13, width: 238, height: 214 };
+/** High enough for a long name on two large lines. */
+export const NAME_BOX = { x: 6, y: 230, width: 252, height: 112 };
+export const NAME_LINES = { maxSize: 60, maxLines: 2, leading: 0.98 };
 const FONT = "'Chakra Petch', 'Segoe UI', system-ui, sans-serif";
 
 function writeName(
   pen: Pen,
   name: string,
   box: { x: number; y: number; width: number; height: number },
-  options: { maxSize: number; maxLines: number },
+  options: { maxSize: number; maxLines: number; leading: number },
 ) {
-  const leading = 0.98;
   pen.font = `700 100px ${FONT}`;
   const { lines, size } = fitName(name, {
     ...box,
     ...options,
-    leading,
     measure: (text) => pen.measureText(text).width / 100,
   });
   pen.font = `700 ${size}px ${FONT}`;
   pen.fillStyle = "#2c211d";
   pen.textAlign = "center";
   pen.textBaseline = "middle";
-  const step = size * leading;
+  const step = size * options.leading;
   lines.forEach((line, i) => {
     pen.fillText(
       line,
@@ -61,7 +61,7 @@ export function drawFace(pen: Pen, name: string, picture: HTMLImageElement | nul
       pen,
       name,
       { x: 18, y: 66, width: FACE.width - 36, height: FACE.height - 132 },
-      { maxSize: 56, maxLines: 4 },
+      { ...NAME_LINES, maxLines: 4 },
     );
     return;
   }
@@ -83,7 +83,7 @@ export function drawFace(pen: Pen, name: string, picture: HTMLImageElement | nul
   pen.beginPath();
   pen.rect(WINDOW.x, WINDOW.y, WINDOW.width, WINDOW.height);
   outline(pen, 3.5);
-  writeName(pen, name, NAME, { maxSize: 56, maxLines: 2 });
+  writeName(pen, name, NAME_BOX, NAME_LINES);
 }
 
 interface Face {

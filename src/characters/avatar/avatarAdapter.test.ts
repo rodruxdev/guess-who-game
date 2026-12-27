@@ -153,6 +153,24 @@ describe("Avatar pictures", () => {
     });
   });
 
+  it("uses the name card, without a request, for a picture marked as broken", async () => {
+    const broken = avatarPoolSchema
+      .parse(poolFile)
+      .filter(({ useNameCard }) => useNameCard)
+      .map(({ name }) => name);
+    expect(broken).toContain("Yugoda");
+    const { characters } = await adapter.loadSet();
+    const card = characters.find(({ name }) => name === "Yugoda")!;
+
+    const result = await adapter.resolvePictures([cards[0]!, card]);
+
+    expect(result).toEqual({
+      characters: [{ ...cards[0]!, pictureUrl: PICTURE }, { ...card, pictureUrl: null }],
+      failures: [],
+    });
+    expect(get.mock.calls).toEqual([[`${ENDPOINT}${cards[0]!.id}`]]);
+  });
+
   it("gives up on a request that never ends", async () => {
     vi.useFakeTimers();
     get.mockReturnValue(new Promise(() => undefined));

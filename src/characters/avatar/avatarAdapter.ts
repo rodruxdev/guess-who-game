@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { ENDPOINT } from "../../constants";
-import { fetchCharacters } from "../../services/getCharacters";
 import type { CharacterSetAdapter, PictureFailure } from "../adapter";
 import { characterSetSchema, type Character } from "../character";
 import { avatarPoolSchema } from "./poolSchema";
@@ -15,29 +14,36 @@ const REQUEST_TIMEOUT_MS = 10_000;
 /** The only fields we use. Everything else in the response is dropped. */
 const responseSchema = z.object({ _id: z.string(), photoUrl: z.string() });
 
-type PictureResult = { url: string } | { reason: PictureFailure["reason"] };
+/** A null link means the name card, on purpose. */
+type PictureResult =
+  | { url: string | null }
+  | { reason: PictureFailure["reason"] };
+
+async function loadPool() {
+  const { default: file } = await import("./pool.json");
+  return avatarPoolSchema.parse(file);
+}
 
 export function createAvatarAdapter(): CharacterSetAdapter {
   return {
     async loadSet() {
-      const { default: file } = await import("./pool.json");
+      const pool = await loadPool();
       return characterSetSchema.parse({
         id: "avatar-the-last-airbender",
         name: "Avatar: The Last Airbender",
-        characters: avatarPoolSchema
-          .parse(file)
-          .map(({ id, name, attributes }) => ({
-            id,
-            name,
-            pictureUrl: null,
-            attributes,
-          })),
+        characters: pool.map(({ id, name, attributes }) => ({
+          id,
+          name,
+          pictureUrl: null,
+          attributes,
+        })),
       });
     },
 
     async resolvePictures(characters) {
+      const pool = loadPool();
       const results = await mapWithLimit(characters, ({ id }) =>
-        findPicture(id)
+        findPicture(id, pool)
       );
       const resolved: Character[] = [];
       const failures: PictureFailure[] = [];
@@ -54,17 +60,28 @@ export function createAvatarAdapter(): CharacterSetAdapter {
   };
 }
 
-async function findPicture(id: string): Promise<PictureResult> {
-  let body: unknown;
+type Pool = ReturnType<typeof loadPool>;
+
+/** The API's answer, or null when the pool says that the picture is broken. */
+async function askApi(id: string, pool: Pool): Promise<{ body: unknown } | null> {
+  if ((await pool).some((entry) => entry.id === id && entry.useNameCard)) {
+    return null;
+  }
+  // Only needed once a game starts, so the first screen doesn't download it.
+  const { fetchCharacters } = await import("../../services/getCharacters");
+  // One id per call: fetchCharacters rejects the whole list if one id fails.
+  return { body: (await fetchCharacters<unknown>(ENDPOINT, [id]))?.[0] };
+}
+
+async function findPicture(id: string, pool: Pool): Promise<PictureResult> {
+  let answer: { body: unknown } | null;
   try {
-    // One id per call: fetchCharacters rejects the whole list if one id fails.
-    body = (
-      await withTimeout(fetchCharacters<unknown>(ENDPOINT, [id]))
-    )?.[0];
+    answer = await withTimeout(askApi(id, pool));
   } catch {
     return { reason: "request-failed" };
   }
-  const response = responseSchema.safeParse(body);
+  if (answer === null) return { url: null };
+  const response = responseSchema.safeParse(answer.body);
   if (!response.success || response.data._id !== id) {
     return { reason: "invalid-response" };
   }

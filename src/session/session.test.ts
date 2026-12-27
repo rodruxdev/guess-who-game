@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Character } from "../characters";
 import type { Rival, RivalContext } from "../rival";
 import { CAST, createSeededRandom, drawAvatar } from "../rival/testing";
 import type { GameSession, SessionSnapshot } from "./index";
@@ -86,6 +87,31 @@ describe("starting", () => {
     const failing = adapterFor(CAST, { resolvePictures: () => Promise.reject(new Error("offline")) });
     const plain = await startedSession("player", { adapter: failing });
     expect(plain.getSnapshot()).toMatchObject({ status: "playing", error: null });
+  });
+
+  it("asks again only for the missing pictures when a game is resumed", async () => {
+    const storage = new MemoryStorage();
+    const [without] = CAST;
+    const pictureUrl = "https://pictures.test/a.png";
+    const resolvePictures = vi.fn((drawn: readonly Character[]) =>
+      Promise.resolve({
+        characters: drawn.map((card) => (card.id === without!.id ? card : { ...card, pictureUrl })),
+        failures: [],
+      }),
+    );
+    const adapter = adapterFor(CAST, { resolvePictures });
+    await startedSession("player", { adapter, storage });
+    resolvePictures.mockClear();
+
+    const session = newSession({ adapter, storage });
+    session.resume();
+    await settled(session);
+
+    expect(resolvePictures.mock.calls.map(([cards]) => cards.map(({ id }) => id))).toEqual([[without!.id]]);
+    const { characters } = session.getSnapshot();
+    expect(characters.map((card) => card.pictureUrl)).toEqual(
+      characters.map(({ id }) => (id === without!.id ? null : pictureUrl)),
+    );
   });
 
   it("can retry when the characters fail to load", async () => {
