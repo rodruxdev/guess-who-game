@@ -35,7 +35,7 @@ Delivery: pull requests stacked on 13. Never merged or deployed by the agent. No
 - [x] T4 | S12, S13, S15-S20 | delegated | Few real browser tests with an accessibility check, their own CI, the light command, `CLAUDE.md` | PR 17
 - [x] T5 | S7, S8 | delegated | Split `gameSession.ts` and `GameScreen.tsx` | PR 18
 - [x] T6 | S1, S3 | inline | Only one tab plays at a time | PR 19
-- [ ] T7 | S1-S21 | inline | Update `docs/architecture.md`, leave only the actual structure in it at the end, play the final result, close | with each PR
+- [x] T7 | S1-S21 | inline | Update `docs/architecture.md`, leave only the actual structure in it at the end, play the final result, close | with each PR
 
 ## Log
 
@@ -50,3 +50,5 @@ Delivery: pull requests stacked on 13. Never merged or deployed by the agent. No
 - L9. T3 evidence: 674 of 674 tests, lint, typecheck and build pass. 70 snippets proved the borders, and `i18n` got its own afterwards. A series' everyday words stay in `characters/avatar/commonWords.ts`, but the general `namesFor` imports them, so a second series needs a small change there.
 - L10. T4 evidence: 3 browser tests passed 5 times in a row and once more in the parent's own run (1.2 minutes, 811 MB, about 2.6 cores, every browser process inside the limits); 674 of 674 component tests, lint, typecheck and build pass. Failures of the picture service and Google Fonts don't fail the tests. The `run-e2e` workflow hasn't run yet: it waits for the user's label.
 - L11. T5 evidence: 684 of 684 tests, lint, typecheck and the 3 browser tests pass. The session gave the same snapshots, saves and reports in 500 random games; acting between microtasks, 2 seeds differed by one report each. The game screen gave the same HTML and focus in 10,118 states. Known: an error report can be skipped if the game is closed at the same instant; "End turn" on small screens is kept between steps, so its color may fade briefly.
+- L12. User: "stop the agent, I think you are wrong with 19. [...] I wanted just that the same play to be shown in different tabs of the browser, so user can just play one game at the time." Then: "I think that we can do something simpler for tabs. If the game is open in another tab, do like Whatsapp that blocks both tabs and ask you to use just one tab in the browser for that page as you are playing." and "Yes, I didn't want to do backend work yet. I want to discuss it first." The unfinished remote session was deleted and never pushed.
+- L13. T6 and T7 evidence: 693 of 693 tests, lint and typecheck pass; the 3 browser tests pass, and the phone one uses two real tabs. `docs/architecture.md` describes only what exists. The earlier list of improvements is in the git history from PR 13.

@@ -1,14 +1,11 @@
 # Architecture
 
-How the game is built today, which patterns it uses, and what to improve before adding the backend.
-Written on 2026-12-27, when the app was only a frontend with a scripted rival.
+How the game is built and which patterns it uses. The app is only a frontend, with a scripted rival.
 
 ## The main idea
 
-The rules of the game don't know that a screen exists. The screen doesn't know the rules or the rival's character.
+The rules of the game don't know that a screen exists. The screen doesn't decide the rules, and it never receives the rival's character before the end.
 A layer in between, the **session**, connects them.
-
-This is why the scripted rival can be replaced by a real AI, and why the rules can later run on a server.
 
 ## Modules
 
@@ -54,7 +51,7 @@ graph TD
 
 There are no circular imports. `scene` doesn't import any other folder, and `game` only imports `shared`.
 
-**ESLint enforces these borders** (`eslint.config.js`). Lint fails if a folder imports one it shouldn't, reaches inside another folder instead of using its `index.ts`, or uses the browser from code that a server will share.
+**ESLint enforces these borders** (`eslint.config.js`). Lint fails if a folder imports one it shouldn't, reaches inside another folder instead of using its `index.ts`, or uses the browser in `game`, `characters`, `rival`, `session` or `shared`. The only exception is where the session saves the game.
 
 `src/scene` has four groups. Each one imports only from the ones after it:
 
@@ -67,7 +64,7 @@ There are no circular imports. `scene` doesn't import any other folder, and `gam
 
 The rest of the app imports `scene/index.ts`, or `scene/light.ts` when it must not load three.js.
 
-The two largest parts of the app are split by job:
+Inside `session` and `app`, these files hold the main jobs:
 
 | File | Its job |
 |---|---|
@@ -77,6 +74,7 @@ The two largest parts of the app are split by job:
 | `app/GameScreen.tsx` | Connects the session with the screen |
 | `app/stepActions.ts` | Which buttons each step offers, for every screen size |
 | `app/useGameFocus.ts` | Where the keyboard focus goes |
+| `app/OneTab.tsx` | Lets only one tab of the browser play |
 
 ## What happens when you ask a question
 
@@ -107,22 +105,25 @@ Every change follows the same path: **action, rules, new state, new snapshot, ne
 The rules, the saved game, the rival and the texts all take the limits of the game from there.
 
 **State machine with a reducer** (`game/applyAction.ts`).
-The game is always in one phase: choosing, asking, answering, reviewing, lowering or ended. `applyAction` receives the state and an action, and returns either a new state or a rejection. It is like a `useReducer`, but outside React, so it is easy to test and can run on a server.
+The game is always in one phase: choosing, asking, answering, reviewing, lowering or ended. `applyAction` receives the state and an action, and returns either a new state or a rejection. It is like a `useReducer`, but outside React, so it can be tested without a screen.
 
 **View projection** (`game/view.ts`).
-The full state includes both hidden characters. Nobody receives it. `viewFor(state, side)` builds what one side may see, field by field. This is what prevents cheating, and tests search the views for leaks.
+The full state includes both hidden characters. Nobody receives it. `viewFor(state, side)` builds what one side may see, field by field. Tests search the views for leaks. The saved game is the exception: it stays in the browser with the whole state, so a curious player could find the character there.
 
 **Ports and adapters** (`characters/adapter.ts`, `rival/rival.ts`).
-The game depends on an interface, not on a specific API or AI. A new series is a new `CharacterSetAdapter`. A real AI is a new `Rival`.
+The game depends on an interface, not on a specific API or AI. A series of characters is a `CharacterSetAdapter`, and an opponent is a `Rival`. The app has one of each.
 
 **External store** (`session/gameSession.ts`).
 The session keeps the state outside React and exposes `subscribe` and `getSnapshot`. React reads it with `useSyncExternalStore`, so no state library is needed.
 
 **Validation at the borders** (zod).
-Data from outside is checked before use: the API, the rival's replies, the saved game and what the player sends. Player actions are checked inside the rules (`applyPlayerAction`), so a server can't skip it.
+Data from outside is checked before use: the API, the rival's replies, the saved game and what the player sends. Player actions are checked inside the rules (`applyPlayerAction`).
 
 **Safe failures** (`session/types.ts`).
 Every failure becomes a short code, such as `rival_timeout`. The code goes to one reporter in `App.tsx`, and never includes names, messages or the hidden character. If the rival takes more than 20 seconds, the player gets a retry button. If the app crashes, they get a page with a reload button.
+
+**One tab at a time** (`app/useOnlyTab.ts`).
+All tabs share one saved game, so only one can play. The browser gives a lock to one tab (Web Locks), and the others show a message with a "Play here" button. When a tab loses the lock, its session closes and the game stays saved. When the playing tab closes, a waiting one goes on. Without https, browsers don't offer locks, and then every tab can play.
 
 **Dependency injection.**
 Time, randomness, storage and the rival are passed in. Tests can replay the same game with a fixed seed. `App.tsx` is the only place that picks the real pieces.
@@ -139,53 +140,4 @@ The 3D code loads after the first screen. Without WebGL, the same props go to a 
 |---|---|
 | `src/**/*.test.ts` | The rules, the rival, the session and the calculations of the board, without a browser. |
 | `src/app/*.test.tsx` | The screens and dialogs, with the flat board. |
-| `e2e` | Three full games in a real browser: the built game, the 3D board, the real rival and an accessibility check. |
-
-## What to keep
-
-- The rules without a screen, network or clock, and their test of 300 random games.
-- `viewFor` as the only way to show a game to a side.
-- `askRival` as the only way to call a rival.
-- Real buttons behind the 3D board, for keyboards and screen readers.
-
-## What to improve
-
-Sizes are rough: small is one short pull request, large is several. Numbers don't change, so a missing one is already done.
-
-### Before the backend
-
-These get in the way of friend rooms and the real AI.
-
-| # | Problem | Why it matters | Suggested change | Size |
-|---|---|---|---|---|
-| 1 | The session only works inside one browser. `act` returns its result immediately, a rival is always required, and the mode is fixed to `ai` (`gameSession.ts`). | A server answers later, or not at all. A friend isn't a `Rival`. | Keep the `GameSession` interface, let actions finish later, and write two versions: local and remote. | Large |
-| 2 | The screens assume that you are always `player` (`step.ts`, `EndingScreen.tsx`, `messageText.ts`). | In a friend room, the second person would see everything reversed. | Let the server send each person a view in which they are `player`. The screens stay almost the same. | Medium |
-
-### Can wait
-
-- **Saved games:** if their format changes, an unfinished game is deleted. This matters less once the server stores the games.
-- **The scripted rival's vocabulary** is written for this series. Improving it isn't worth it if the real AI replaces it.
-
-## Directory structure
-
-### With the backend
-
-`game` and `rival` can already run on a server. When it arrives, npm workspaces would let both apps share them:
-
-```text
-apps/
-  web/          screens, 3D board, texts, local session
-  server/       rooms, real AI, accounts, limits
-packages/
-  game/         rules and views
-  characters/   format, adapters and the character list
-  rival/        the Rival interface and the scripted one
-```
-
-Each package would have its own TypeScript settings. Without browser types in `game`, the compiler would reject any browser code there.
-
-I wouldn't move the folders before the server exists. Until then it would add setup without solving a problem.
-
-## Suggested order
-
-1. Decide the hosting, then do 1 and 2 together with the server.
+| `e2e` | Three tests in a real browser, with the built game, the 3D board and the real rival: a turn with the mouse, a phone with reload and a second tab, and a whole game with the keyboard. They also check accessibility. |

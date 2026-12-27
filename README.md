@@ -70,7 +70,7 @@ New commits and merges don't start them. To run one again, remove its label and 
   [`src/characters/README.md`](src/characters/README.md) explains how to review the characters and what to do when a picture is broken.
 - **Rival:** another rival implements `Rival` in `src/rival/rival.ts` and also goes in `src/App.tsx`.
 
-[`docs/architecture.md`](docs/architecture.md) explains how these folders work together and what to improve.
+[`docs/architecture.md`](docs/architecture.md) explains how these folders work together.
 
 | Folder | What it has |
 |---|---|
