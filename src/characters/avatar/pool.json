@@ -1,0 +1,1522 @@
+[
+  {
+    "id": "5cf5679a915ecad153ab68c9",
+    "name": "Aang",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "hairPresent", "hairColor", "facialHair", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "child",
+      "hairPresent": "no",
+      "hairColor": "none",
+      "facialHair": "no",
+      "eyeColor": "gray",
+      "home": "air-nomads",
+      "groups": ["team-avatar"],
+      "abilities": ["airbending", "waterbending", "earthbending", "firebending"],
+      "roles": ["avatar", "monk"],
+      "traits": ["arrow-tattoos", "shaved-head"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6992",
+    "name": "Katara",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "female",
+      "ageGroup": "teen",
+      "hairPresent": "yes",
+      "hairColor": "brown",
+      "facialHair": "no",
+      "eyeColor": "blue",
+      "home": "water-tribe",
+      "groups": ["team-avatar", "southern-water-tribe"],
+      "abilities": ["waterbending", "healing"],
+      "roles": ["healer", "teacher"],
+      "traits": ["hair-loops", "necklace"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6a45",
+    "name": "Sokka",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "abilities", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "teen",
+      "hairPresent": "yes",
+      "hairColor": "brown",
+      "facialHair": "no",
+      "eyeColor": "blue",
+      "home": "water-tribe",
+      "groups": ["team-avatar", "southern-water-tribe"],
+      "abilities": ["swordsmanship", "boomerang"],
+      "roles": ["warrior"],
+      "traits": ["ponytail"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6a70",
+    "name": "Toph Beifong",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "female",
+      "ageGroup": "child",
+      "hairPresent": "yes",
+      "hairColor": "black",
+      "facialHair": "no",
+      "eyeColor": "green",
+      "home": "earth-kingdom",
+      "groups": ["team-avatar", "beifong-family"],
+      "abilities": ["earthbending", "metalbending"],
+      "roles": ["fighter", "teacher"],
+      "traits": ["clouded-eyes", "headband", "barefoot"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6ab6",
+    "name": "Zuko",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "hairColor", "facialHair", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "teen",
+      "hairPresent": "yes",
+      "hairColor": "black",
+      "facialHair": "no",
+      "eyeColor": "gold",
+      "home": "fire-nation",
+      "groups": ["fire-nation-royal-family", "team-avatar"],
+      "abilities": ["firebending", "swordsmanship"],
+      "roles": ["royal"],
+      "traits": ["scar-on-face"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6976",
+    "name": "Iroh",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "eyeColor", "abilities", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "elder",
+      "hairPresent": "yes",
+      "hairColor": "gray",
+      "facialHair": "yes",
+      "eyeColor": "gold",
+      "home": "fire-nation",
+      "groups": ["fire-nation-royal-family", "order-of-the-white-lotus"],
+      "abilities": ["firebending", "lightning"],
+      "roles": ["royal", "general", "tea-maker"],
+      "traits": ["heavy-build"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab68da",
+    "name": "Azula",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "female",
+      "ageGroup": "teen",
+      "hairPresent": "yes",
+      "hairColor": "black",
+      "facialHair": "no",
+      "eyeColor": "gold",
+      "home": "fire-nation",
+      "groups": ["fire-nation-royal-family", "azulas-team"],
+      "abilities": ["firebending", "lightning"],
+      "roles": ["royal"],
+      "traits": ["topknot"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab69c7",
+    "name": "Mai",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "eyeColor", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "female",
+      "ageGroup": "teen",
+      "hairPresent": "yes",
+      "hairColor": "black",
+      "facialHair": "no",
+      "eyeColor": "gold",
+      "home": "fire-nation",
+      "groups": ["azulas-team"],
+      "abilities": ["knife-throwing"],
+      "roles": ["noble"],
+      "traits": ["hair-buns"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6a7a",
+    "name": "Ty Lee",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "eyeColor", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "female",
+      "ageGroup": "teen",
+      "hairPresent": "yes",
+      "hairColor": "brown",
+      "facialHair": "no",
+      "eyeColor": "brown",
+      "home": "fire-nation",
+      "groups": ["azulas-team", "kyoshi-warriors"],
+      "abilities": ["chi-blocking", "acrobatics"],
+      "roles": ["performer"],
+      "traits": ["long-braid", "pink-clothes"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6a54",
+    "name": "Suki",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "hairColor", "facialHair", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "female",
+      "ageGroup": "teen",
+      "hairPresent": "yes",
+      "hairColor": "brown",
+      "facialHair": "no",
+      "eyeColor": "blue",
+      "home": "earth-kingdom",
+      "groups": ["kyoshi-warriors", "team-avatar"],
+      "abilities": ["fan-fighting"],
+      "roles": ["warrior", "leader"],
+      "traits": ["short-hair"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab69fe",
+    "name": "Ozai",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "eyeColor", "abilities", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "adult",
+      "hairPresent": "yes",
+      "hairColor": "black",
+      "facialHair": "yes",
+      "eyeColor": "gold",
+      "home": "fire-nation",
+      "groups": ["fire-nation-royal-family"],
+      "abilities": ["firebending", "lightning"],
+      "roles": ["ruler", "royal"],
+      "traits": ["long-hair"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6a25",
+    "name": "Roku",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "eyeColor", "home", "groups", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "elder",
+      "hairPresent": "yes",
+      "hairColor": "white",
+      "facialHair": "yes",
+      "eyeColor": "gold",
+      "home": "fire-nation",
+      "groups": [],
+      "abilities": ["airbending", "waterbending", "earthbending", "firebending"],
+      "roles": ["avatar"],
+      "traits": ["long-hair"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab69ac",
+    "name": "Kyoshi",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "home", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "female",
+      "ageGroup": "adult",
+      "hairPresent": "yes",
+      "hairColor": "brown",
+      "facialHair": "no",
+      "eyeColor": "unknown",
+      "home": "earth-kingdom",
+      "groups": ["kyoshi-warriors"],
+      "abilities": ["airbending", "waterbending", "earthbending", "firebending"],
+      "roles": ["avatar"],
+      "traits": ["face-paint", "very-tall", "headdress"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab69a5",
+    "name": "Kuruk",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "home", "groups", "abilities"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "adult",
+      "hairPresent": "yes",
+      "hairColor": "black",
+      "facialHair": "unknown",
+      "eyeColor": "unknown",
+      "home": "water-tribe",
+      "groups": [],
+      "abilities": ["airbending", "waterbending", "earthbending", "firebending"],
+      "roles": ["avatar"],
+      "traits": "unknown"
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6a9e",
+    "name": "Yangchen",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "home", "groups", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "female",
+      "ageGroup": "adult",
+      "hairPresent": "yes",
+      "hairColor": "brown",
+      "facialHair": "no",
+      "eyeColor": "unknown",
+      "home": "air-nomads",
+      "groups": [],
+      "abilities": ["airbending", "waterbending", "earthbending", "firebending"],
+      "roles": ["avatar", "monk"],
+      "traits": ["arrow-tattoos", "long-hair"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6a4f",
+    "name": "Sozin",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "elder",
+      "hairPresent": "yes",
+      "hairColor": "white",
+      "facialHair": "yes",
+      "eyeColor": "gold",
+      "home": "fire-nation",
+      "groups": ["fire-nation-royal-family"],
+      "abilities": ["firebending"],
+      "roles": ["ruler", "royal"],
+      "traits": ["long-beard"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab68dd",
+    "name": "Azulon",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "elder",
+      "hairPresent": "yes",
+      "hairColor": "gray",
+      "facialHair": "yes",
+      "eyeColor": "unknown",
+      "home": "fire-nation",
+      "groups": ["fire-nation-royal-family"],
+      "abilities": ["firebending"],
+      "roles": ["ruler", "royal"],
+      "traits": ["long-beard"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6a82",
+    "name": "Ursa",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "female",
+      "ageGroup": "adult",
+      "hairPresent": "yes",
+      "hairColor": "brown",
+      "facialHair": "no",
+      "eyeColor": "gold",
+      "home": "fire-nation",
+      "groups": ["fire-nation-royal-family"],
+      "abilities": "unknown",
+      "roles": ["royal"],
+      "traits": ["long-hair"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab69c4",
+    "name": "Lu Ten",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "adult",
+      "hairPresent": "yes",
+      "hairColor": "black",
+      "facialHair": "unknown",
+      "eyeColor": "unknown",
+      "home": "fire-nation",
+      "groups": ["fire-nation-royal-family"],
+      "abilities": "unknown",
+      "roles": ["royal", "soldier"],
+      "traits": "unknown"
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6952",
+    "name": "Monk Gyatso",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "hairPresent", "hairColor", "facialHair", "groups", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "elder",
+      "hairPresent": "no",
+      "hairColor": "none",
+      "facialHair": "yes",
+      "eyeColor": "unknown",
+      "home": "air-nomads",
+      "groups": [],
+      "abilities": ["airbending"],
+      "roles": ["monk", "teacher"],
+      "traits": ["arrow-tattoos", "shaved-head"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab68f2",
+    "name": "King Bumi",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "elder",
+      "hairPresent": "yes",
+      "hairColor": "white",
+      "facialHair": "yes",
+      "eyeColor": "green",
+      "home": "earth-kingdom",
+      "groups": ["order-of-the-white-lotus"],
+      "abilities": ["earthbending"],
+      "roles": ["ruler", "royal"],
+      "traits": "unknown"
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6a02",
+    "name": "Pakku",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "elder",
+      "hairPresent": "yes",
+      "hairColor": "gray",
+      "facialHair": "yes",
+      "eyeColor": "blue",
+      "home": "water-tribe",
+      "groups": ["northern-water-tribe", "order-of-the-white-lotus"],
+      "abilities": ["waterbending"],
+      "roles": ["teacher"],
+      "traits": "unknown"
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6a0b",
+    "name": "Piandao",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "adult",
+      "hairPresent": "yes",
+      "hairColor": "black",
+      "facialHair": "yes",
+      "eyeColor": "unknown",
+      "home": "fire-nation",
+      "groups": ["order-of-the-white-lotus"],
+      "abilities": ["swordsmanship"],
+      "roles": ["teacher", "swordsmith"],
+      "traits": "unknown"
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab697e",
+    "name": "Jeong Jeong",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "elder",
+      "hairPresent": "yes",
+      "hairColor": "white",
+      "facialHair": "yes",
+      "eyeColor": "unknown",
+      "home": "fire-nation",
+      "groups": ["order-of-the-white-lotus"],
+      "abilities": ["firebending"],
+      "roles": ["teacher"],
+      "traits": ["scar-on-face"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6ab3",
+    "name": "Zhao",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "eyeColor", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "adult",
+      "hairPresent": "yes",
+      "hairColor": "gray",
+      "facialHair": "yes",
+      "eyeColor": "gold",
+      "home": "fire-nation",
+      "groups": ["fire-nation-navy"],
+      "abilities": ["firebending"],
+      "roles": ["admiral"],
+      "traits": ["sideburns"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab69c0",
+    "name": "Long Feng",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "home", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "adult",
+      "hairPresent": "yes",
+      "hairColor": "black",
+      "facialHair": "yes",
+      "eyeColor": "unknown",
+      "home": "earth-kingdom",
+      "groups": ["dai-li"],
+      "abilities": ["earthbending"],
+      "roles": ["official"],
+      "traits": ["long-braid"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab69a2",
+    "name": "King Kuei",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "groups", "abilities", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "adult",
+      "hairPresent": "yes",
+      "hairColor": "black",
+      "facialHair": "no",
+      "eyeColor": "green",
+      "home": "earth-kingdom",
+      "groups": [],
+      "abilities": [],
+      "roles": ["ruler", "royal"],
+      "traits": ["glasses"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab697f",
+    "name": "Jet",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "teen",
+      "hairPresent": "yes",
+      "hairColor": "brown",
+      "facialHair": "no",
+      "eyeColor": "unknown",
+      "home": "earth-kingdom",
+      "groups": ["freedom-fighters"],
+      "abilities": ["swordsmanship"],
+      "roles": ["leader"],
+      "traits": ["messy-hair"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6a43",
+    "name": "Smellerbee",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "female",
+      "ageGroup": "teen",
+      "hairPresent": "yes",
+      "hairColor": "brown",
+      "facialHair": "no",
+      "eyeColor": "unknown",
+      "home": "earth-kingdom",
+      "groups": ["freedom-fighters"],
+      "abilities": ["knife-fighting"],
+      "roles": "unknown",
+      "traits": ["face-paint", "short-hair"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab69c1",
+    "name": "Longshot",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "teen",
+      "hairPresent": "yes",
+      "hairColor": "black",
+      "facialHair": "no",
+      "eyeColor": "unknown",
+      "home": "earth-kingdom",
+      "groups": ["freedom-fighters"],
+      "abilities": ["archery"],
+      "roles": ["archer"],
+      "traits": ["wide-hat"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6919",
+    "name": "The Duke",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "abilities", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "child",
+      "hairPresent": "yes",
+      "hairColor": "brown",
+      "facialHair": "no",
+      "eyeColor": "unknown",
+      "home": "earth-kingdom",
+      "groups": ["freedom-fighters"],
+      "abilities": [],
+      "roles": ["sentry"],
+      "traits": ["helmet"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6a0d",
+    "name": "Pipsqueak",
+    "reviewed": false,
+    "toReview": ["kind", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "unknown",
+      "hairPresent": "yes",
+      "hairColor": "brown",
+      "facialHair": "unknown",
+      "eyeColor": "unknown",
+      "home": "earth-kingdom",
+      "groups": ["freedom-fighters"],
+      "abilities": "unknown",
+      "roles": "unknown",
+      "traits": ["heavy-build"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6957",
+    "name": "Haru",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "groups", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "teen",
+      "hairPresent": "yes",
+      "hairColor": "brown",
+      "facialHair": "unknown",
+      "eyeColor": "green",
+      "home": "earth-kingdom",
+      "groups": [],
+      "abilities": ["earthbending"],
+      "roles": "unknown",
+      "traits": ["long-hair"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6a7c",
+    "name": "Tyro",
+    "reviewed": false,
+    "toReview": ["kind", "facialHair", "groups"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "unknown",
+      "hairPresent": "yes",
+      "hairColor": "white",
+      "facialHair": "yes",
+      "eyeColor": "green",
+      "home": "earth-kingdom",
+      "groups": [],
+      "abilities": ["earthbending"],
+      "roles": ["leader"],
+      "traits": "unknown"
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6a63",
+    "name": "Teo",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "groups", "abilities", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "teen",
+      "hairPresent": "yes",
+      "hairColor": "black",
+      "facialHair": "no",
+      "eyeColor": "unknown",
+      "home": "earth-kingdom",
+      "groups": [],
+      "abilities": [],
+      "roles": "unknown",
+      "traits": ["wheelchair"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab69cf",
+    "name": "The Mechanist",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "groups", "abilities"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "adult",
+      "hairPresent": "yes",
+      "hairColor": "brown",
+      "facialHair": "yes",
+      "eyeColor": "unknown",
+      "home": "earth-kingdom",
+      "groups": [],
+      "abilities": [],
+      "roles": ["inventor"],
+      "traits": "unknown"
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6954",
+    "name": "Hakoda",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "abilities"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "adult",
+      "hairPresent": "yes",
+      "hairColor": "brown",
+      "facialHair": "unknown",
+      "eyeColor": "blue",
+      "home": "water-tribe",
+      "groups": ["southern-water-tribe"],
+      "abilities": [],
+      "roles": ["warrior", "leader"],
+      "traits": "unknown"
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab68e7",
+    "name": "Bato",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "abilities"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "adult",
+      "hairPresent": "yes",
+      "hairColor": "brown",
+      "facialHair": "unknown",
+      "eyeColor": "blue",
+      "home": "water-tribe",
+      "groups": ["southern-water-tribe"],
+      "abilities": [],
+      "roles": ["warrior"],
+      "traits": "unknown"
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6990",
+    "name": "Kanna",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "abilities", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "female",
+      "ageGroup": "elder",
+      "hairPresent": "yes",
+      "hairColor": "gray",
+      "facialHair": "no",
+      "eyeColor": "blue",
+      "home": "water-tribe",
+      "groups": ["southern-water-tribe"],
+      "abilities": [],
+      "roles": ["elder"],
+      "traits": ["wrinkles"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab69aa",
+    "name": "Kya",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "abilities"],
+    "attributes": {
+      "kind": "human",
+      "gender": "female",
+      "ageGroup": "adult",
+      "hairPresent": "yes",
+      "hairColor": "black",
+      "facialHair": "no",
+      "eyeColor": "blue",
+      "home": "water-tribe",
+      "groups": ["southern-water-tribe"],
+      "abilities": [],
+      "roles": "unknown",
+      "traits": "unknown"
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6aac",
+    "name": "Princess Yue",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair"],
+    "attributes": {
+      "kind": "human",
+      "gender": "female",
+      "ageGroup": "teen",
+      "hairPresent": "yes",
+      "hairColor": "white",
+      "facialHair": "no",
+      "eyeColor": "blue",
+      "home": "water-tribe",
+      "groups": ["northern-water-tribe"],
+      "abilities": "unknown",
+      "roles": ["royal"],
+      "traits": "unknown"
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab68d6",
+    "name": "Chief Arnook",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "adult",
+      "hairPresent": "yes",
+      "hairColor": "black",
+      "facialHair": "unknown",
+      "eyeColor": "unknown",
+      "home": "water-tribe",
+      "groups": ["northern-water-tribe"],
+      "abilities": "unknown",
+      "roles": ["leader"],
+      "traits": "unknown"
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6953",
+    "name": "Hahn",
+    "reviewed": false,
+    "toReview": ["kind"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "unknown",
+      "hairPresent": "yes",
+      "hairColor": "black",
+      "facialHair": "unknown",
+      "eyeColor": "unknown",
+      "home": "water-tribe",
+      "groups": ["northern-water-tribe"],
+      "abilities": "unknown",
+      "roles": ["soldier"],
+      "traits": "unknown"
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6aad",
+    "name": "Yugoda",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair"],
+    "attributes": {
+      "kind": "human",
+      "gender": "female",
+      "ageGroup": "elder",
+      "hairPresent": "yes",
+      "hairColor": "gray",
+      "facialHair": "no",
+      "eyeColor": "unknown",
+      "home": "water-tribe",
+      "groups": ["northern-water-tribe"],
+      "abilities": ["waterbending", "healing"],
+      "roles": ["healer"],
+      "traits": "unknown"
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6956",
+    "name": "Hama",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "female",
+      "ageGroup": "elder",
+      "hairPresent": "yes",
+      "hairColor": "gray",
+      "facialHair": "no",
+      "eyeColor": "gray",
+      "home": "water-tribe",
+      "groups": ["southern-water-tribe"],
+      "abilities": ["waterbending", "bloodbending"],
+      "roles": ["innkeeper"],
+      "traits": ["long-hair", "wrinkles"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6971",
+    "name": "Huu",
+    "reviewed": false,
+    "toReview": ["kind", "home", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "unknown",
+      "hairPresent": "yes",
+      "hairColor": "gray",
+      "facialHair": "unknown",
+      "eyeColor": "unknown",
+      "home": "water-tribe",
+      "groups": ["foggy-swamp-tribe"],
+      "abilities": ["waterbending"],
+      "roles": "unknown",
+      "traits": ["heavy-build"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6980",
+    "name": "Jin",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "groups"],
+    "attributes": {
+      "kind": "human",
+      "gender": "female",
+      "ageGroup": "teen",
+      "hairPresent": "yes",
+      "hairColor": "brown",
+      "facialHair": "no",
+      "eyeColor": "unknown",
+      "home": "earth-kingdom",
+      "groups": [],
+      "abilities": "unknown",
+      "roles": ["refugee"],
+      "traits": "unknown"
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6a48",
+    "name": "Song",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "home", "groups"],
+    "attributes": {
+      "kind": "human",
+      "gender": "female",
+      "ageGroup": "teen",
+      "hairPresent": "yes",
+      "hairColor": "brown",
+      "facialHair": "no",
+      "eyeColor": "brown",
+      "home": "earth-kingdom",
+      "groups": [],
+      "abilities": "unknown",
+      "roles": ["healer"],
+      "traits": "unknown"
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6988",
+    "name": "Joo Dee",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "home", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "female",
+      "ageGroup": "adult",
+      "hairPresent": "yes",
+      "hairColor": "black",
+      "facialHair": "no",
+      "eyeColor": "unknown",
+      "home": "earth-kingdom",
+      "groups": ["dai-li"],
+      "abilities": "unknown",
+      "roles": ["official", "guide"],
+      "traits": ["wide-smile"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab698a",
+    "name": "June",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "female",
+      "ageGroup": "adult",
+      "hairPresent": "yes",
+      "hairColor": "black",
+      "facialHair": "no",
+      "eyeColor": "unknown",
+      "home": "unknown",
+      "groups": "unknown",
+      "abilities": ["whip-fighting"],
+      "roles": ["bounty-hunter"],
+      "traits": ["tattoo", "long-hair"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6908",
+    "name": "Combustion Man",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "abilities", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "adult",
+      "hairPresent": "yes",
+      "hairColor": "black",
+      "facialHair": "yes",
+      "eyeColor": "unknown",
+      "home": "unknown",
+      "groups": "unknown",
+      "abilities": ["firebending", "combustion"],
+      "roles": ["assassin"],
+      "traits": ["forehead-tattoo", "metal-arm", "metal-leg"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6a06",
+    "name": "Guru Pathik",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "abilities", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "elder",
+      "hairPresent": "yes",
+      "hairColor": "white",
+      "facialHair": "yes",
+      "eyeColor": "green",
+      "home": "unknown",
+      "groups": "unknown",
+      "abilities": [],
+      "roles": ["teacher"],
+      "traits": ["long-beard", "bare-chest"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6900",
+    "name": "Chit Sang",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "home"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "adult",
+      "hairPresent": "yes",
+      "hairColor": "black",
+      "facialHair": "unknown",
+      "eyeColor": "unknown",
+      "home": "fire-nation",
+      "groups": "unknown",
+      "abilities": ["firebending"],
+      "roles": ["fugitive"],
+      "traits": "unknown"
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab68ec",
+    "name": "The Boulder",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "adult",
+      "hairPresent": "yes",
+      "hairColor": "black",
+      "facialHair": "unknown",
+      "eyeColor": "unknown",
+      "home": "earth-kingdom",
+      "groups": ["earth-rumble"],
+      "abilities": ["earthbending"],
+      "roles": ["fighter"],
+      "traits": ["muscular", "bare-chest"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6a99",
+    "name": "Xin Fu",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "home"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "adult",
+      "hairPresent": "yes",
+      "hairColor": "black",
+      "facialHair": "unknown",
+      "eyeColor": "unknown",
+      "home": "earth-kingdom",
+      "groups": ["earth-rumble"],
+      "abilities": ["earthbending"],
+      "roles": ["bounty-hunter", "fighter"],
+      "traits": "unknown"
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab69af",
+    "name": "Lao Beifong",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "adult",
+      "hairPresent": "yes",
+      "hairColor": "black",
+      "facialHair": "unknown",
+      "eyeColor": "unknown",
+      "home": "earth-kingdom",
+      "groups": ["beifong-family"],
+      "abilities": "unknown",
+      "roles": ["noble"],
+      "traits": "unknown"
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6a13",
+    "name": "Poppy Beifong",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair"],
+    "attributes": {
+      "kind": "human",
+      "gender": "female",
+      "ageGroup": "adult",
+      "hairPresent": "yes",
+      "hairColor": "black",
+      "facialHair": "no",
+      "eyeColor": "unknown",
+      "home": "earth-kingdom",
+      "groups": ["beifong-family"],
+      "abilities": "unknown",
+      "roles": ["noble"],
+      "traits": "unknown"
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab69d1",
+    "name": "Meng",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "groups", "traits"],
+    "attributes": {
+      "kind": "human",
+      "gender": "female",
+      "ageGroup": "child",
+      "hairPresent": "yes",
+      "hairColor": "black",
+      "facialHair": "no",
+      "eyeColor": "unknown",
+      "home": "earth-kingdom",
+      "groups": [],
+      "abilities": "unknown",
+      "roles": ["assistant"],
+      "traits": ["braids"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6a98",
+    "name": "Aunt Wu",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "groups"],
+    "attributes": {
+      "kind": "human",
+      "gender": "female",
+      "ageGroup": "elder",
+      "hairPresent": "yes",
+      "hairColor": "gray",
+      "facialHair": "no",
+      "eyeColor": "unknown",
+      "home": "earth-kingdom",
+      "groups": [],
+      "abilities": "unknown",
+      "roles": ["fortune-teller"],
+      "traits": "unknown"
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab68f7",
+    "name": "Cabbage Merchant",
+    "reviewed": false,
+    "toReview": ["kind", "facialHair", "groups"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "unknown",
+      "hairPresent": "yes",
+      "hairColor": "gray",
+      "facialHair": "yes",
+      "eyeColor": "unknown",
+      "home": "earth-kingdom",
+      "groups": [],
+      "abilities": "unknown",
+      "roles": ["merchant"],
+      "traits": "unknown"
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6903",
+    "name": "Chong",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "adult",
+      "hairPresent": "yes",
+      "hairColor": "black",
+      "facialHair": "unknown",
+      "eyeColor": "unknown",
+      "home": "unknown",
+      "groups": "unknown",
+      "abilities": "unknown",
+      "roles": ["performer", "nomad"],
+      "traits": "unknown"
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab69ba",
+    "name": "Lily",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair"],
+    "attributes": {
+      "kind": "human",
+      "gender": "female",
+      "ageGroup": "adult",
+      "hairPresent": "yes",
+      "hairColor": "black",
+      "facialHair": "no",
+      "eyeColor": "unknown",
+      "home": "unknown",
+      "groups": "unknown",
+      "abilities": "unknown",
+      "roles": ["performer"],
+      "traits": "unknown"
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab69f6",
+    "name": "On Ji",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "groups"],
+    "attributes": {
+      "kind": "human",
+      "gender": "female",
+      "ageGroup": "teen",
+      "hairPresent": "yes",
+      "hairColor": "brown",
+      "facialHair": "no",
+      "eyeColor": "unknown",
+      "home": "fire-nation",
+      "groups": [],
+      "abilities": "unknown",
+      "roles": ["student"],
+      "traits": "unknown"
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6ab1",
+    "name": "Professor Zei",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "groups", "abilities"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "adult",
+      "hairPresent": "yes",
+      "hairColor": "brown",
+      "facialHair": "unknown",
+      "eyeColor": "unknown",
+      "home": "earth-kingdom",
+      "groups": [],
+      "abilities": [],
+      "roles": ["scholar", "teacher"],
+      "traits": "unknown"
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab69f5",
+    "name": "Oma",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "facialHair", "home", "groups"],
+    "attributes": {
+      "kind": "human",
+      "gender": "female",
+      "ageGroup": "adult",
+      "hairPresent": "yes",
+      "hairColor": "black",
+      "facialHair": "no",
+      "eyeColor": "unknown",
+      "home": "earth-kingdom",
+      "groups": [],
+      "abilities": ["earthbending"],
+      "roles": "unknown",
+      "traits": "unknown"
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6aaa",
+    "name": "Master Yu",
+    "reviewed": false,
+    "toReview": ["kind", "ageGroup", "home", "groups"],
+    "attributes": {
+      "kind": "human",
+      "gender": "male",
+      "ageGroup": "adult",
+      "hairPresent": "yes",
+      "hairColor": "black",
+      "facialHair": "unknown",
+      "eyeColor": "unknown",
+      "home": "earth-kingdom",
+      "groups": [],
+      "abilities": ["earthbending"],
+      "roles": ["teacher", "bounty-hunter"],
+      "traits": "unknown"
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab68d3",
+    "name": "Appa",
+    "reviewed": false,
+    "toReview": ["kind", "hairPresent", "hairColor", "facialHair", "abilities", "traits"],
+    "attributes": {
+      "kind": "animal",
+      "gender": "male",
+      "ageGroup": "unknown",
+      "hairPresent": "no",
+      "hairColor": "none",
+      "facialHair": "no",
+      "eyeColor": "unknown",
+      "home": "air-nomads",
+      "groups": ["team-avatar"],
+      "abilities": ["airbending", "flight"],
+      "roles": ["animal-companion"],
+      "traits": ["fur", "horns", "six-legs", "very-large"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab69dd",
+    "name": "Momo",
+    "reviewed": false,
+    "toReview": ["kind", "hairPresent", "hairColor", "facialHair", "abilities", "traits"],
+    "attributes": {
+      "kind": "animal",
+      "gender": "male",
+      "ageGroup": "unknown",
+      "hairPresent": "no",
+      "hairColor": "none",
+      "facialHair": "no",
+      "eyeColor": "unknown",
+      "home": "air-nomads",
+      "groups": ["team-avatar"],
+      "abilities": ["flight"],
+      "roles": ["animal-companion"],
+      "traits": ["fur", "wings", "big-ears"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab68eb",
+    "name": "Bosco",
+    "reviewed": false,
+    "toReview": ["kind", "hairPresent", "hairColor", "facialHair", "groups", "abilities", "traits"],
+    "attributes": {
+      "kind": "animal",
+      "gender": "male",
+      "ageGroup": "unknown",
+      "hairPresent": "no",
+      "hairColor": "none",
+      "facialHair": "no",
+      "eyeColor": "unknown",
+      "home": "earth-kingdom",
+      "groups": [],
+      "abilities": [],
+      "roles": ["animal-companion"],
+      "traits": ["fur", "very-large"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab695b",
+    "name": "Hawky",
+    "reviewed": false,
+    "toReview": ["kind", "hairPresent", "hairColor", "facialHair", "home", "abilities", "roles", "traits"],
+    "attributes": {
+      "kind": "animal",
+      "gender": "male",
+      "ageGroup": "unknown",
+      "hairPresent": "no",
+      "hairColor": "none",
+      "facialHair": "no",
+      "eyeColor": "unknown",
+      "home": "fire-nation",
+      "groups": ["team-avatar"],
+      "abilities": ["flight"],
+      "roles": ["animal-companion", "messenger"],
+      "traits": ["feathers", "wings"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6930",
+    "name": "Flopsie",
+    "reviewed": false,
+    "toReview": ["kind", "hairPresent", "hairColor", "facialHair", "home", "groups", "abilities", "traits"],
+    "attributes": {
+      "kind": "animal",
+      "gender": "male",
+      "ageGroup": "unknown",
+      "hairPresent": "no",
+      "hairColor": "none",
+      "facialHair": "no",
+      "eyeColor": "unknown",
+      "home": "earth-kingdom",
+      "groups": [],
+      "abilities": [],
+      "roles": ["animal-companion"],
+      "traits": ["fur", "very-large"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab69ed",
+    "name": "Nyla",
+    "reviewed": false,
+    "toReview": ["kind", "hairPresent", "hairColor", "facialHair", "abilities", "roles", "traits"],
+    "attributes": {
+      "kind": "animal",
+      "gender": "male",
+      "ageGroup": "unknown",
+      "hairPresent": "no",
+      "hairColor": "none",
+      "facialHair": "no",
+      "eyeColor": "unknown",
+      "home": "unknown",
+      "groups": "unknown",
+      "abilities": ["paralyzing-tongue"],
+      "roles": ["animal-companion"],
+      "traits": ["fur", "very-large"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab695f",
+    "name": "Hei Bai",
+    "reviewed": false,
+    "toReview": ["hairPresent", "hairColor", "facialHair", "groups", "abilities", "roles", "traits"],
+    "attributes": {
+      "kind": "spirit",
+      "gender": "male",
+      "ageGroup": "unknown",
+      "hairPresent": "no",
+      "hairColor": "none",
+      "facialHair": "no",
+      "eyeColor": "unknown",
+      "home": "spirit-world",
+      "groups": [],
+      "abilities": ["shape-changing"],
+      "roles": ["guardian"],
+      "traits": ["fur", "very-large"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab699d",
+    "name": "Koh",
+    "reviewed": false,
+    "toReview": ["groups", "abilities", "traits"],
+    "attributes": {
+      "kind": "spirit",
+      "gender": "male",
+      "ageGroup": "unknown",
+      "hairPresent": "unknown",
+      "hairColor": "unknown",
+      "facialHair": "unknown",
+      "eyeColor": "unknown",
+      "home": "spirit-world",
+      "groups": [],
+      "abilities": ["face-stealing"],
+      "roles": "unknown",
+      "traits": ["many-legs", "changing-face"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6a8a",
+    "name": "Wan Shi Tong",
+    "reviewed": false,
+    "toReview": ["hairPresent", "hairColor", "facialHair", "groups", "abilities", "traits"],
+    "attributes": {
+      "kind": "spirit",
+      "gender": "male",
+      "ageGroup": "unknown",
+      "hairPresent": "no",
+      "hairColor": "none",
+      "facialHair": "no",
+      "eyeColor": "unknown",
+      "home": "spirit-world",
+      "groups": [],
+      "abilities": ["flight"],
+      "roles": ["scholar"],
+      "traits": ["feathers", "wings", "very-large"]
+    }
+  },
+  {
+    "id": "5cf5679a915ecad153ab6a01",
+    "name": "The Painted Lady",
+    "reviewed": false,
+    "toReview": ["facialHair", "groups", "roles", "traits"],
+    "attributes": {
+      "kind": "spirit",
+      "gender": "female",
+      "ageGroup": "unknown",
+      "hairPresent": "yes",
+      "hairColor": "black",
+      "facialHair": "no",
+      "eyeColor": "unknown",
+      "home": "spirit-world",
+      "groups": [],
+      "abilities": "unknown",
+      "roles": ["guardian"],
+      "traits": ["face-paint", "wide-hat", "long-hair"]
+    }
+  }
+]
