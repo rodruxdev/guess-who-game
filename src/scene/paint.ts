@@ -12,6 +12,7 @@ import {
   type Stroke,
 } from "./brush";
 import { INK } from "./palette";
+import { symbolPicture } from "./symbolFiles";
 import { SYMBOL_PATHS, type ElementKind } from "./symbols";
 
 /* Ink and gouache tools, ported from design/game-platform/04-painted-sky.html. */
@@ -186,8 +187,14 @@ export function symbol(
   pen.globalAlpha *= alpha;
   pen.translate(x - size / 2, y - size / 2);
   pen.scale(size / 100, size / 100);
-  pen.fillStyle = color;
-  pen.fill(new Path2D(SYMBOL_PATHS[kind]), "evenodd");
+  const picture = symbolPicture(kind, color);
+  if (picture) {
+    pen.imageSmoothingQuality = "high";
+    pen.drawImage(picture, 0, 0, 100, 100);
+  } else {
+    pen.fillStyle = color;
+    pen.fill(new Path2D(SYMBOL_PATHS[kind]), "evenodd");
+  }
   pen.restore();
 }
 
