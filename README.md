@@ -59,6 +59,8 @@ New commits and merges don't start it. To run it again, remove the label and add
   [`src/characters/README.md`](src/characters/README.md) explains how to review the characters and what to do when a picture is broken.
 - **Rival:** another rival implements `Rival` in `src/rival/rival.ts` and also goes in `src/App.tsx`.
 
+[`docs/architecture.md`](docs/architecture.md) explains how these folders work together and what to improve.
+
 | Folder | What it has |
 |---|---|
 | `src/game` | The rules, without any interface |
@@ -72,4 +74,4 @@ New commits and merges don't start it. To run it again, remove the label and add
 
 The characters come from *Avatar: The Last Airbender*. This project is not affiliated with, endorsed by or sponsored by its owners. Character names and pictures belong to their owners. The picture links come from the third-party [Last Airbender API](https://last-airbender-api.fly.dev/), and your browser loads the pictures from the wiki that hosts them. None of them are covered by this repository's [license](LICENSE).
 
-The title, board, scene and symbols were made for this game.
+The title, board and scene were made for this game. The element symbols are by [JorMxDos](https://www.deviantart.com/jormxdos) and are not covered by the license either.
