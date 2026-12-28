@@ -169,6 +169,7 @@ The 3D code loads after the first screen. Without WebGL, the same props go to a 
 | Where | What it checks |
 |---|---|
 | `packages/core/src` | The rules, the characters and the rival. They run in Node, without a browser. |
-| `apps/web/src` | The session, the texts and the calculations of the board, in a simulated browser. |
+| `apps/web/src/session` | How a game runs, is saved and is resumed. They also run in Node. |
+| `apps/web/src` | The texts and the calculations of the board, in a simulated browser. |
 | `apps/web/src/app/*.test.tsx` | The screens and dialogs, with the flat board. |
 | `apps/web/e2e` | Three tests in a real browser, with the built game, the 3D board and the real rival: a turn with the mouse, a phone with reload and a second tab, and a whole game with the keyboard. They also check accessibility. |

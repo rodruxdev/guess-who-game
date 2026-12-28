@@ -193,7 +193,8 @@ describe("guessing", () => {
     await user.click(within(dialog).getByRole("radio", { name: new RegExp(`^${hidden.name}`) }));
     await user.click(within(dialog).getByRole("button", { name: `Guess ${hidden.name}` }));
 
-    expect(await screen.findByRole("heading", { name: "You win" })).toHaveFocus();
+    const heading = await screen.findByRole("heading", { name: "You win" });
+    await waitFor(() => expect(heading).toHaveFocus());
     expect(screen.getByRole("figure", { name: "The rival's character" })).toHaveTextContent(hidden.name);
     expect(screen.getByRole("figure", { name: "Your character" })).toHaveTextContent(MINE.name);
     const history = screen.getByRole("list", { name: "Questions and guesses" });

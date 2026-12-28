@@ -69,8 +69,8 @@ Tasks of the same step touch different folders and run at the same time, except 
 ### Step 1: base
 
 - [x] T1 | S2, S27 | worker | Move the code into `packages/core` and `apps/web`, with the same behavior, commands, borders and CI | PR 25
-- [ ] T2 | S1, S5, S9-S14, S18, S20, S21 | worker | `packages/core/src/protocol`: schemas of every message, error codes, and the interfaces the server folders share | after T1
-- [ ] T3 | S1, S3, S8, S28 | worker | `apps/server` with `/health`, its build and image, and `compose.yaml` with web, server and Redis | after T1
+- [ ] T2 | S1, S5, S9-S14, S18, S20, S21 | worker | `packages/core/src/protocol`: schemas of every message, and one list of error codes | in progress, branch `feat/26-protocol`
+- [ ] T3 | S1, S3, S8, S28 | worker | `apps/server` with `/health`, its build and image, and `compose.yaml` with web, server and Redis | in progress, branch `feat/27-server`
 
 ### Step 2: core
 
@@ -129,3 +129,6 @@ Tasks of the same step touch different folders and run at the same time, except 
 - L13. T1 route: worker, because of the context backstop. The core is shared as TypeScript source, without a build of its own: Vite, Vitest and the future build of the server read it directly. Its tests run in Node instead of a simulated browser, which proves that a server can use it.
 - L14 (2026-12-28). Before T1 changed anything, `npm test` passed in 6 of 7 full runs (697 tests in 41 files). The one failure was in `oneTab.test.tsx`, "blocks the second tab and leaves the first one alone": it looks for the focus before the page sets it. T1 stays a pure move, and this test gets its own fix afterwards.
 - L15 (2026-12-28). T1 evidence: the same 697 tests pass, and the 331 of the core run in Node. Lint, typecheck, build and the 3 browser tests pass. The built site has the same 13 files, and only its CSS lost two classes that no screen uses. The lock file has the same 352 packages and versions. 41 forbidden imports fail in lint and 15 allowed ones pass. Not run: `deploy`, `test:e2e:ci` and the GitHub workflows, where only the path of the report changed. For T3: Node can't run the source of the core directly, because its imports have no extension, so the server needs a build.
+- L16 (2026-12-28). The user merged T1 (pull request 25) without adding the CI labels, so GitHub hasn't run the checks on the new structure yet. New instruction: "You can fix things. I want you to start doing all the work until you finish a task. You divided the tasks earlier. I don't want to be that much in the loop". So each task is finished, checked and reviewed before the user hears about it. They only decide on merges and real product questions.
+- L17. The unstable test: reproduced in 2 of 80 tries. The focus always arrived, just after the test looked for it. The test now waits for it, and so does the one for "You win".
+- L18 (2026-12-28). Changes to the plan of T2 and T3, decided by the agent. The interfaces between folders of the server leave T2: each one is written when its step starts, next to the code that uses it. Tests that need Redis have their own command, so `npm test` still works without Docker. T2 and T3 run at the same time, each in its own worktree and with its own pull request. Only the branch of T2 changes this document.
