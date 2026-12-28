@@ -53,6 +53,21 @@ export function useBackToClose(isOpen: boolean, onClose: () => void): void {
   }, [isOpen]);
 }
 
+export function useEscape(isActive: boolean, onEscape: () => void): void {
+  const escape = useRef(onEscape);
+  useEffect(() => {
+    escape.current = onEscape;
+  });
+  useEffect(() => {
+    if (!isActive) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") escape.current();
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, [isActive]);
+}
+
 /** Keeps a full-screen element inside what the on-screen keyboard leaves free. */
 export function useVisibleArea(element: RefObject<HTMLElement | null>, isActive: boolean): void {
   useEffect(() => {
