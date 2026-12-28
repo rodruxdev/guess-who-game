@@ -1,4 +1,4 @@
-import { ELEMENT_KINDS, type ElementKind } from "./symbols";
+import { ELEMENT_KINDS, type ElementKind } from "../symbols/symbols";
 
 /** One texture holds everything that carries a motif: card backs, places, bands and discs. */
 export const ATLAS_SIZE = 1024;

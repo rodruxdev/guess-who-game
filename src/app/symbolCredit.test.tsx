@@ -2,8 +2,8 @@ import { screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const credit = vi.hoisted(() => ({ usesSymbolFiles: true }));
-vi.mock("../scene/symbolCredit", async (original) => ({
-  ...(await original<typeof import("../scene/symbolCredit")>()),
+vi.mock("../scene/light", async (original) => ({
+  ...(await original<typeof import("../scene/light")>()),
   get usesSymbolFiles() {
     return credit.usesSymbolFiles;
   },

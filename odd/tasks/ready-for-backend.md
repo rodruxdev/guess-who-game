@@ -29,7 +29,7 @@ Delivery: pull requests stacked on 13. Never merged or deployed by the agent. No
 ## Tasks
 
 - [x] T1 | S4, S5, S6 | delegated | Check actions, limit the wait for the rival, report errors, app error screen | PR 14
-- [ ] T2 | S14 | delegated | Group `src/scene` and rename the repeated names | PR 15
+- [x] T2 | S14 | delegated | Group `src/scene` and rename the repeated names | PR 15
 - [ ] T3 | S9, S10, S11, S14 | delegated | Shared code in its place, no leftovers, new keys, borders enforced | PR 16
 - [ ] T4 | S12, S13, S15-S20 | delegated | Few real browser tests with an accessibility check, their own CI, the light command, `CLAUDE.md` | PR 17
 - [ ] T5 | S7, S8 | delegated | Split `gameSession.ts` and `GameScreen.tsx` | PR 18
@@ -44,3 +44,4 @@ Delivery: pull requests stacked on 13. Never merged or deployed by the agent. No
 - L4. The computer has to stay responsive: browsers run one at a time, on four slow cores and with a memory limit.
 - L5. User: "Some considerations I want you to have are: - CI for playwright should be separate and to run it locally make a special command to not use a lot of the PC in the process. Try to do real e2e tests for playwright and do few tests. Save this instructions in claude.md when you work on it. - For now, this game is not released anywhere so we can brake things and keep doing braking changes safely. We are just going to release after the backend is done."
 - L6. T1 evidence: 651 of 651 tests, lint and typecheck pass; 60 games and 30,000 actions gave the same results as before the change. Known: an error boundary can't catch errors in event handlers or while files load.
+- L7. T2 evidence: only names, paths and imports changed; 651 of 651 tests, lint, typecheck and build pass; three.js stays in one file that loads after the first screen; home and game were viewed with the 3D board.

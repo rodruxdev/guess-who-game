@@ -1,5 +1,5 @@
-import type { BoardLayout } from "./types";
-import type { ElementKind } from "./symbols";
+import type { BoardLayout } from "../types";
+import type { ElementKind } from "../symbols/symbols";
 
 export const CARD_COUNT = 24;
 

@@ -5,7 +5,7 @@ import type { GameView } from "../../game";
 import { BoardScene, type BoardSceneProps, CARD_COUNT, pickLayout } from "../../scene";
 import { useReducedMotion, useWindowSize } from "../hooks";
 
-export interface BoardProps {
+export interface GameBoardProps {
   /** Null before a game: the board shows the characters of the next one. */
   view: GameView | null;
   characters: readonly Character[];
@@ -14,7 +14,7 @@ export interface BoardProps {
   onToggleCard: (position: number) => void;
 }
 
-interface Props extends BoardProps {
+interface Props extends GameBoardProps {
   /** The board can be seen and used. */
   onReady: () => void;
 }
@@ -30,7 +30,7 @@ const ALL: ReadonlySet<number> = new Set(EMPTY_CARDS.keys());
 const NONE: ReadonlySet<number> = new Set();
 
 /** Turns the player's view into the props of the scene. Loaded apart from the first screen. */
-export default function Board({ view, characters, picked, isSmall, onToggleCard, onReady }: Props) {
+export default function GameBoard({ view, characters, picked, isSmall, onToggleCard, onReady }: Props) {
   const { t } = useTranslation();
   const reducedMotion = useReducedMotion();
   const { width, height } = useWindowSize();

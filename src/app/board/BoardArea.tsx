@@ -1,11 +1,11 @@
 import { Component, lazy, type ReactNode, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../ui/Button";
-import type { BoardProps } from "./Board";
 import { BoardLoading } from "./BoardLoading";
+import type { GameBoardProps } from "./GameBoard";
 
 /* The scene is large, so the text of the first screen never waits for it. */
-const Board = lazy(() => import("./Board"));
+const GameBoard = lazy(() => import("./GameBoard"));
 
 class BoardBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -29,14 +29,14 @@ function BoardFailed() {
   );
 }
 
-interface Props extends BoardProps {
+interface Props extends GameBoardProps {
   className: string;
   /** Something covers the board, or it is only decoration. */
   isInert: boolean;
 }
 
 /** One board for every screen, so the camera travels instead of starting again. */
-export function Stage({ className, isInert, ...props }: Props) {
+export function BoardArea({ className, isInert, ...props }: Props) {
   const { t } = useTranslation();
   const [isReady, setReady] = useState(false);
   return (
@@ -48,7 +48,7 @@ export function Stage({ className, isInert, ...props }: Props) {
     >
       <BoardBoundary fallback={<BoardFailed />}>
         <Suspense fallback={null}>
-          <Board {...props} onReady={() => setReady(true)} />
+          <GameBoard {...props} onReady={() => setReady(true)} />
         </Suspense>
         {!isReady && <BoardLoading />}
       </BoardBoundary>

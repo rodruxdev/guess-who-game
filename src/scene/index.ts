@@ -1,7 +1,7 @@
 export { BoardScene } from "./BoardScene";
-export { CardList } from "./CardList";
-export { FallbackBoard } from "./FallbackBoard";
-export { CARD_COUNT, gridFor, pickLayout } from "./layout";
+export { CardList } from "./flat/CardList";
+export { FallbackBoard } from "./flat/FallbackBoard";
+export { CARD_COUNT, gridFor, pickLayout } from "./engine/layout";
 export type {
   BoardLayout,
   BoardProps,

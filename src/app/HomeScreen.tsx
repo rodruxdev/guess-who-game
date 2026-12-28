@@ -1,6 +1,6 @@
 import { type FormEvent, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { SYMBOL_AUTHOR, usesSymbolFiles } from "../scene/symbolCredit";
+import { SYMBOL_AUTHOR, usesSymbolFiles } from "../scene/light";
 import { LANGUAGES, TRANSLATIONS } from "../i18n";
 import type { Language } from "../rival";
 import { APP_TITLE } from "./title";

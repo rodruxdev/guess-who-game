@@ -9,15 +9,15 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { CardList } from "./CardList";
-import { FallbackBoard } from "./FallbackBoard";
-import { gridFor } from "./layout";
-import { hasWebGL } from "./quality";
+import { CardList } from "./flat/CardList";
+import { FallbackBoard } from "./flat/FallbackBoard";
+import { gridFor } from "./engine/layout";
+import { hasWebGL } from "./engine/quality";
 import type { BoardSceneProps, UnavailableReason } from "./types";
 import "./scene.css";
 
 /* Three.js and the scene stay out of the first download. */
-const loadScene = () => import("./SceneCanvas");
+const loadScene = () => import("./engine/SceneCanvas");
 const SceneCanvas = lazy(loadScene);
 
 const RESTORE_LIMIT_MS = 4000;

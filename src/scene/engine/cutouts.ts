@@ -7,10 +7,10 @@ import {
   type PerspectiveCamera,
   type Texture,
 } from "three";
-import { BOWL_DRAWINGS } from "./drawings";
-import type { ElementKind } from "./symbols";
+import { BOWL_DRAWINGS } from "../paint/drawings";
+import type { ElementKind } from "../symbols/symbols";
 import { BOWL_Y, pillarsOf, propsOf, type PropKind } from "./terrace";
-import type { BoardLayout } from "./types";
+import type { BoardLayout } from "../types";
 
 export type CutoutKind = ElementKind | PropKind;
 

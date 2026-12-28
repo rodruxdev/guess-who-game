@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { boardMetrics, gridFor, placements, riserFor, RIVAL_GRID } from "./layout";
 import { isOnFloor, PILLAR_FOOT, pillarsOf, platformOf, propsOf, railingOf } from "./terrace";
-import type { BoardLayout } from "./types";
+import type { BoardLayout } from "../types";
 import { skySheet } from "./views";
 
 const LAYOUTS: BoardLayout[] = ["desktop", "portrait", "landscape"];

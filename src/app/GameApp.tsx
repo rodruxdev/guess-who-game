@@ -4,7 +4,7 @@ import { I18nextProvider } from "react-i18next";
 import { rememberLanguage } from "../i18n";
 import type { Language } from "../rival";
 import type { GameSession } from "../session";
-import { Stage } from "./board/Stage";
+import { BoardArea } from "./board/BoardArea";
 import { ChooseScreen } from "./ChooseScreen";
 import { EndingScreen } from "./EndingScreen";
 import { GameScreen } from "./GameScreen";
@@ -84,7 +84,7 @@ export function GameApp({ session, i18n }: Props) {
         ref={page}
         className={`grid grid-cols-[minmax(0,1fr)_clamp(360px,33vw,470px)] grid-rows-1 bg-paper ${LAYOUTS[screen]}`}
       >
-        <Stage
+        <BoardArea
           className={
             screen === "ending"
               ? "small:hidden"

@@ -1,6 +1,6 @@
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from "three";
 import { ATLAS_SIZE, atlasCell, BAND_MOTIFS, type AtlasCell } from "./atlas";
-import { oval, polygon, randomFrom, rough, type Point } from "./brush";
+import { oval, polygon, randomFrom, rough, type Point } from "../symbols/brush";
 import {
   brushLine,
   canvas,
@@ -17,7 +17,7 @@ import {
 } from "./paint";
 import { CREAM, ELEMENT_COLORS, PLAYER_WOOD } from "./palette";
 import { TILE_GROUND } from "./solids";
-import { ELEMENT_KINDS, type ElementKind } from "./symbols";
+import { ELEMENT_KINDS, type ElementKind } from "../symbols/symbols";
 
 /* Painted surfaces. */
 

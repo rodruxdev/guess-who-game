@@ -1,6 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { ELEMENT_COLORS } from "../../scene/palette";
-import { ELEMENT_KINDS, SYMBOL_PATHS } from "../../scene/symbols";
+import { ELEMENT_COLORS, ELEMENT_KINDS, SYMBOL_PATHS } from "../../scene/light";
 
 /** Four of the game's tiles fall and rise until the board can be seen. Without motion they stand. */
 export function BoardLoading() {

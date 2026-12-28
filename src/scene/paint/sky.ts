@@ -1,4 +1,4 @@
-import { oval, randomFrom, rough, type Point } from "./brush";
+import { oval, randomFrom, rough, type Point } from "../symbols/brush";
 import { brushLine, canvas, dryStroke, penOf, tinted, trace, wash, type Painting, type Pen } from "./paint";
 import { MIST } from "./palette";
 

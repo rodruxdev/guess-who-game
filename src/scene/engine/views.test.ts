@@ -13,7 +13,7 @@ import {
   RIVAL_SCALE,
 } from "./layout";
 import { terracePoints } from "./terrace";
-import type { BoardLayout, CameraView, Insets } from "./types";
+import type { BoardLayout, CameraView, Insets } from "../types";
 import { FOV, viewPose } from "./views";
 
 const NONE: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
