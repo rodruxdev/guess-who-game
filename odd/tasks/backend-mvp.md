@@ -1,0 +1,126 @@
+# Backend of the MVP
+
+Objective: the server that runs every game: AI, friend rooms, accounts, monitoring. Backend only. Design: `docs/backend-design.md`. Scope and rules: `docs/release-1-brief.md`.
+Delivery: independent pull requests into `main`, step by step. The owner merges, and adds the CI labels. A step starts when the previous one is merged.
+Checks: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`. If the web app's board, turns, saved game or dependencies change, also `npm run test:e2e`.
+
+## Specs
+
+Text in quotes is the owner's. The rest is what the owner chose in the interview of 2026-12-28.
+
+### Base
+
+- S1. TypeScript on Node with Fastify and Socket.IO. The server uses the rules of `packages/core`, never a copy.
+- S2. One repository with separate packages: web, server and shared rules. The web app keeps working as it does today.
+- S3. "I also want to use docker or something like that to run the game locally, we can add a step to set that up."
+- S4. "let's focus on the backend things and after everything is done, let's leave a list of things missing in the frontend and the complete integration with the backend. Don't integrate things with frontend either."
+- S5. Every game runs on the server. A person never receives the other side's character before the end, in any message, error or log.
+- S6. "I think we can use redis to save the game state or in progress and for the accounts, daly limits and others I think we can use SQLlite". SQLite is hosted once online, and a file on a computer.
+- S7. "do safer rollouts of updates": a game in progress survives an update of the server.
+- S8. Hosting is open: "I'll decide later, I'm not sure where I'll put it yet". The server is a normal container and depends on no provider.
+
+### Games
+
+- S9. "I would like to have one user as the admin of the game and that user can start the game only when both users selected their players without any countdown."
+- S10. If the admin leaves before the start, the friend becomes the admin after 2 minutes.
+- S11. "I also wanted to add a way to hide the chat and the turns, so players can play by call and without a chat. Consider this for the backend for now, frontend will change later." It is chosen only when creating the room.
+- S12. In call mode, a wrong guess tells both players and does nothing else.
+- S13. In a friend game, a player can give up at any moment, after a confirmation. It is a loss at once.
+- S14. Players can type an optional nickname. Without one they are "Guest", or the name of the account.
+- S15. A name is recognized also when it is short and follows a title ("Yue", "Zei", "Wu", "Yu"). "combustion" alone doesn't name Combustion Man, because it is also an ability.
+
+### AI
+
+- S16. "I wantad to try if AI could answer the questions of users just mentioning what's the serie in the system prompt and build from there. We will need to create some eval to check how we'll it does and there we can start getting the facts of characters or start thinking in RAG or others". "I think you can use the data from the wiki and work with that."
+- S17. The simple rival stays on the server as a backup and has no limit of games, also for guests.
+- S18. If the AI stops in the middle of a game, after some automatic retries the player chooses: continue with the simple rival, or save the game and try later within 24 hours. That game doesn't use a daily game.
+- S19. The AI budget starts at $5 per month, with a daily limit for the whole app.
+
+### People and data
+
+- S20. "the user that sends the message should see a warning and have the chance to edit it or send it. If it's sent, the user that receives the message sees an alert that we think that may be an offensive message and mention that if they want they can leave and report." OpenAI's moderation decides what is flagged.
+- S21. "we need a button for users to actually leave the game because the rival was not playing correctly and at that moment I would like some kind of report for us, but I don't think we can enforce a lot of things." No mute and no bans.
+- S22. "I don't want to save raw messages". Only reported text is saved, encrypted, for 30 days. In AI games, a player can report one answer. Everything else keeps numbers only.
+- S23. Kept: win and loss totals per account, reports for 30 days, and one line per finished game without chat.
+- S24. "Log in can come last". Google, GitHub and email link. Guests get 1 AI game, and accounts 3 per day.
+- S25. "I would love some monitoring and setting up a monitoring tool for everything." "I would like to spent few or almost nothing around monitoring, but it's fine if for now it's on cloud. I don't want to deal with self hosting that". Grafana Cloud's free plan, with alerts by email.
+
+### Way of working
+
+- S26. "We cand do independent PRs step by step, keep coordination with me and let me know if I need to merge something or if you want me to test before merging. Also, follow ODD recommendations if for one task you need to create different PRs, that's fine, too"
+- S27. The agreements of `CLAUDE.md`: no code for older versions, only well-known libraries published at least 7 days ago, folder borders, and only the owner adds CI labels.
+- S28. The owner's computer stays usable: containers have limits, and only one broad test run or browser at a time.
+
+### Assumptions, to confirm in the review
+
+- A1. "Leave and report" ends the game without a winner.
+- A2. A rematch starts when both ask for it. Both choose again, the admin starts, and the mode stays the same.
+- A3. A room closes 30 minutes after the last person leaves it, or 30 minutes after a game ends without a rematch.
+- A4. A flagged nickname is rejected, and the person types another one.
+- A5. A text with a link is rejected, as the brief says. A person can send at most 10 messages in 10 seconds.
+- A6. A secret character can't be changed once chosen, as in today's rules.
+- A7. Drizzle reads and writes SQLite, because Better Auth supports it.
+- A8. A small terminal client, `npm run play`, lets the owner try AI games and friend rooms before the screens exist. It is a development tool.
+
+## Tasks
+
+Tasks of the same step touch different folders and run at the same time, except in step 1.
+
+### Step 1: base
+
+- [ ] T1 | S2, S27 | worker | Move the code into `packages/core` and `apps/web`, with the same behavior, commands, borders and CI | after the plan is merged
+- [ ] T2 | S1, S5, S9-S14, S18, S20, S21 | worker | `packages/core/src/protocol`: schemas of every message, error codes, and the interfaces the server folders share | after T1
+- [ ] T3 | S1, S3, S8, S28 | worker | `apps/server` with `/health`, its build and image, and `compose.yaml` with web, server and Redis | after T1
+
+### Step 2: core
+
+- [ ] T4 | S5, S9, S11-S13, S15, S21 | worker | Rules in `packages/core`: admin start, call mode, giving up, ending by report, sides for the second person, names
+- [ ] T5 | S1, S5-S7, S17 | worker | `games`, `sockets`, `data` (Redis): a complete game against the simple rival, deadlines, reconnection, two servers sharing one Redis; and A8
+- [ ] T6 | S5, S16, S22 | worker | `ai`: `OpenAiRival`, its prompts, and the `npm run evals` command with a spending limit
+- [ ] T7 | S16 | inline | About 150 eval questions in the three languages, taken from the wiki, for the owner to review
+
+### Step 3: friends and quality
+
+- [ ] T8 | S9-S14, S20 | worker | `rooms`: codes, joining, admin, nicknames, start, disconnection, rematch, closing
+- [ ] T9 | S6, S21-S23 | worker | `data` (SQLite): reports with encryption and deletion, and finished games
+- [ ] T10 | S20, S22 | worker | `moderation`: OpenAI's check, the warning, the mark, links and sending limits
+- [ ] T11 | S22, S25 | worker | `monitoring`: numbers, traces, logs, dashboards and alerts as files, and the leak test
+- [ ] T12 | S17-S19 | worker | AI in the server's games: retries, the player's choice, and the daily AI budget
+- [ ] T13 | S16 | with the owner | Run the evals, compare the steps of information, and choose the version and the target
+
+### Step 4: accounts
+
+- [ ] T14 | S6, S14, S23, S24 | worker | `players`: Better Auth, guests who sign in later, totals
+- [ ] T15 | S17, S19, S24 | worker | Limits for guests, accounts and the whole app | after T14
+
+### Step 5: close
+
+- [ ] T16 | S4 | inline | `docs/frontend-integration.md`: the missing screens and texts, and every step to connect the web app
+- [ ] T17 | S1-S28 | inline | Move the design into `docs/architecture.md`, update README and `CLAUDE.md`, play the final result
+
+### Step 6: online
+
+- [ ] T18 | S7, S8, S25 | with the owner | Hosting, automatic deployment, domain and secrets | blocked: waits for the owner to choose the hosting
+- [ ] T19 | S5, S20-S24 | independent verification | Security check before the launch, including a bot check for guests | after T18
+
+### What the owner provides
+
+| When | What |
+|---|---|
+| Before T13 | An OpenAI key of its own project, with a hard monthly limit. The review of the questions of T7. |
+| Before T11 closes | A free Grafana Cloud account |
+| Before T14 closes | Login apps of Google and GitHub, and an account to send emails |
+| Step 6 | The hosting, a hosted SQLite and Redis, and the subdomain |
+
+## Log
+
+- L1 (2026-12-28). User request: "I wanto start working in the backend services for this game. There are a lot of things that we need to do to complete the MVP. Check the documentation we have so far and I want you to start with an interview to me to understand how I want to shape the backend, the main decisions about technologies, architecture, patterns and others that we may need to do for the backend considering that the UI is almost ready and just waiting the backend to adjust some things."
+- L2. Goals of the project, chosen by the user: real-time multiplayer, AI engineering, classic backend design, and cloud and operations. Hosting can cost about $5 to $10 per month.
+- L3. On the plan: "I want to plan right now the implementation of everything. Log in can come last, but I want to have AI and Friend rooms working for the MVP and I think we can try to define and shape everythig right now so you can use a lot of agents to implement."
+- L4. On saved games: "I don't want to save a lot of data about the games". Then: "I want to think as we are going online after some changes, so I want to build this correctly." So Redis is there from the start.
+- L5. On AI conversations: "I don't want to save raw messages, probably we would need to encrypt the messages just in case or if we save them not encrypted we may want to warn users about it?" The user then chose: only what a player reports, encrypted.
+- L6. On characters: "There are a lot of characters". So the owner reviews the eval questions, not the 900 facts of the 75 characters.
+- L7. On the screens of friend rooms: "I'll do them when you are finish with another agent."
+- L8. Prices and limits checked on 2026-12-28 on the pages of each vendor. Railway: about $5 per month with Postgres, hard spending limit. Fly.io: $7.69 plus traffic. Hetzner 1 GB: 6.59 euros with backups; its cheapest plans weren't available. Turso free: 5 GB, 10 million writes per month. Upstash Redis free: 250 MB, 500,000 commands per month. Grafana Cloud free: 14 days, 50 GB of logs, 3 users. On Railway and Fly.io a disk belongs to one running copy, so SQLite as a file means an outage in each update.
+- L9. GPT-6 Luna: $0.10 per million input tokens, $0.01 cached, $0.50 output, with structured outputs. The moderation endpoint is free. A project can have a hard monthly limit. With the brief's 8,000 input and 500 output tokens per call, 150 questions cost about $0.16.
+- L10. From the exploration of the code: the core folders use no browser API, but plain Node can't load them without a build, because of imports without extension. The state is plain JSON, about 3.7 KB at the start. The sides aren't turned around for a second person yet. Friend rooms and login have no screens.
