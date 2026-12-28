@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PictureFailure } from "../characters";
-import type { Rival } from "../rival";
-import { CAST, createSeededRandom } from "../rival/testing";
+import type { PictureFailure } from "@whox-that/core/characters";
+import type { Rival } from "@whox-that/core/rival";
+import { CAST, createSeededRandom } from "@whox-that/core/rival/testing";
 import type { ErrorReport, GameSessionOptions, SaveStorage } from "./index";
 import {
   act,

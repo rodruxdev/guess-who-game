@@ -1,6 +1,6 @@
 import type { Ref } from "react";
 import { useTranslation } from "react-i18next";
-import { type GameView, UNKNOWN_DRAW } from "../game";
+import { type GameView, UNKNOWN_DRAW } from "@whox-that/core/game";
 import { isWaiting, type Step, writingAt } from "./step";
 import { once, type StepAction, type StepActions } from "./stepActions";
 import { Button } from "./ui/Button";

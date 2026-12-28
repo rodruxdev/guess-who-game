@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { rememberLanguage } from "../i18n";
-import type { Language } from "../shared";
+import type { Language } from "@whox-that/core/shared";
 import { OneTab } from "./OneTab";
 import { hiddenIn, openGame } from "./testing";
 

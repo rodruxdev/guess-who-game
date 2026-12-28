@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import type { Character } from "../characters";
-import { type GameView, RESUME_HOURS } from "../game";
+import type { Character } from "@whox-that/core/characters";
+import { type GameView, RESUME_HOURS } from "@whox-that/core/game";
 import { GuessDialog } from "./GuessDialog";
 import { Button } from "./ui/Button";
 import { Dialog } from "./ui/Dialog";

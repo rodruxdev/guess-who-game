@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import type { Character } from "../characters";
+import type { Character } from "@whox-that/core/characters";
 import {
   type GameSummary,
   type GameView,
@@ -7,7 +7,7 @@ import {
   RESUME_HOURS,
   type SummaryEntry,
   UNKNOWN_DRAW,
-} from "../game";
+} from "@whox-that/core/game";
 import { Button } from "./ui/Button";
 import { Portrait } from "./ui/Portrait";
 

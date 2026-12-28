@@ -1,6 +1,6 @@
 # Backend design
 
-**Status:** agreed on 2026-12-28, not built yet. When a part is built, its description moves to [architecture.md](architecture.md). This file disappears at the end.
+**Status:** agreed on 2026-12-28. So far, only `apps/web` and today's part of `packages/core` exist. When a part is built, its description moves to [architecture.md](architecture.md). This file disappears at the end.
 
 The server runs every game. It keeps both hidden characters, checks every action and sends each person only what they may see. The rules are the ones the frontend already uses.
 
@@ -22,7 +22,7 @@ The [brief](release-1-brief.md) says what the game does. The [task document](../
 
 ## Packages
 
-One repository with npm workspaces.
+One repository with npm workspaces. `apps/server` and `protocol` don't exist yet.
 
 ```mermaid
 graph TD

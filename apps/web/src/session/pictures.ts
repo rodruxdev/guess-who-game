@@ -1,4 +1,4 @@
-import type { Character, CharacterSetAdapter } from "../characters";
+import type { Character, CharacterSetAdapter } from "@whox-that/core/characters";
 
 /**
  * Looks up the pictures of some cards and passes the cards on to `show`. A failure

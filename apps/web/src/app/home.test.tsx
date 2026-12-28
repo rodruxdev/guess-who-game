@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LANGUAGE_KEY } from "../i18n";
-import { CAST } from "../rival/testing";
+import { CAST } from "@whox-that/core/rival/testing";
 import { adapterFor, MemoryStorage } from "../session/testing";
 import { APP_TITLE } from "./title";
 import { button, card, MINE, openApp, openGame } from "./testing";

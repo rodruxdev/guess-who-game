@@ -1,7 +1,7 @@
-import type { Character, CharacterSetAdapter } from "../characters";
-import type { PlayerAction } from "../game";
-import { createScriptedRival, type Rival } from "../rival";
-import { CAST, createSeededRandom, groupsTruth, understandQuestion } from "../rival/testing";
+import type { Character, CharacterSetAdapter } from "@whox-that/core/characters";
+import type { PlayerAction } from "@whox-that/core/game";
+import { createScriptedRival, type Rival } from "@whox-that/core/rival";
+import { CAST, createSeededRandom, groupsTruth, understandQuestion } from "@whox-that/core/rival/testing";
 import {
   createGameSession,
   type GameSession,

@@ -7,51 +7,33 @@
   "engines": {
     "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
-    "deploy": "gh-pages -d dist",
+    "dev": "npm run dev --workspace=@whox-that/web --",
+    "build": "tsc -b && npm run build --workspace=@whox-that/web --",
+    "deploy": "gh-pages -d apps/web/dist",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc -b",
-    "preview": "vite preview",
+    "preview": "npm run preview --workspace=@whox-that/web --",
     "test": "vitest run",
     "test:watch": "vitest",
     "coverage": "vitest run --coverage",
     "test:e2e": "node scripts/e2e.js",
-    "test:e2e:ci": "node scripts/ci-only.js && playwright test --forbid-only --trace=retain-on-failure --reporter=list,html"
-  },
-  "dependencies": {
-    "@react-three/fiber": "^9.8.2",
-    "i18next": "^27.2.15",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "react-i18next": "^18.0.4",
-    "three": "^0.187.0",
-    "zod": "^4.6.7"
+    "test:e2e:ci": "node scripts/ci-only.js && playwright test --config=apps/web --forbid-only --trace=retain-on-failure --reporter=list,html"
   },
   "devDependencies": {
-    "@axe-core/playwright": "4.14.1",
     "@eslint/js": "^10.0.1",
-    "@playwright/test": "1.66.1",
-    "@tailwindcss/vite": "^4.3.5",
-    "@testing-library/jest-dom": "^8.0.0",
-    "@testing-library/react": "^16.3.3",
-    "@testing-library/user-event": "^14.6.15",
-    "@types/react": "^19.3.4",
-    "@types/react-dom": "^19.3.0",
-    "@types/three": "^0.187.0",
-    "@vitejs/plugin-react": "^6.3.1",
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",
     "gh-pages": "^6.3.0",
     "globals": "^17.15.0",
-    "jsdom": "^31.3.0",
-    "tailwindcss": "^4.3.5",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.76.0",
-    "vite": "^8.4.4",
     "vitest": "^5.1.2"
   }
 }

@@ -1,5 +1,5 @@
 import { detectLanguage } from "../i18n";
-import type { Language } from "../shared";
+import type { Language } from "@whox-that/core/shared";
 
 /** For the pages outside the game, which must work even if something else doesn't. */
 export function safeLanguage(): Language {

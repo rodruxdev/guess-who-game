@@ -1,6 +1,6 @@
-import { type GameState, viewFor } from "../game";
-import { askRival, type Rival, type RivalFailure } from "../rival";
-import type { Language } from "../shared";
+import { type GameState, viewFor } from "@whox-that/core/game";
+import { askRival, type Rival, type RivalFailure } from "@whox-that/core/rival";
+import type { Language } from "@whox-that/core/shared";
 import { currentState, Draft, type SessionGame } from "./draft";
 
 /** The game the rival plays on. None of these functions makes the rival act. */

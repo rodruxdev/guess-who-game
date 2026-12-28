@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { ErrorBoundary, GameApp, OneTab } from "./app";
-import { createAvatarAdapter } from "./characters";
+import { createAvatarAdapter } from "@whox-that/core/characters";
 import { createI18n, detectLanguage } from "./i18n";
-import { createScriptedRival } from "./rival";
+import { createScriptedRival } from "@whox-that/core/rival";
 import { createGameSession, type ErrorReport, hasUnfinishedGame } from "./session";
 
 /** The only place where failures are told to someone. A real service goes here. */

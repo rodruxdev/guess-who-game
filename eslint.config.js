@@ -5,7 +5,7 @@ import { reactRefresh } from "eslint-plugin-react-refresh";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
-/* ---- Borders between the folders of src, explained in docs/architecture.md ---- */
+/* ---- Borders between packages and folders, explained in docs/architecture.md ---- */
 
 const TESTING = ["**/*.test.{ts,tsx}", "**/testing.{ts,tsx}", "**/testing/**"];
 /** Tests may also use the testing helpers of another folder, and nothing else from inside it. */
@@ -24,35 +24,28 @@ const restrict = (patterns) => ({
 });
 
 /**
- * `allowed` is all that the files of a folder may import from outside it. Paths are
+ * `allowed` is all that the files of a folder may import from outside it with a path. Paths are
  * compared as they are written, so each level inside the folder needs its own "../".
+ * `others` receives what only tests may import.
  */
-const border = (folder, allowed, message, others = []) =>
+const border = (folder, allowed, message, others) =>
   [1, 2, 3].flatMap((level) => {
-    const files = `src/${folder}/${"*/".repeat(level - 1)}*.{ts,tsx}`;
-    const only = (paths) =>
+    const files = `${folder}/${"*/".repeat(level - 1)}*.{ts,tsx}`;
+    const only = (...helpers) =>
       restrict([
-        { regex: `^${"\\.\\./".repeat(level)}(?!(${paths.join("|")})$)`, message },
-        ...others,
+        { regex: `^${"\\.\\./".repeat(level)}(?!(${[...allowed, ...helpers].join("|")})$)`, message },
+        ...others(helpers),
       ]);
     return [
-      { files: [files], rules: only(allowed) },
-      { files: TESTING.map((testing) => [files, testing]), rules: only([...allowed, HELPERS]) },
+      { files: [files], rules: only() },
+      { files: TESTING.map((testing) => [files, testing]), rules: only(HELPERS) },
     ];
   });
 
-/** Another folder by its name, or the light entry of the scene. */
-const ENTRIES = ["[^./][^/]*", "scene/light"];
-const USE_ENTRIES =
-  "Import the folder itself, such as '../game', and export what you need from its index (or from scene/light).";
-
-const SCENE_GROUPS = ["flat", "engine", "paint", "symbols"];
-
-/** These folders can also run on a server. */
-const CORE = ["shared", "game", "characters", "rival", "session"];
+/** These also run on a server. */
 const NO_SCREEN = {
   regex: "^(react|react-dom|react-i18next|i18next|three|@react-three)(/|$)",
-  message: "Move what needs React, three.js or translated texts to app, i18n or scene.",
+  message: "Move what needs React, three.js or translated texts to app, i18n or scene of the web app.",
 };
 const BROWSER_ONLY = [
   ...Object.keys(globals.browser).filter((name) => !(name in globals["shared-node-browser"])),
@@ -73,40 +66,78 @@ const noBrowser = (except) => ({
   ],
 });
 
+/* packages/core */
+
+const CORE_FOLDERS = ["shared", "game", "characters", "rival"];
+const CORE_RULES = [
+  {
+    regex: "^@whox-that/|^\\..*/apps/",
+    message: "The core doesn't know the apps. It imports its own folders with a path, such as '../game'.",
+  },
+  NO_SCREEN,
+];
+const coreBorder = (folder, allowed, message) =>
+  border(`packages/core/src/${folder}`, allowed, message, () => CORE_RULES);
+
+/* apps/web */
+
+/** Another folder by its name, or the light entry of the scene. */
+const ENTRIES = ["[^./][^/]*", "scene/light"];
+const USE_ENTRIES =
+  "Import the folder itself, such as '../session' or '@whox-that/core/game', and export what you need from its index (or from scene/light).";
+
+const SCENE_GROUPS = ["flat", "engine", "paint", "symbols"];
+const USE_LATER_GROUP =
+  "Import only '../types' or a later group (flat, engine, paint, symbols): move the code to the later one, or pass it from app.";
+
+const fromCore = (folders, message) => [
+  { regex: `^@whox-that/(?!core/(${folders.join("|")})$)`, message },
+  { regex: "^\\..*/packages/", message: "Import the core by its name, such as '@whox-that/core/game'." },
+];
+const webBorder = (folder, allowed, coreFolders, message, others = []) =>
+  border(`apps/web/src/${folder}`, allowed, message, (helpers) => [
+    ...fromCore([...coreFolders, ...helpers], message),
+    ...others,
+  ]);
+
 const borders = [
-  { files: ["src/*.{ts,tsx}"], rules: restrict([{ regex: `^\\./(?!(${ENTRIES.join("|")})$)`, message: USE_ENTRIES }]) },
-  border("app", ENTRIES, USE_ENTRIES),
-  border("i18n", ["shared"], "The texts only import '../shared': pass them values from app."),
-  border("scene", [], "The scene knows no other folder: pass what it needs from app, in its props."),
-  SCENE_GROUPS.map((group, index) =>
-    border(
-      `scene/${group}`,
-      ["types", "scene\\.css", ...SCENE_GROUPS.slice(index + 1).map((later) => `${later}/[^/]+`)],
-      "Import only '../types' or a later group (flat, engine, paint, symbols): move the code to the later one, or pass it from app.",
-    ),
-  ),
-  border("shared", [], "Move code that needs another folder out of shared, into the folder that uses it.", [NO_SCREEN]),
-  border("game", ["shared"], "The rules only import '../shared': pass them the value from session or app.", [NO_SCREEN]),
-  border("characters", ["shared"], "The characters only import '../shared': do the rest in session or app.", [NO_SCREEN]),
-  border(
+  { files: ["packages/core/**/*.{ts,tsx}"], rules: { ...restrict(CORE_RULES), ...noBrowser() } },
+  coreBorder("shared", [], "Move code that needs another folder out of shared, into the folder that uses it."),
+  coreBorder("game", ["shared"], "The rules only import '../shared': pass them the value from who uses them."),
+  coreBorder("characters", ["shared"], "The characters only import '../shared': do the rest where they are used."),
+  coreBorder(
     "rival",
     ["game", "characters", "shared"],
-    "The rival only imports '../game', '../characters' and '../shared': do the rest in session.",
-    [NO_SCREEN],
+    "The rival only imports '../game', '../characters' and '../shared': do the rest where it is used.",
   ),
-  border(
-    "session",
-    ["game", "characters", "rival", "shared"],
-    "The session only imports '../game', '../characters', '../rival' and '../shared': do the rest in app.",
-    [NO_SCREEN],
+
+  { files: ["apps/web/**/*.{ts,tsx}"], rules: restrict(fromCore(CORE_FOLDERS, USE_ENTRIES)) },
+  {
+    files: ["apps/web/src/*.{ts,tsx}"],
+    rules: restrict([
+      { regex: `^\\./(?!(${ENTRIES.join("|")})$)`, message: USE_ENTRIES },
+      ...fromCore(CORE_FOLDERS, USE_ENTRIES),
+    ]),
+  },
+  webBorder("app", ENTRIES, CORE_FOLDERS, USE_ENTRIES),
+  webBorder("i18n", [], ["shared"], "The texts only import '@whox-that/core/shared': pass them values from app."),
+  webBorder("scene", [], [], "The scene knows no other folder: pass what it needs from app, in its props."),
+  SCENE_GROUPS.map((group, index) =>
+    border(
+      `apps/web/src/scene/${group}`,
+      ["types", "scene\\.css", ...SCENE_GROUPS.slice(index + 1).map((later) => `${later}/[^/]+`)],
+      USE_LATER_GROUP,
+      () => fromCore([], USE_LATER_GROUP),
+    ),
   ),
-  { files: CORE.map((folder) => `src/${folder}/**/*.{ts,tsx}`), rules: noBrowser() },
+  webBorder("session", [], CORE_FOLDERS, "The session only imports the core: do the rest in app.", [NO_SCREEN]),
+  { files: ["apps/web/src/session/**/*.{ts,tsx}"], rules: noBrowser() },
   // The default place of the saves.
-  { files: ["src/session/savedGame.ts"], rules: noBrowser("localStorage") },
+  { files: ["apps/web/src/session/savedGame.ts"], rules: noBrowser("localStorage") },
 ].flat(Infinity);
 
 export default defineConfig([
-  globalIgnores(["dist", "coverage", "design", "playwright-report", "test-results"]),
+  globalIgnores(["**/dist", "coverage", "design", "**/playwright-report", "**/test-results"]),
   {
     linterOptions: { reportUnusedDisableDirectives: "error" },
   },

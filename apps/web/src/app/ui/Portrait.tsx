@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Character } from "../../characters";
+import type { Character } from "@whox-that/core/characters";
 
 interface Props {
   character: Character;

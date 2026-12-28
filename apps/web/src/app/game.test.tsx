@@ -1,8 +1,8 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MAX_MESSAGE_LENGTH } from "../game";
-import type { RivalContext } from "../rival";
-import { CAST } from "../rival/testing";
+import { MAX_MESSAGE_LENGTH } from "@whox-that/core/game";
+import type { RivalContext } from "@whox-that/core/rival";
+import { CAST } from "@whox-that/core/rival/testing";
 import { adapterFor } from "../session/testing";
 import { button, card, hiddenIn, MINE, openGame, plainRival, send, someoneElse } from "./testing";
 

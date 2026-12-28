@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createAvatarAdapter } from "../../characters";
+import { createAvatarAdapter } from "@whox-that/core/characters";
 import { fitOnCard, READABLE_SIZE } from "../../scene/testing";
 
 const { characters } = await createAvatarAdapter().loadSet();

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
-import type { CharacterSetAdapter } from "../characters";
-import { CAST } from "../rival/testing";
+import type { CharacterSetAdapter } from "@whox-that/core/characters";
+import { CAST } from "@whox-that/core/rival/testing";
 import type { GameSession } from "./index";
 import { adapterFor, MemoryStorage, newSession } from "./testing";
 

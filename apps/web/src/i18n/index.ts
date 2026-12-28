@@ -1,6 +1,6 @@
 import i18next, { type i18n } from "i18next";
 import { initReactI18next } from "react-i18next";
-import { type Language, LANGUAGES } from "../shared";
+import { type Language, LANGUAGES } from "@whox-that/core/shared";
 import { en, type Translation } from "./en";
 import { es } from "./es";
 import { pt } from "./pt";

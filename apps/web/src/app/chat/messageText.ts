@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import { MAX_INVALID_MESSAGES } from "../../game";
+import { MAX_INVALID_MESSAGES } from "@whox-that/core/game";
 import type { ChatMessage } from "../../session";
 
 /** The text of a message in the player's language. */

@@ -1,5 +1,5 @@
-import { type Character, type CharacterSetAdapter, drawCharacters } from "../characters";
-import { CHARACTER_COUNT } from "../game";
+import { type Character, type CharacterSetAdapter, drawCharacters } from "@whox-that/core/characters";
+import { CHARACTER_COUNT } from "@whox-that/core/game";
 import { loadPictures } from "./pictures";
 
 /** The 24 cards of one game. */

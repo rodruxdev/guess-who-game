@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
-import { MAX_MESSAGE_LENGTH, type PlayerAction } from "../game";
+import { MAX_MESSAGE_LENGTH, type PlayerAction } from "@whox-that/core/game";
 import { act, MemoryStorage, startedSession } from "./testing";
 
 describe("an action the session can't use", () => {

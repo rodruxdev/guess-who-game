@@ -1,7 +1,7 @@
 import type { TFunction } from "i18next";
 import type { MouseEvent } from "react";
-import type { Character } from "../characters";
-import type { GameView, PlayerAction } from "../game";
+import type { Character } from "@whox-that/core/characters";
+import type { GameView, PlayerAction } from "@whox-that/core/game";
 import type { Step } from "./step";
 
 export interface StepAction {

@@ -1,7 +1,7 @@
-import type { Character } from "../characters";
-import type { GameSummary, GameView, PlayerAction, Rejection } from "../game";
-import type { RivalFailure } from "../rival";
-import type { Language } from "../shared";
+import type { Character } from "@whox-that/core/characters";
+import type { GameSummary, GameView, PlayerAction, Rejection } from "@whox-that/core/game";
+import type { RivalFailure } from "@whox-that/core/rival";
+import type { Language } from "@whox-that/core/shared";
 
 export type MessageParams = Readonly<Record<string, string | number | boolean>>;
 

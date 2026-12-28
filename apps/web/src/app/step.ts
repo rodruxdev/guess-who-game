@@ -1,4 +1,4 @@
-import type { GameView, QuestionEntry } from "../game";
+import type { GameView, QuestionEntry } from "@whox-that/core/game";
 import type { SessionSnapshot } from "../session";
 
 export type Step =

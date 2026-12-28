@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Character } from "../characters";
-import type { Rival, RivalContext } from "../rival";
-import { CAST, createSeededRandom, drawAvatar } from "../rival/testing";
+import type { Character } from "@whox-that/core/characters";
+import type { Rival, RivalContext } from "@whox-that/core/rival";
+import { CAST, createSeededRandom, drawAvatar } from "@whox-that/core/rival/testing";
 import type { GameSession, SessionSnapshot } from "./index";
 import {
   act,

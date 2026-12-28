@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { I18nextProvider } from "react-i18next";
 import { rememberLanguage } from "../i18n";
 import type { GameSession } from "../session";
-import type { Language } from "../shared";
+import type { Language } from "@whox-that/core/shared";
 import { BoardArea } from "./board/BoardArea";
 import { ChooseScreen } from "./ChooseScreen";
 import { EndingScreen } from "./EndingScreen";

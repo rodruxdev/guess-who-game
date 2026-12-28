@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import type { Character } from "../../characters";
-import { CHARACTER_COUNT, type GameView } from "../../game";
+import type { Character } from "@whox-that/core/characters";
+import { CHARACTER_COUNT, type GameView } from "@whox-that/core/game";
 import { BoardScene, type BoardSceneProps, CARD_COUNT, pickLayout } from "../../scene";
 import { useReducedMotion, useWindowSize } from "../hooks";
 

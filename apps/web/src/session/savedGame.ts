@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { type Character, characterSchema } from "../characters";
-import { CHARACTER_COUNT, type GameState } from "../game";
+import { type Character, characterSchema } from "@whox-that/core/characters";
+import { CHARACTER_COUNT, type GameState } from "@whox-that/core/game";
 import type { ChatMessage, ErrorReport } from "./types";
 
 /** The part of `Storage` the session uses. */

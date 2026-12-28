@@ -1,9 +1,9 @@
 import { render, screen, within } from "@testing-library/react";
 import { I18nextProvider } from "react-i18next";
 import { describe, expect, it, vi } from "vitest";
-import type { GameResult, GameSummary, GameView } from "../game";
+import type { GameResult, GameSummary, GameView } from "@whox-that/core/game";
 import { createI18n } from "../i18n";
-import { BRAM, CAST, MIRA } from "../rival/testing";
+import { BRAM, CAST, MIRA } from "@whox-that/core/rival/testing";
 import { startedSession } from "../session/testing";
 import { EndingScreen } from "./EndingScreen";
 

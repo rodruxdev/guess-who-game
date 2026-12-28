@@ -1,6 +1,6 @@
 import { type KeyboardEvent, useId } from "react";
 import { useTranslation } from "react-i18next";
-import { MAX_MESSAGE_LENGTH } from "../../game";
+import { MAX_MESSAGE_LENGTH } from "@whox-that/core/game";
 import { type Step, writingAt } from "../step";
 import { ArrowUp } from "../ui/icons";
 

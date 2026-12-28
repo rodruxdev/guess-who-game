@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef } from "react";
-import type { Language } from "../shared";
+import type { Language } from "@whox-that/core/shared";
 import { Button } from "./ui/Button";
 
 interface Props {

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { Character } from "../characters";
+import type { Character } from "@whox-that/core/characters";
 import { Button } from "./ui/Button";
 import { Dialog } from "./ui/Dialog";
 import { Portrait } from "./ui/Portrait";

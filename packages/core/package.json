@@ -1,0 +1,16 @@
+{
+  "name": "@whox-that/core",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    "./game": "./src/game/index.ts",
+    "./characters": "./src/characters/index.ts",
+    "./rival": "./src/rival/index.ts",
+    "./rival/testing": "./src/rival/testing.ts",
+    "./shared": "./src/shared/index.ts"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}

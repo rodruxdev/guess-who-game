@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { GameView, PlayerAction, RejectionCode } from "../game";
+import type { GameView, PlayerAction, RejectionCode } from "@whox-that/core/game";
 import type { GameSession, SessionSnapshot } from "../session";
 import { Composer } from "./chat/Composer";
 import { MessageList } from "./chat/MessageList";

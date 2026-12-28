@@ -1,4 +1,4 @@
-import type { Character } from "../characters";
+import type { Character } from "@whox-that/core/characters";
 import {
   type Action,
   applyAction,
@@ -7,8 +7,8 @@ import {
   mentions,
   type PlayerAction,
   type Side,
-} from "../game";
-import type { RivalMove, RivalReply } from "../rival";
+} from "@whox-that/core/game";
+import type { RivalMove, RivalReply } from "@whox-that/core/rival";
 import type { SavedGame } from "./savedGame";
 import type { ChatMessage, MessageKey, MessageParams } from "./types";
 

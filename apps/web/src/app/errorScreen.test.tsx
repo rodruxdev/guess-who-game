@@ -7,13 +7,13 @@ import App from "../App";
 import { rememberLanguage } from "../i18n";
 import { hasUnfinishedGame } from "../session";
 import { MemoryStorage, startedSession } from "../session/testing";
-import type { Language } from "../shared";
+import type { Language } from "@whox-that/core/shared";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { APP_TITLE } from "./title";
 
 /* No test may contact the API, and it gives App a failure to report. */
-vi.mock("../characters", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../characters")>()),
+vi.mock("@whox-that/core/characters", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@whox-that/core/characters")>()),
   createAvatarAdapter: () => ({ loadSet: () => Promise.reject(new Error("Katara 503")) }),
 }));
 

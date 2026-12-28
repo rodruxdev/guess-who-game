@@ -1,4 +1,4 @@
-import { type Character, type CharacterSetAdapter, namesFor } from "../characters";
+import { type Character, type CharacterSetAdapter, namesFor } from "@whox-that/core/characters";
 import {
   applyPlayerAction,
   CHARACTER_COUNT,
@@ -8,9 +8,9 @@ import {
   RESUME_HOURS,
   summarize,
   viewFor,
-} from "../game";
-import type { Rival } from "../rival";
-import type { Language } from "../shared";
+} from "@whox-that/core/game";
+import type { Rival } from "@whox-that/core/rival";
+import type { Language } from "@whox-that/core/shared";
 import { currentState, Draft, type SessionGame } from "./draft";
 import { createNextCards } from "./nextCards";
 import { loadPictures, withPictures } from "./pictures";

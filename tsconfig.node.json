@@ -3,8 +3,8 @@
     /* Referenced projects must emit, so the output goes to an ignored folder */
     "composite": true,
     "emitDeclarationOnly": true,
-    "outDir": "./node_modules/.tmp/node",
-    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo",
+    "outDir": "${configDir}/node_modules/.tmp/node",
+    "tsBuildInfoFile": "${configDir}/node_modules/.tmp/tsconfig.node.tsbuildinfo",
     "target": "ES2023",
     "lib": ["ES2023"],
     "skipLibCheck": true,
@@ -12,5 +12,5 @@
     "moduleResolution": "bundler",
     "strict": true
   },
-  "include": ["vite.config.ts", "playwright.config.ts"]
+  "include": ["vitest.config.ts"]
 }

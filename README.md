@@ -35,18 +35,18 @@ Open the address that Vite prints. It ends in `/guess-who-game/`. The names are 
 | Command | What it does |
 |---|---|
 | `npm run dev` | Starts the development server |
-| `npm run build` | Checks types and builds into `dist` |
+| `npm run build` | Checks types and builds into `apps/web/dist` |
 | `npm run preview` | Serves the built version locally |
-| `npm run lint` | Runs ESLint; warnings fail, and so does an import that crosses the borders between folders |
+| `npm run lint` | Runs ESLint; warnings fail, and so does an import that crosses the borders between packages or folders |
 | `npm run typecheck` | Checks types only |
 | `npm test` | Runs the tests once |
 | `npm run test:watch` | Runs the tests on every change |
 | `npm run coverage` | Runs the tests with a coverage report |
 | `npm run test:e2e` | Builds the game and plays it in a real browser, with limits so the computer stays usable |
 | `npm run test:e2e:ci` | The same without limits; it only runs in CI |
-| `npm run deploy` | Publishes `dist` to GitHub Pages; build first |
+| `npm run deploy` | Publishes `apps/web/dist` to GitHub Pages; build first |
 
-The browser tests in `e2e` play on the real 3D board against the real rival, and check accessibility. Before the first run, install their browser. The variable keeps the browsers that other projects use:
+The browser tests in `apps/web/e2e` play on the real 3D board against the real rival, and check accessibility. Before the first run, install their browser. The variable keeps the browsers that other projects use:
 
 ```sh
 PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright install --only-shell chromium
@@ -59,29 +59,29 @@ New commits and merges don't start them. To run one again, remove its label and 
 
 ## Change it
 
-- **Title:** `src/app/title.ts` is the only place with the name of the game.
-- **Texts:** `src/i18n` has one file for each language. The type check fails if a text is missing.
-- **Numbers of the rules:** `src/game/limits.ts` has all of them, and the texts take them from there. Another number of cards also needs other grids in `src/scene`; the type check fails until both agree.
+- **Title:** `apps/web/src/app/title.ts` is the only place with the name of the game.
+- **Texts:** `apps/web/src/i18n` has one file for each language. The type check fails if a text is missing.
+- **Numbers of the rules:** `packages/core/src/game/limits.ts` has all of them, and the texts take them from there. Another number of cards also needs other grids in `apps/web/src/scene`; the type check fails until both agree.
 - **Characters:** a character set is an adapter that turns any source into one common format.
-  1. Write an adapter that implements `CharacterSetAdapter`. `src/characters/testing/inventedAdapter.ts` is a small example.
+  1. Write an adapter that implements `CharacterSetAdapter`. `packages/core/src/characters/testing/inventedAdapter.ts` is a small example.
   2. Give it at least 24 characters.
-  3. Use it in `src/App.tsx` instead of `createAvatarAdapter()`.
+  3. Use it in `apps/web/src/App.tsx` instead of `createAvatarAdapter()`.
 
-  [`src/characters/README.md`](src/characters/README.md) explains how to review the characters and what to do when a picture is broken.
-- **Rival:** another rival implements `Rival` in `src/rival/rival.ts` and also goes in `src/App.tsx`.
+  [`packages/core/src/characters/README.md`](packages/core/src/characters/README.md) explains how to review the characters and what to do when a picture is broken.
+- **Rival:** another rival implements `Rival` in `packages/core/src/rival/rival.ts` and also goes in `apps/web/src/App.tsx`.
 
-[`docs/architecture.md`](docs/architecture.md) explains how these folders work together.
+[`docs/architecture.md`](docs/architecture.md) explains how these folders work together. There are two npm packages: `packages/core` has what a server can also use, and `apps/web` is the web app.
 
 | Folder | What it has |
 |---|---|
-| `src/game` | The rules, without any interface |
-| `src/rival` | The scripted rival |
-| `src/session` | A game in progress: rival, chat and saving |
-| `src/characters` | The common format and the character set |
-| `src/shared` | What several folders use: the languages and how to compare words |
-| `src/i18n` | The texts in the three languages |
-| `src/scene` | The 3D board and the flat one |
-| `src/app` | Screens, chat and dialogs |
+| `packages/core/src/game` | The rules, without any interface |
+| `packages/core/src/rival` | The scripted rival |
+| `packages/core/src/characters` | The common format and the character set |
+| `packages/core/src/shared` | What several folders use: the languages and how to compare words |
+| `apps/web/src/session` | A game in progress: rival, chat and saving |
+| `apps/web/src/i18n` | The texts in the three languages |
+| `apps/web/src/scene` | The 3D board and the flat one |
+| `apps/web/src/app` | Screens, chat and dialogs |
 
 ## Unofficial fan project
 
