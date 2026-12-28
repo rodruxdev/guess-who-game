@@ -138,6 +138,11 @@ export const es: Translation = {
     refused: "Eso no se puede enviar ahora. Mira de quién es el turno.",
     tooLong: "Ese mensaje es demasiado largo. Hazlo más corto.",
   },
+  otherTab: {
+    title: "El juego está abierto en otra pestaña",
+    text: "Solo puedes jugar en una pestaña a la vez. Si juegas aquí, la otra pestaña se detiene. Una partida sin terminar se conserva.",
+    playHere: "Jugar aquí",
+  },
   crash: {
     title: "Algo salió mal",
     text: "El juego dejó de funcionar. Recarga la página para seguir.",

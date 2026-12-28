@@ -138,6 +138,11 @@ export const pt: Translation = {
     refused: "Isso não pode ser enviado agora. Veja de quem é a vez.",
     tooLong: "Essa mensagem é longa demais. Deixe-a mais curta.",
   },
+  otherTab: {
+    title: "O jogo está aberto em outra aba",
+    text: "Você só pode jogar em uma aba por vez. Se jogar aqui, a outra aba para. Um jogo inacabado é mantido.",
+    playHere: "Jogar aqui",
+  },
   crash: {
     title: "Algo deu errado",
     text: "O jogo parou de funcionar. Recarregue a página para continuar.",

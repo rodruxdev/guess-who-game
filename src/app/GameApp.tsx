@@ -50,7 +50,11 @@ export function GameApp({ session, i18n }: Props) {
     document.documentElement.lang = language;
   }, [language]);
 
-  useEffect(() => session.prepare(), [session]);
+  useEffect(() => {
+    session.prepare();
+    // Another tab may be playing now, so this one must not go on with the rival or the save.
+    return session.leave;
+  }, [session]);
 
   const page = useRef<HTMLDivElement>(null);
   const shownScreen = useRef(screen);

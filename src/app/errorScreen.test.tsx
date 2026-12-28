@@ -117,18 +117,18 @@ describe("the whole app", () => {
   it("shows the home screen and writes the code of a failure to the console", async () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
     render(<App />);
-    expect(screen.getByRole("heading", { level: 1, name: APP_TITLE })).toBeVisible();
+    expect(await screen.findByRole("heading", { level: 1, name: APP_TITLE })).toBeVisible();
     await vi.waitFor(() => expect(log).toHaveBeenCalledWith("Game error: cards_not_loaded"));
     expect(JSON.stringify(log.mock.calls)).not.toContain("Katara");
   });
 
-  it("shows the error screen even if the texts of the game can't start", () => {
+  it("shows the error screen even if the texts of the game can't start", async () => {
     rememberLanguage("es");
     vi.spyOn(i18next, "createInstance").mockImplementation(() => {
       throw new Error(RAW);
     });
     render(<StrictMode><App /></StrictMode>);
-    expect(screen.getByRole("heading", { level: 1, name: "Algo salió mal" })).toBeVisible();
+    expect(await screen.findByRole("heading", { level: 1, name: "Algo salió mal" })).toBeVisible();
     expect(document.body).not.toHaveTextContent("Continuar partida");
     expect(log).toHaveBeenCalledWith("Game error: app_crashed");
   });
