@@ -17,7 +17,7 @@ These buttons only explain that they are not ready:
 - Playing with a friend, and room codes
 - Signing in
 
-A real AI rival needs a server and is planned for later. See the [brief](docs/release-1-brief.md) and the [plan](odd/tasks/frontend-release-1.md).
+A real AI rival needs a server and is planned for later. See the [brief](docs/release-1-brief.md) and the [backend design](docs/backend-design.md).
 
 The rival's character is saved in your browser with the game, so anyone who opens the browser's tools can find it. Moving the game to a server will fix that.
 
