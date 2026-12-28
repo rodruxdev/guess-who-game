@@ -3,7 +3,7 @@ import { brushLine, canvas, dryStroke, penOf, tinted, trace, wash, type Painting
 import { MIST } from "./palette";
 
 /**
- * Late afternoon in the mountains, ported from design/game-platform/04-painted-sky.html.
+ * Late afternoon in the mountains.
  * Every sheet is square and 1600 units wide.
  */
 const UNITS = 1600;

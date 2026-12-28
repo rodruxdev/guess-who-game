@@ -3,8 +3,8 @@ import { brushLine, canvas, flat, tinted, trace, type Pen } from "./paint";
 import type { ElementKind } from "./symbols";
 
 /**
- * Frame-by-frame drawings, ported from design/game-platform/04-painted-sky.html. Every frame has
- * its own canvas, so no drawing can bleed into the next one.
+ * Frame-by-frame drawings. Every frame has its own canvas, so no drawing can bleed into the
+ * next one.
  */
 export interface Drawing {
   frames: number;

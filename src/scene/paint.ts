@@ -15,7 +15,7 @@ import { INK } from "./palette";
 import { symbolPicture } from "./symbolFiles";
 import { SYMBOL_PATHS, type ElementKind } from "./symbols";
 
-/* Ink and gouache tools, ported from design/game-platform/04-painted-sky.html. */
+/* Ink and gouache tools. */
 
 export type Pen = CanvasRenderingContext2D;
 /** A long painting that can pause between strokes. */

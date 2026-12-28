@@ -1,6 +1,6 @@
 # Frontend for release 1
 
-Playable frontend with a scripted rival, built from `docs/release-1-brief.md` and `design/game-platform/04-painted-sky.html`.
+Playable frontend with a scripted rival, built from `docs/release-1-brief.md` and a design mockup (removed in PR 12, see L17).
 No backend, login or real AI. Delivery: stacked pull requests, never merged or deployed by the agent.
 
 ## Specs
@@ -48,3 +48,5 @@ No backend, login or real AI. Delivery: stacked pull requests, never merged or d
 - L14. PR 10: guessing after an answer and ending the turn at any step, as the user asked. PR 11: the element symbols can be replaced with local files, which git and builds leave out; the home page credits their author (JorMxDos on DeviantArt) while they are in use. No reuse license was found, so publishing the files waits for the artist's permission.
 - L15. User: "Add the symbols to the PRs, I got the confirmation." The four pictures by JorMxDos are now in the repository and in builds, with the credit on the home page. Name asked for: "something like 'Avatar guess whox?'". Set to "Whox?", without the two existing brand names. The user will review the character facts and try a real phone together with the backend.
 - L16. User: "let's use "whox that?"". The title is now "Whox that?".
+- L17. User: "delete all that and the mockup as we have the final designs ready and working locally." PR 12 removes the 04 mockup and its own copy of three.js. Both stay in the git history from PR 1.
+- L18. User: "For the CI I want it to be triggered only if I add a label to the PR." The `run-ci` label starts it, and pushes and merges don't. Changed in PR 12 only, so that every branch still contains the one below it, as GitHub stacks require. The native review approved it with two non-blocking notes: a skipped check counts as passed if it is ever made required, and `main` is no longer tested after merges.

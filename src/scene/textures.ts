@@ -19,7 +19,7 @@ import { CREAM, ELEMENT_COLORS, PLAYER_WOOD } from "./palette";
 import { TILE_GROUND } from "./solids";
 import { ELEMENT_KINDS, type ElementKind } from "./symbols";
 
-/* Painted surfaces, ported from design/game-platform/04-painted-sky.html. */
+/* Painted surfaces. */
 
 export function toTexture(source: HTMLCanvasElement, anisotropy: number, repeat = false) {
   const texture = new CanvasTexture(source);

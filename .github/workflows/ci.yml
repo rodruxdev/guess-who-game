@@ -1,15 +1,17 @@
 name: CI
 
+# Runs only when the "run-ci" label is added to a pull request, to save CI minutes.
+# New commits and merges don't start it. To run it again, remove the label and add it back.
 on:
   pull_request:
-  push:
-    branches: [main]
+    types: [labeled]
 
 permissions:
   contents: read
 
 jobs:
   checks:
+    if: github.event.label.name == 'run-ci'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
