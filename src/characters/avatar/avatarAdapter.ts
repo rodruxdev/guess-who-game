@@ -44,9 +44,12 @@ export function createAvatarAdapter(): CharacterSetAdapter {
 
     async resolvePictures(characters) {
       const links = characters.length >= LIST_FROM ? await listPictures() : null;
-      const results = await mapWithLimit(characters, ({ id }) => {
+      // Once a card gets no answer, the ones still waiting would only make the player wait more.
+      let isSilent = false;
+      const results = await mapWithLimit(characters, async ({ id }): Promise<PictureResult> => {
         const link = links?.get(id);
-        return link === undefined ? findPicture(id) : Promise.resolve(checkPicture(link));
+        if (link !== undefined) return checkPicture(link);
+        return isSilent ? { reason: "request-failed" } : findPicture(id, () => (isSilent = true));
       });
       const resolved: Character[] = [];
       const failures: PictureFailure[] = [];
@@ -63,7 +66,9 @@ export function createAvatarAdapter(): CharacterSetAdapter {
   };
 }
 
-/** Rejects if the request fails or takes too long, which also cancels it. */
+class NoAnswer extends Error {}
+
+/** Rejects if the request fails or, with `NoAnswer`, if it takes too long, which also cancels it. */
 async function askApi(path: string): Promise<unknown> {
   const request = new AbortController();
   const timer = setTimeout(() => request.abort(), REQUEST_TIMEOUT_MS);
@@ -71,6 +76,8 @@ async function askApi(path: string): Promise<unknown> {
     const response = await fetch(`${API}${path}`, { signal: request.signal });
     if (!response.ok) throw new Error(`The API answered with status ${response.status}`);
     return parseJson(await response.text());
+  } catch (error) {
+    throw request.signal.aborted ? new NoAnswer() : error;
   } finally {
     clearTimeout(timer);
   }
@@ -101,11 +108,12 @@ async function listPictures(): Promise<Map<string, string> | null> {
   }
 }
 
-async function findPicture(id: string): Promise<PictureResult> {
+async function findPicture(id: string, onNoAnswer: () => void): Promise<PictureResult> {
   let body: unknown;
   try {
     body = await askApi(id);
-  } catch {
+  } catch (error) {
+    if (error instanceof NoAnswer) onNoAnswer();
     return { reason: "request-failed" };
   }
   const response = responseSchema.safeParse(body);

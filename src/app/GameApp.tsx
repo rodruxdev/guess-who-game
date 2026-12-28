@@ -96,7 +96,7 @@ export function GameApp({ session, i18n }: Props) {
                 ? "small:row-start-2 land:col-span-2"
                 : ""
           }
-          isInert={!view || status === "ended" || (isSmall && isChatOpen)}
+          isCovered={isSmall && isChatOpen}
           view={view}
           characters={characters}
           picked={isChoosing ? picked : null}

@@ -243,6 +243,22 @@ describe("Avatar pictures", () => {
     ]);
   });
 
+  it("stops asking when the cards get no answer either, instead of waiting for all 24", async () => {
+    vi.useFakeTimers();
+    get.mockImplementation(hang);
+    const { characters } = await adapter.loadSet();
+
+    const pending = adapter.resolvePictures(characters.slice(0, 24));
+    await vi.advanceTimersByTimeAsync(20_000);
+
+    const { characters: resolved, failures } = await pending;
+    expect(resolved.every(({ pictureUrl }) => pictureUrl === null)).toBe(true);
+    expect(failures).toHaveLength(24);
+    expect(new Set(failures.map(({ reason }) => reason))).toEqual(new Set(["request-failed"]));
+    // The list and the first few cards.
+    expect(get).toHaveBeenCalledTimes(5);
+  });
+
   it("cancels a request that takes too long, even if its answer already started", async () => {
     vi.useFakeTimers();
     get.mockImplementation((_url, { signal }) => {
