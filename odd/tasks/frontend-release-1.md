@@ -24,9 +24,9 @@ No backend, login or real AI. Delivery: stacked pull requests, never merged or d
 - [x] T2 | S2 | delegated | Update tooling and dependencies, test setup, CI checks | commit: f03acdd, PR 2
 - [x] T3 | S6, S9 | delegated | Pure TypeScript game rules with tests | commit: 3e8944c, PR 3
 - [x] T4 | S4, S7 | delegated | Character set format, Avatar adapter, reviewed pool | commit: 4a5413e, PR 4
-- [ ] T5 | S3, S9 | delegated | Scripted rival behind a replaceable interface | commit: pending
+- [x] T5 | S3, S9 | delegated | Scripted rival behind a replaceable interface | commit: 966fb4c, PR 5
 - [ ] T6 | S5, S8, S10, S11 | delegated | Home, choose, game, chat and ending screens | commit: pending
-- [ ] T7 | S4, S8, S11 | delegated | 3D scene, card pictures, non-WebGL fallback | commit: pending
+- [x] T7 | S4, S8, S11 | delegated | 3D scene, card pictures, non-WebGL fallback | commit: 6edae5a, PR 6
 - [ ] T8 | S1-S11 | delegated | Browser checks at all sizes, accessibility, start-up time | commit: pending
 
 ## Log
@@ -39,3 +39,5 @@ No backend, login or real AI. Delivery: stacked pull requests, never merged or d
 - L6. T2 evidence: independent check in a clean clone passed (install, lint, typecheck, 5 of 5 tests, build, audit with 0 vulnerabilities) and GitHub CI passed. The native high-risk review was skipped as agreed in L3. For T8: JavaScript grew from 59 to 92 kB gzipped; consider adding `engines` to package.json.
 - L7. T3 and T4 evidence: lint, typecheck, build and 114 of 114 tests pass, including 300 random full games with a leak search. The live API returned a picture link for all 76 pool characters. Owner review of every pool entry is pending. For T5: the answering side needs an action to ask for a clearer question.
 - L8. T7 scene must be original: own setting, symbols, shapes and colors. No places, props, emblems or drawn characters from any series. Character pictures come only from the API links.
+- L9. T5 evidence: 316 tests outside the scene pass, lint and typecheck pass; the rival won 103 of 200 simulated games. Delivery order: board scene (T7) as PR 6, screens (T6) as PR 7, final checks (T8) as PR 8.
+- L10. T7 evidence: 68 scene tests and lint pass; viewed at six sizes; 4 of 4 live pictures loaded on the cards. The turn marker was changed from blue to ochre because the user asked for no blue border. Not measured: speed on a real graphics card or phone.
