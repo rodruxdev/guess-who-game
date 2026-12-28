@@ -5,9 +5,9 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import App from "../App";
 import { rememberLanguage } from "../i18n";
-import type { Language } from "../rival";
 import { hasUnfinishedGame } from "../session";
 import { MemoryStorage, startedSession } from "../session/testing";
+import type { Language } from "../shared";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { APP_TITLE } from "./title";
 

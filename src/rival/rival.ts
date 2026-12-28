@@ -1,8 +1,7 @@
 import { z } from "zod";
 import type { Character } from "../characters";
-import type { GameView } from "../game";
-
-export type Language = "es" | "pt" | "en";
+import { CHARACTER_COUNT, type GameView } from "../game";
+import type { Language } from "../shared";
 
 /** All a rival ever receives. `view` is the rival's own `viewFor`, never the GameState. */
 export interface RivalContext {
@@ -17,7 +16,7 @@ export interface RivalContext {
 const textSchema = z.string().trim().min(1).max(300);
 const characterIdsSchema = z
   .array(z.string())
-  .max(24)
+  .max(CHARACTER_COUNT)
   .refine((ids) => new Set(ids).size === ids.length, "Repeated character");
 
 const replySchema = z.discriminatedUnion("type", [

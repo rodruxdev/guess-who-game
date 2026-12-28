@@ -2,10 +2,11 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
 import { createI18n } from "../i18n";
-import type { Language, Rival, RivalContext } from "../rival";
+import type { Rival, RivalContext } from "../rival";
 import { CAST, createSeededRandom } from "../rival/testing";
 import type { GameSessionOptions } from "../session";
 import { instantRival, MemoryStorage, newSession } from "../session/testing";
+import type { Language } from "../shared";
 import { GameApp } from "./GameApp";
 
 export const MINE = CAST[0]!;

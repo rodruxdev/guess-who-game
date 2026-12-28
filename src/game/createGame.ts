@@ -1,9 +1,7 @@
+import { CHARACTER_COUNT, DEFAULT_MESSAGE_LIMIT, TIMER_MINUTES } from "./limits";
 import { hasWords } from "./names";
 import { otherSide } from "./rules";
 import type { GameSetup, GameState, Side, SideState } from "./types";
-
-const CHARACTER_COUNT = 24;
-const DEFAULT_MESSAGE_LIMIT = 100;
 
 /** Returns numbers in [0, 1), like Math.random. */
 type Random = () => number;
@@ -81,7 +79,10 @@ function validate(setup: GameSetup): void {
   // Without a usable name, an answer could give the character away unnoticed.
   const unnamed = characters.find((id) => !names[id]?.length || !names[id].every(hasWords));
   check(unnamed === undefined, `missing or empty name for ${unnamed}`);
-  check([null, 1, 2, 5].includes(timerMinutes), "the timer must be 1, 2 or 5 minutes, or null");
+  check(
+    timerMinutes === null || TIMER_MINUTES.includes(timerMinutes),
+    `the timer must be null or one of these minutes: ${TIMER_MINUTES.join(", ")}`,
+  );
   check(mode !== "ai" || timerMinutes === null, "AI games have no timer");
   check(Number.isInteger(messageLimit) && messageLimit > 0, "the message limit must be 1 or more");
 }

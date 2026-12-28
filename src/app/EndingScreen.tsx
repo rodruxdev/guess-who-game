@@ -1,6 +1,13 @@
 import { useTranslation } from "react-i18next";
 import type { Character } from "../characters";
-import type { GameSummary, GameView, SummaryEntry } from "../game";
+import {
+  type GameSummary,
+  type GameView,
+  IDLE_AI_TURNS_DRAW,
+  RESUME_HOURS,
+  type SummaryEntry,
+  UNKNOWN_DRAW,
+} from "../game";
 import { Button } from "./ui/Button";
 import { Portrait } from "./ui/Portrait";
 
@@ -12,7 +19,8 @@ interface Props {
   onHome: () => void;
 }
 
-const UNKNOWN_LIMIT = 10;
+/** For the reasons that tell a number of the rules. */
+const LIMITS = { times: UNKNOWN_DRAW, turns: IDLE_AI_TURNS_DRAW, hours: RESUME_HOURS };
 
 function reasonKey({ result: { winner, reason } }: GameSummary, view: GameView) {
   switch (reason) {
@@ -24,7 +32,7 @@ function reasonKey({ result: { winner, reason } }: GameSummary, view: GameView) 
     case "claimed":
       return winner === "player" ? "winLeft" : "loseLeft";
     case "unknown_answers":
-      return view.own.unknownCount >= UNKNOWN_LIMIT ? "drawUnknownYou" : "drawUnknownRival";
+      return view.own.unknownCount >= UNKNOWN_DRAW ? "drawUnknownYou" : "drawUnknownRival";
     case "no_discards":
       return "drawNoCards";
     case "message_limit":
@@ -47,7 +55,7 @@ export function EndingScreen({ summary, view, characters, onAgain, onHome }: Pro
           {t(winner === null ? "end.draw" : winner === "player" ? "end.win" : "end.lose")}
         </h1>
         <p className="mt-2 text-lg">
-          {t(`end.why.${reasonKey(summary, view)}`, { count: view.messageLimit ?? 0 })}
+          {t(`end.why.${reasonKey(summary, view)}`, { count: view.messageLimit ?? 0, ...LIMITS })}
         </p>
 
         <div className="mt-6 grid grid-cols-2 gap-4">

@@ -1,13 +1,12 @@
 import { z } from "zod";
 import { type Character, characterSchema } from "../characters";
-import type { GameState } from "../game";
+import { CHARACTER_COUNT, type GameState } from "../game";
 import type { ChatMessage, ErrorReport } from "./types";
 
 /** The part of `Storage` the session uses. */
 export type SaveStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
-export const SAVE_KEY = "guess-who-game.unfinished-game";
-const CARDS = 24;
+export const SAVE_KEY = "whox-that.unfinished-game";
 
 const sideSchema = z.enum(["player", "rival"]);
 const countSchema = z.number().int().nonnegative();
@@ -35,8 +34,8 @@ const guessSchema = z.strictObject({
 
 const sideStateSchema = z.strictObject({
   secret: z.string().nullable(),
-  positions: z.array(z.string()).length(CARDS),
-  down: z.array(z.boolean()).length(CARDS),
+  positions: z.array(z.string()).length(CHARACTER_COUNT),
+  down: z.array(z.boolean()).length(CHARACTER_COUNT),
   unknownCount: countSchema,
   missedTurns: countSchema,
   disconnectedAt: z.null(),
@@ -48,7 +47,7 @@ const gameSchema = z.strictObject({
   aiSide: z.literal("rival"),
   timerMinutes: z.null(),
   messageLimit: z.number().int().positive(),
-  characters: z.array(z.string()).length(CARDS),
+  characters: z.array(z.string()).length(CHARACTER_COUNT),
   names: z.record(z.string(), z.array(z.string()).min(1)),
   phase: z.enum(["choosing", "asking", "answering", "reviewing", "lowering"]),
   firstTurn: sideSchema,
@@ -102,7 +101,7 @@ const saveSchema = z
   .strictObject({
     version: z.literal(1),
     savedAt: z.number(),
-    characters: z.array(characterSchema).length(CARDS),
+    characters: z.array(characterSchema).length(CHARACTER_COUNT),
     game: gameSchema,
     /** A player's message the rival hasn't reacted to yet. */
     pending: pendingSchema.nullable(),

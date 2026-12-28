@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { ErrorBoundary } from "./app/ErrorBoundary";
-import { GameApp } from "./app/GameApp";
+import { ErrorBoundary, GameApp } from "./app";
 import { createAvatarAdapter } from "./characters";
 import { createI18n, detectLanguage } from "./i18n";
 import { createScriptedRival } from "./rival";

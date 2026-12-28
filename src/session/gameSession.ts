@@ -1,20 +1,22 @@
-import { type Character, type CharacterSetAdapter, drawCharacters } from "../characters";
+import { type Character, type CharacterSetAdapter, drawCharacters, namesFor } from "../characters";
 import {
   applyPlayerAction,
+  CHARACTER_COUNT,
   createGame,
   createRematch,
   type GameState,
   type PlayerAction,
+  RESUME_HOURS,
   summarize,
   viewFor,
 } from "../game";
-import { askRival, type Language, namesFor, type Rival, type RivalResult } from "../rival";
+import { askRival, type Rival, type RivalResult } from "../rival";
+import type { Language } from "../shared";
 import { currentState, Draft, type SessionGame } from "./draft";
 import { createSaves, type SaveStorage } from "./savedGame";
 import type { ActResult, ErrorReport, SessionError, SessionSnapshot } from "./types";
 
-const CARDS = 24;
-const RESUME_WITHIN_MS = 24 * 60 * 60 * 1_000;
+const RESUME_WITHIN_MS = RESUME_HOURS * 60 * 60 * 1_000;
 
 export interface GameSessionOptions {
   readonly adapter: CharacterSetAdapter;
@@ -207,7 +209,10 @@ export function createGameSession({
     drawing ??= (async () => {
       try {
         const { characters: pool } = await adapter.loadSet();
-        const drawn: Deck = { characters: drawCharacters(pool, CARDS, random), pictures: Promise.resolve() };
+        const drawn: Deck = {
+          characters: drawCharacters(pool, CHARACTER_COUNT, random),
+          pictures: Promise.resolve(),
+        };
         deck = drawn;
         drawn.pictures = adapter.resolvePictures(drawn.characters).then(
           (resolved) => {
@@ -287,7 +292,7 @@ export function createGameSession({
           ? createRematch(previous, random, cast)
           : createGame({ ...cast, mode: "ai", aiSide: "rival" }, random);
         const fresh = { characters, state, pending: null, messages: [], messageNumber };
-        const character = cast.characters[Math.floor(random() * CARDS)] ?? "";
+        const character = cast.characters[Math.floor(random() * CHARACTER_COUNT)] ?? "";
         const { result } = new Draft(fresh, now()).do("rival", { type: "choose", character });
         status = "playing";
         commit(result);

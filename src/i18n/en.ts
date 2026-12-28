@@ -1,6 +1,8 @@
 export const en = {
   languageName: "English",
   languageGroup: "Language",
+  /** Numbers that start a sentence. A limit of the rules without its word here doesn't pass the type check. */
+  numberWord: { "3": "Three" },
   board: {
     region: "Board",
     loading: "Setting up the board…",
@@ -141,7 +143,7 @@ export const en = {
     saved: "Your unfinished game is kept in this browser. After reloading, choose “Continue game”.",
   },
   surrenderOffer:
-    "You have answered \"I don't know\" {{count}} times. At 10, the game ends in a draw. You can also surrender.",
+    "You have answered \"I don't know\" {{count}} times. At {{limit}}, the game ends in a draw. You can also surrender.",
   guess: {
     title: "Make a guess",
     help: "Who is the rival's character? If you're wrong, your turn ends.",
@@ -159,7 +161,7 @@ export const en = {
   },
   leave: {
     title: "Leave the game?",
-    text: "You can continue it in this browser within 24 hours. After that, it counts as a loss.",
+    text: "You can continue it in this browser within {{hours}} hours. After that, it counts as a loss.",
     confirm: "Leave",
     stay: "Keep playing",
   },
@@ -178,7 +180,7 @@ export const en = {
     left_other: "It has {{count}} cards up.",
     ended: "The game is over.",
     invalidMessage:
-      "Let's keep to the game: ask or answer about the characters, without asking for the name. Three messages like that in one turn end it.",
+      "Let's keep to the game: ask or answer about the characters, without asking for the name. {{limit}} messages like that in one turn end it.",
     dontKnow: "I don't know.",
     requestBetter: "Can you give me a better answer?",
     askToClarify: "Can you ask that in a clearer way?",
@@ -211,10 +213,10 @@ export const en = {
       winLeft: "The rival left the game.",
       loseGuess: "The rival found your character first.",
       loseSurrender: "You surrendered.",
-      loseLeft: "The game waited for more than 24 hours, so it counts as a loss.",
-      drawUnknownYou: "You answered \"I don't know\" 10 times.",
-      drawUnknownRival: "The rival answered \"I don't know\" 10 times.",
-      drawNoCards: "The rival didn't lower any cards for 3 of its turns in a row.",
+      loseLeft: "The game waited for more than {{hours}} hours, so it counts as a loss.",
+      drawUnknownYou: "You answered \"I don't know\" {{times}} times.",
+      drawUnknownRival: "The rival answered \"I don't know\" {{times}} times.",
+      drawNoCards: "The rival didn't lower any cards for {{turns}} of its turns in a row.",
       drawMessages: "The chat reached its limit of {{count}} messages.",
     },
   },

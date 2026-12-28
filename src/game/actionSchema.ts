@@ -1,7 +1,5 @@
 import { z } from "zod";
-
-/** For a person's texts. Counted like the `maxLength` of a text field. */
-export const MAX_MESSAGE_LENGTH = 200;
+import { MAX_MESSAGE_LENGTH } from "./limits";
 
 /** What a side can do. Only a person's texts are limited here: the AI's have their own limit. */
 const sideActions = (text: z.ZodString) =>

@@ -1,9 +1,7 @@
 import type { Character, CharacterSetAdapter } from "../characters";
 import type { PlayerAction } from "../game";
 import { createScriptedRival, type Rival } from "../rival";
-import { groupsTruth } from "../rival/facts";
-import { CAST, createSeededRandom } from "../rival/testing";
-import { understandQuestion } from "../rival/understand";
+import { CAST, createSeededRandom, groupsTruth, understandQuestion } from "../rival/testing";
 import {
   createGameSession,
   type GameSession,

@@ -25,16 +25,17 @@ Delivery: pull requests stacked on 13. Never merged or deployed by the agent. No
 - S18. "Try to do real e2e tests for playwright and do few tests." The tests use the production build, the real 3D board and the real rival, and act like a person. Nothing inside the app is replaced.
 - S19. "Save this instructions in claude.md when you work on it." S16 to S18 and S20 go in `CLAUDE.md`, in the pull request of T4.
 - S20. "this game is not released anywhere so we can brake things and keep doing braking changes safely. We are just going to release after the backend is done." No migrations, aliases or compatibility code.
+- S21. "When you are done, clean the architecture file to just save the actual structure and not improvements." At the end, `docs/architecture.md` has no improvements, sizes, suggested order or future folders. Its text and diagrams describe only what exists.
 
 ## Tasks
 
 - [x] T1 | S4, S5, S6 | delegated | Check actions, limit the wait for the rival, report errors, app error screen | PR 14
 - [x] T2 | S14 | delegated | Group `src/scene` and rename the repeated names | PR 15
-- [ ] T3 | S9, S10, S11, S14 | delegated | Shared code in its place, no leftovers, new keys, borders enforced | PR 16
+- [x] T3 | S9, S10, S11, S14 | delegated | Shared code in its place, no leftovers, new keys, borders enforced | PR 16
 - [ ] T4 | S12, S13, S15-S20 | delegated | Few real browser tests with an accessibility check, their own CI, the light command, `CLAUDE.md` | PR 17
 - [ ] T5 | S7, S8 | delegated | Split `gameSession.ts` and `GameScreen.tsx` | PR 18
 - [ ] T6 | S1, S3 | delegated | Session contract with a local and a remote version | PR 19
-- [ ] T7 | S1-S20 | inline | Update `docs/architecture.md`, play the final result, close | with each PR
+- [ ] T7 | S1-S21 | inline | Update `docs/architecture.md`, leave only the actual structure in it at the end, play the final result, close | with each PR
 
 ## Log
 
@@ -45,3 +46,5 @@ Delivery: pull requests stacked on 13. Never merged or deployed by the agent. No
 - L5. User: "Some considerations I want you to have are: - CI for playwright should be separate and to run it locally make a special command to not use a lot of the PC in the process. Try to do real e2e tests for playwright and do few tests. Save this instructions in claude.md when you work on it. - For now, this game is not released anywhere so we can brake things and keep doing braking changes safely. We are just going to release after the backend is done."
 - L6. T1 evidence: 651 of 651 tests, lint and typecheck pass; 60 games and 30,000 actions gave the same results as before the change. Known: an error boundary can't catch errors in event handlers or while files load.
 - L7. T2 evidence: only names, paths and imports changed; 651 of 651 tests, lint, typecheck and build pass; three.js stays in one file that loads after the first screen; home and game were viewed with the 3D board.
+- L8. User: "When you are done, clean the architecture file to just save the actual structure and not improvements." The list stays in the git history from PR 13.
+- L9. T3 evidence: 674 of 674 tests, lint, typecheck and build pass. 70 snippets proved the borders, and `i18n` got its own afterwards. A series' everyday words stay in `characters/avatar/commonWords.ts`, but the general `namesFor` imports them, so a second series needs a small change there.

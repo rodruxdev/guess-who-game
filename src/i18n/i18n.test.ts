@@ -25,6 +25,13 @@ describe("texts", () => {
     }
   });
 
+  it.each(["es", "pt", "en"] as const)("%s takes every number from the rules", (language) => {
+    const texts = flatten(TRANSLATIONS[language]);
+    // An example of a code, not a number of the rules.
+    texts.delete("home.codePlaceholder");
+    for (const [key, text] of texts) expect(text, key).not.toMatch(/\d/);
+  });
+
   it("uses the plural of each language", () => {
     expect(createI18n("es").t("chat.lowered", { count: 1 })).toBe("El rival bajó 1 carta.");
     expect(createI18n("pt").t("chat.lowered", { count: 3 })).toBe("O rival abaixou 3 cartas.");
@@ -42,6 +49,11 @@ describe("the first language", () => {
   ])("for a browser with %s is %s", (languages, expected) => {
     vi.spyOn(navigator, "languages", "get").mockReturnValue(languages);
     expect(detectLanguage()).toBe(expected);
+  });
+
+  it("is remembered with the name of the game", () => {
+    rememberLanguage("pt");
+    expect({ ...localStorage }).toEqual({ "whox-that.language": "pt" });
   });
 
   it("is the remembered one if there is one", () => {

@@ -290,6 +290,12 @@ describe("leaving, saving and coming back", () => {
     expect(session.getSnapshot()).toMatchObject({ status: "playing", view, messages, characters });
   });
 
+  it("saves with the name of the game", async () => {
+    const storage = new MemoryStorage();
+    await played(storage);
+    expect([...storage.items.keys()]).toEqual(["whox-that.unfinished-game"]);
+  });
+
   it("stops the rival on leaving and continues the pending answer on return", async () => {
     const storage = new MemoryStorage();
     const signals: AbortSignal[] = [];

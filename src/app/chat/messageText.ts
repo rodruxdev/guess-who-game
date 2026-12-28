@@ -1,4 +1,5 @@
 import type { TFunction } from "i18next";
+import { MAX_INVALID_MESSAGES } from "../../game";
 import type { ChatMessage } from "../../session";
 
 /** The text of a message in the player's language. */
@@ -28,6 +29,7 @@ export function messageText(t: TFunction, message: ChatMessage): string {
     case "event.ended":
       return t("chat.ended");
     case "chat.invalidMessage":
+      return t(key, { limit: t(`numberWord.${MAX_INVALID_MESSAGES}`) });
     case "chat.dontKnow":
     case "chat.requestBetter":
     case "chat.askToClarify":

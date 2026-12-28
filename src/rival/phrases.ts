@@ -1,4 +1,4 @@
-import type { Language } from "./rival";
+import type { Language } from "../shared";
 import type { Concept } from "./vocabulary";
 
 interface Phrases {

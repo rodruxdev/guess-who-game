@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ENDPOINT } from "../../constants";
 import type { Character } from "../character";
 import { drawCharacters } from "../drawCharacters";
 import { createSeededRandom } from "../testing/seededRandom";
@@ -7,32 +6,45 @@ import { createAvatarAdapter } from "./avatarAdapter";
 import poolFile from "./pool.json";
 import { avatarPoolSchema } from "./poolSchema";
 
-const get = vi.hoisted(() =>
-  vi.fn<(url: string) => Promise<{ data: unknown }>>()
-);
-vi.mock("axios", () => ({ default: { get } }));
+const ENDPOINT = "https://last-airbender-api.fly.dev/api/v1/characters/";
+const LIMIT = 10_000;
+type Fetch = (url: string, options: { signal: AbortSignal }) => Promise<Response>;
+const get = vi.fn<Fetch>();
 
 const PICTURE =
   "https://vignette.wikia.nocookie.net/avatar/images/a/ab/Any.png/revision/latest?cb=1";
-const reply = (url: string, changes: object = {}) =>
-  Promise.resolve({
-    data: {
+const send = (body: unknown, status = 200) =>
+  Promise.resolve(
+    new Response(typeof body === "string" ? body : JSON.stringify(body), { status })
+  );
+const reply = (url: string, changes: object = {}, status = 200) =>
+  send(
+    {
       _id: url.replace(ENDPOINT, ""),
       name: "<b>raw name</b>",
       photoUrl: PICTURE,
       ...changes,
     },
+    status
+  );
+/** Like the real one: only its signal can end it. */
+const hang: Fetch = (_url, { signal }) =>
+  new Promise((_resolve, reject) => {
+    signal.addEventListener("abort", () => reject(new Error("Aborted")));
   });
+const urls = () => get.mock.calls.map(([url]) => url);
 
 const adapter = createAvatarAdapter();
 let cards: Character[];
 
 beforeEach(async () => {
+  vi.stubGlobal("fetch", get);
   get.mockReset();
   get.mockImplementation((url) => reply(url));
   cards = (await adapter.loadSet()).characters.slice(0, 3);
 });
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
@@ -88,9 +100,7 @@ describe("Avatar pictures", () => {
   it("adds only the picture from the project's endpoint", async () => {
     const result = await adapter.resolvePictures(cards);
 
-    expect(get.mock.calls.map(([url]) => url)).toEqual(
-      cards.map(({ id }) => `${ENDPOINT}${id}`)
-    );
+    expect(urls()).toEqual(cards.map(({ id }) => `${ENDPOINT}${id}`));
     expect(result).toEqual({
       characters: cards.map((card) => ({ ...card, pictureUrl: PICTURE })),
       failures: [],
@@ -122,12 +132,13 @@ describe("Avatar pictures", () => {
     ["another character", { _id: "5cf5679a915ecad153ab0000", photoUrl: PICTURE }],
   ])("rejects %s", async (_case, body) => {
     const card = cards[0]!;
-    get.mockResolvedValue({
-      data:
+    get.mockImplementation(() =>
+      send(
         typeof body === "object" && body._id === "same"
           ? { _id: card.id }
-          : body,
-    });
+          : body
+      )
+    );
 
     expect(await adapter.resolvePictures([card])).toEqual({
       characters: [{ ...card, pictureUrl: null }],
@@ -156,7 +167,9 @@ describe("Avatar pictures", () => {
   it("gets the links of a whole game with one request", async () => {
     const { characters } = await adapter.loadSet();
     const drawn = characters.slice(0, 24);
-    get.mockResolvedValue({ data: [{ broken: true }, ...characters.map(({ id }) => ({ _id: id, photoUrl: PICTURE }))] });
+    get.mockImplementation(() =>
+      send([{ broken: true }, ...characters.map(({ id }) => ({ _id: id, photoUrl: PICTURE }))])
+    );
 
     const result = await adapter.resolvePictures(drawn);
 
@@ -164,7 +177,7 @@ describe("Avatar pictures", () => {
       characters: drawn.map((card) => ({ ...card, pictureUrl: PICTURE })),
       failures: [],
     });
-    expect(get.mock.calls).toEqual([[`${ENDPOINT}?perPage=1000`]]);
+    expect(urls()).toEqual([`${ENDPOINT}?perPage=1000`]);
   });
 
   it("asks card by card for what the list doesn't have", async () => {
@@ -172,22 +185,55 @@ describe("Avatar pictures", () => {
     const drawn = characters.slice(0, 24);
     get.mockImplementation((url) =>
       url.includes("?")
-        ? Promise.resolve({ data: drawn.slice(1).map(({ id }) => ({ _id: id, photoUrl: PICTURE })) })
+        ? send(drawn.slice(1).map(({ id }) => ({ _id: id, photoUrl: PICTURE })))
         : reply(url),
     );
 
     const result = await adapter.resolvePictures(drawn);
 
     expect(result.failures).toEqual([]);
-    expect(get.mock.calls.map(([url]) => url)).toEqual([
+    expect(urls()).toEqual([
       `${ENDPOINT}?perPage=1000`,
       `${ENDPOINT}${drawn[0]!.id}`,
     ]);
   });
 
+  it.each([404, 500, 503])("counts an answer with status %d as a failure", async (status) => {
+    const card = cards[0]!;
+    get.mockImplementation((url) => reply(url, {}, status));
+
+    expect(await adapter.resolvePictures([card])).toEqual({
+      characters: [{ ...card, pictureUrl: null }],
+      failures: [{ characterId: card.id, reason: "request-failed" }],
+    });
+  });
+
+  it.each<[string, Fetch]>([
+    ["fails", () => send([], 500)],
+    ["is not a list", () => send("<html>down</html>")],
+    ["takes too long", hang],
+  ])("asks card by card when the list %s", async (_case, list) => {
+    vi.useFakeTimers();
+    const { characters } = await adapter.loadSet();
+    const drawn = characters.slice(0, 24);
+    get.mockImplementation((url, options) => (url.includes("?") ? list(url, options) : reply(url)));
+
+    const pending = adapter.resolvePictures(drawn);
+    await vi.advanceTimersByTimeAsync(LIMIT);
+
+    expect(await pending).toEqual({
+      characters: drawn.map((card) => ({ ...card, pictureUrl: PICTURE })),
+      failures: [],
+    });
+    expect(urls()).toEqual([
+      `${ENDPOINT}?perPage=1000`,
+      ...drawn.map(({ id }) => `${ENDPOINT}${id}`),
+    ]);
+  });
+
   it("gives up on a request that never ends", async () => {
     vi.useFakeTimers();
-    get.mockReturnValue(new Promise(() => undefined));
+    get.mockImplementation(hang);
 
     const pending = adapter.resolvePictures([cards[0]!]);
     await vi.advanceTimersByTimeAsync(10_000);
@@ -195,6 +241,37 @@ describe("Avatar pictures", () => {
     expect((await pending).failures).toEqual([
       { characterId: cards[0]!.id, reason: "request-failed" },
     ]);
+  });
+
+  it("cancels a request that takes too long, even if its answer already started", async () => {
+    vi.useFakeTimers();
+    get.mockImplementation((_url, { signal }) => {
+      const body = new ReadableStream({
+        start: (stream) =>
+          signal.addEventListener("abort", () => stream.error(new Error("Aborted"))),
+      });
+      return Promise.resolve(new Response(body));
+    });
+
+    const pending = adapter.resolvePictures([cards[0]!]);
+    await vi.advanceTimersByTimeAsync(LIMIT - 1);
+    const { signal } = get.mock.calls[0]![1];
+    expect(signal.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(signal.aborted).toBe(true);
+    expect((await pending).failures).toEqual([
+      { characterId: cards[0]!.id, reason: "request-failed" },
+    ]);
+  });
+
+  it("doesn't cancel a request that ended, and leaves no clock behind", async () => {
+    vi.useFakeTimers();
+    await adapter.resolvePictures([cards[0]!]);
+
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(LIMIT);
+    expect(get.mock.calls[0]![1].signal.aborted).toBe(false);
   });
 
   it("asks for a few characters at a time", async () => {

@@ -1,6 +1,5 @@
 import type { Character, CharacterAttributes } from "../characters";
-import { toWords } from "../game";
-import type { Language } from "./rival";
+import { type Language, LANGUAGES, toWords } from "../shared";
 import {
   ALL_CONCEPTS,
   type Attribute,
@@ -16,8 +15,6 @@ import {
   HAS_HAIR,
   type Predicate,
 } from "./vocabulary";
-
-export const LANGUAGES: readonly Language[] = ["es", "pt", "en"];
 
 export interface Claim {
   readonly concept: Concept;

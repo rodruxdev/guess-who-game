@@ -37,7 +37,7 @@ Open the address that Vite prints. It ends in `/guess-who-game/`. The names are 
 | `npm run dev` | Starts the development server |
 | `npm run build` | Checks types and builds into `dist` |
 | `npm run preview` | Serves the built version locally |
-| `npm run lint` | Runs ESLint; warnings fail |
+| `npm run lint` | Runs ESLint; warnings fail, and so does an import that crosses the borders between folders |
 | `npm run typecheck` | Checks types only |
 | `npm test` | Runs the tests once |
 | `npm run test:watch` | Runs the tests on every change |
@@ -51,6 +51,7 @@ New commits and merges don't start it. To run it again, remove the label and add
 
 - **Title:** `src/app/title.ts` is the only place with the name of the game.
 - **Texts:** `src/i18n` has one file for each language. The type check fails if a text is missing.
+- **Numbers of the rules:** `src/game/limits.ts` has all of them, and the texts take them from there. Another number of cards also needs other grids in `src/scene`; the type check fails until both agree.
 - **Characters:** a character set is an adapter that turns any source into one common format.
   1. Write an adapter that implements `CharacterSetAdapter`. `src/characters/testing/inventedAdapter.ts` is a small example.
   2. Give it at least 24 characters.
@@ -67,6 +68,8 @@ New commits and merges don't start it. To run it again, remove the label and add
 | `src/rival` | The scripted rival |
 | `src/session` | A game in progress: rival, chat and saving |
 | `src/characters` | The common format and the character set |
+| `src/shared` | What several folders use: the languages and how to compare words |
+| `src/i18n` | The texts in the three languages |
 | `src/scene` | The 3D board and the flat one |
 | `src/app` | Screens, chat and dialogs |
 

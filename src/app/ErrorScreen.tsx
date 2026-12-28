@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { detectLanguage, TRANSLATIONS } from "../i18n";
-import type { Language } from "../rival";
+import type { Language } from "../shared";
 import { Button } from "./ui/Button";
 
 function findLanguage(): Language {
