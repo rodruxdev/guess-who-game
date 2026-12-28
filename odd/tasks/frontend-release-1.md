@@ -1,0 +1,38 @@
+# Frontend for release 1
+
+Playable frontend with a scripted rival, built from `docs/release-1-brief.md` and `design/game-platform/04-painted-sky.html`.
+No backend, login or real AI. Delivery: stacked pull requests, never merged or deployed by the agent.
+
+## Specs
+
+- S1. "Implement everything, steps 1, 2 and 3 and create as many PR as you may need."
+- S2. "try to use the most known libraries. If you can't confirm that a library is safe to use, don't use it."
+- S3. "it's fine if you do all the frontend changes you can with a script or something mocking the behaviors." The backend is planned later with the user.
+- S4. "For the images, use the logic I have in the code to use the images from the API, avoid using the other characters." No drawn characters: a card whose picture fails shows the name.
+- S5. "For the login, we'll probably use a suplier, but you can skip the implementation of that."
+- S6. Game rules are those in `docs/release-1-brief.md`, sections "How a game works", "Modes" and "Defaults".
+- S7. Each game draws 24 random characters from a reviewed pool of about 60 to 80. Both sides get the same 24, in different positions.
+- S8. Phones and small tablets: "I want it to be full screen the board and have a button to open the chat and all that interaction and a button to close it." "The chat should also cover the complete screen when it's open".
+- S9. The rival's secret character is never exposed to the UI before the game ends. The rival's board exposes positions only.
+- S10. UI in Spanish, Portuguese and English.
+- S11. The app uses its own title, kept in one constant (working title: Tilefall), and original scene art and symbols.
+- S12. "If there is a blocker on your side that may need my decision you can leave it for me later".
+
+## Tasks
+
+- [x] T1 | S1 | inline | Brief, chosen design and this plan | commit: 515736a
+- [ ] T2 | S2 | delegated | Update tooling and dependencies, test setup, CI checks | commit: pending
+- [ ] T3 | S6, S9 | delegated | Pure TypeScript game rules with tests | commit: pending
+- [ ] T4 | S4, S7 | delegated | Character set format, Avatar adapter, reviewed pool | commit: pending
+- [ ] T5 | S3, S9 | delegated | Scripted rival behind a replaceable interface | commit: pending
+- [ ] T6 | S5, S8, S10, S11 | delegated | Home, choose, game, chat and ending screens | commit: pending
+- [ ] T7 | S4, S8, S11 | delegated | 3D scene, card pictures, non-WebGL fallback | commit: pending
+- [ ] T8 | S1-S11 | delegated | Browser checks at all sizes, accessibility, start-up time | commit: pending
+
+## Log
+
+- L1. User request: "I thin this is fine so far. There are some interaction we need to fix in the final code, but let's use this design so far. I'm going to sleep and I'll leave the PC for you. Implement everything, steps 1, 2 and 3 and create as many PR as you may need. I think you have almost all for this. For the implementation, try to use the most known libraries. If you can't confirm that a library is safe to use, don't use it. If you are going to create something in the backend I'd like you to use TS in the backend and take care of the libraries. For the login, we'll probably use a suplier, but you can skip the implementation of that. Try to do it all, if there is a blocker on your side that may need my decision you can leave it for me later and try to get as close as you can to the final result. For the images, use the logic I have in the code to use the images from the API, avoid using the other characters."
+- L2. Scope answer: "I think it's better if we plan the backend better, so it's fine if you do all the frontend changes you can with a script or something mocking the behaviors."
+- L3. Reviews: if a native review needs the user's click, skip it and mark it on the pull request. Later: "it's fine if you use RDD and review things" and "Try to advance as much as you can without my permissions".
+- L4. Decision: designs 01 to 03 and the earlier copy of 04 contain drawn lookalikes of the show's characters, so they stay out of the repository.
+- L5. Browser checks run one at a time under CPU and memory limits (see Engram `config/pc-resource-limits`).
