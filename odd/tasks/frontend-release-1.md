@@ -22,8 +22,8 @@ No backend, login or real AI. Delivery: stacked pull requests, never merged or d
 
 - [x] T1 | S1 | inline | Brief, chosen design and this plan | commit: 515736a, PR 1
 - [x] T2 | S2 | delegated | Update tooling and dependencies, test setup, CI checks | commit: f03acdd, PR 2
-- [ ] T3 | S6, S9 | delegated | Pure TypeScript game rules with tests | commit: pending
-- [ ] T4 | S4, S7 | delegated | Character set format, Avatar adapter, reviewed pool | commit: pending
+- [x] T3 | S6, S9 | delegated | Pure TypeScript game rules with tests | commit: 3e8944c, PR 3
+- [x] T4 | S4, S7 | delegated | Character set format, Avatar adapter, reviewed pool | commit: 4a5413e, PR 4
 - [ ] T5 | S3, S9 | delegated | Scripted rival behind a replaceable interface | commit: pending
 - [ ] T6 | S5, S8, S10, S11 | delegated | Home, choose, game, chat and ending screens | commit: pending
 - [ ] T7 | S4, S8, S11 | delegated | 3D scene, card pictures, non-WebGL fallback | commit: pending
@@ -37,3 +37,5 @@ No backend, login or real AI. Delivery: stacked pull requests, never merged or d
 - L4. Decision: designs 01 to 03 and the earlier copy of 04 contain drawn lookalikes of the show's characters, so they stay out of the repository.
 - L5. Browser checks run one at a time under CPU and memory limits (see Engram `config/pc-resource-limits`).
 - L6. T2 evidence: independent check in a clean clone passed (install, lint, typecheck, 5 of 5 tests, build, audit with 0 vulnerabilities) and GitHub CI passed. The native high-risk review was skipped as agreed in L3. For T8: JavaScript grew from 59 to 92 kB gzipped; consider adding `engines` to package.json.
+- L7. T3 and T4 evidence: lint, typecheck, build and 114 of 114 tests pass, including 300 random full games with a leak search. The live API returned a picture link for all 76 pool characters. Owner review of every pool entry is pending. For T5: the answering side needs an action to ask for a clearer question.
+- L8. T7 scene must be original: own setting, symbols, shapes and colors. No places, props, emblems or drawn characters from any series. Character pictures come only from the API links.

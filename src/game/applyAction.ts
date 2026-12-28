@@ -3,6 +3,7 @@ import {
   canGuess,
   canSurrender,
   claimWinAt,
+  clarificationsLeft,
   openQuestion,
   otherSide,
   requestsLeft,
@@ -46,6 +47,7 @@ const STEPS: readonly Action["type"][] = [
   "answer",
   "dontKnow",
   "requestBetter",
+  "askToClarify",
   "accept",
   "endTurn",
 ];
@@ -89,6 +91,8 @@ function perform(move: Move, action: Action): Verdict {
       return answer(move, action.text);
     case "requestBetter":
       return requestBetter(move, action.text ?? "");
+    case "askToClarify":
+      return askToClarify(move, action.text ?? "");
     case "accept":
       return accept(move);
     case "setCard":
@@ -107,6 +111,8 @@ function perform(move: Move, action: Action): Verdict {
       return setConnected(move, true);
     case "claimWin":
       return claimWin(move);
+    case "abandon":
+      return abandon(move);
     case "tick":
       return tick(move);
     default:
@@ -179,6 +185,21 @@ function requestBetter(move: Move, text: string): Verdict {
   return null;
 }
 
+function askToClarify(move: Move, text: string): Verdict {
+  const { state, side, events } = move;
+  const rejection = outOfTurn(move, "answering");
+  if (rejection) return rejection;
+  if (clarificationsLeft(state) <= 0) return reject("clarify_not_available");
+  if (mentions(text, namesOf(state, state.sides[side].secret))) return reject("names_secret");
+  question(state).clarification = text;
+  closeQuestion(state, "unclear");
+  state.clarifyCount += 1;
+  state.messageCount += 1;
+  events.push({ type: "clarifyRequested", side, text });
+  enter(move, "asking");
+  return null;
+}
+
 function dontKnow(move: Move): Verdict {
   const { state, side, events } = move;
   const rejection = outOfTurn(move, "answering");
@@ -228,6 +249,12 @@ function claimWin(move: Move): Verdict {
   const from = claimWinAt(move.state, move.side);
   if (from === null || move.now < from) return reject("claim_not_available");
   end(move, move.side, "claimed");
+  return null;
+}
+
+function abandon(move: Move): Verdict {
+  if (move.state.mode !== "ai") return reject("ai_games_only");
+  end(move, otherSide(move.side), "abandoned");
   return null;
 }
 
@@ -349,7 +376,7 @@ function enter({ state, now }: Move, phase: Phase): void {
 
 function passTurn(move: Move): void {
   const { state } = move;
-  if (state.turn === state.aiSide && !state.aiLoweredThisTurn && !onlyUnknownAnswers(state)) {
+  if (state.turn === state.aiSide && !state.aiLoweredThisTurn && !nothingLearned(state)) {
     state.aiIdleTurns += 1;
   }
   if (state.aiIdleTurns >= IDLE_AI_TURNS_DRAW) end(move, null, "no_discards");
@@ -357,11 +384,11 @@ function passTurn(move: Move): void {
 }
 
 /** Such a turn gave the AI nothing to discard with, so it doesn't count as idle. */
-function onlyUnknownAnswers(state: GameState): boolean {
+function nothingLearned(state: GameState): boolean {
   const questions = state.history.filter(
     (entry) => entry.type === "question" && entry.turnNumber === state.turnNumber,
   ) as QuestionEntry[];
-  return questions.length > 0 && questions.every((entry) => entry.outcome === "unknown");
+  return questions.length > 0 && questions.every(({ outcome }) => outcome === "unknown" || outcome === "unclear");
 }
 
 function startTurn(move: Move, side: Side): void {
@@ -369,6 +396,7 @@ function startTurn(move: Move, side: Side): void {
   state.turn = side;
   state.turnNumber += 1;
   state.invalidCount = 0;
+  state.clarifyCount = 0;
   state.aiLoweredThisTurn = false;
   events.push({ type: "turnStarted", side, turnNumber: state.turnNumber });
   enter(move, "asking");

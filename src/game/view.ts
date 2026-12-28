@@ -2,6 +2,7 @@ import {
   canGuess,
   canSurrender,
   claimWinAt,
+  clarificationsLeft,
   otherSide,
   requestsLeft,
   sideToAct,
@@ -26,6 +27,7 @@ export function viewFor(state: GameState, side: Side): GameView {
     toAct: sideToAct(state),
     canGuess: canGuess(state, side),
     requestsLeft: requestsLeft(state),
+    clarificationsLeft: clarificationsLeft(state),
     own: {
       secret: own.secret,
       cards: own.positions.map((character, i) => ({ character, down: own.down[i] === true })),

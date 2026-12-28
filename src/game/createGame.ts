@@ -61,6 +61,7 @@ function build(setup: GameSetup, firstTurn: Side, random: Random): GameState {
     history: [],
     messageCount: 0,
     invalidCount: 0,
+    clarifyCount: 0,
     deadline: null,
     aiIdleTurns: 0,
     aiLoweredThisTurn: false,
