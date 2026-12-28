@@ -93,7 +93,7 @@ These are the messages the browser will use. Task T2 writes their exact schemas 
 |---|---|
 | `GET /health` | Tells the hosting that the server and its data work |
 | `GET /api/me` | Who you are, your limits, and the game or room you can return to |
-| `POST /api/games` | Starts a game against the AI or the simple rival |
+| `POST /api/games` | Starts a game against the AI or the simple rival. Also a rematch: with the id of the previous game, the first turn alternates. |
 | `POST /api/rooms` | Creates a room: chat language, timer, call mode, nickname |
 | `POST /api/rooms/:code/join` | Joins a room with a nickname |
 | `/api/auth/*` | Login, handled by Better Auth |
@@ -105,12 +105,14 @@ These are the messages the browser will use. Task T2 writes their exact schemas 
 | `start` | to the server | The admin starts the game |
 | `leave` | to the server | Gives up, or leaves the room before the start |
 | `report` | to the server | Leaves and reports in a friend game. Reports one answer in an AI game. |
-| `rematch` | to the server | Asks for another game with the same person |
+| `rematch` | to the server | Asks your friend for another game. When both ask, the room goes back to choosing. |
 | `rivalChoice` | to the server | After the AI fails: continue with the simple rival, or try again |
 | `game` | to the browser | Your complete view, the chat, the deadline and the state of the rival |
 | `room` | to the browser | Who is here, who has chosen, who the admin is |
 
-Each person has one live connection. A new one replaces the old one.
+Each person has one live connection. A new one replaces the old one. It stays open between games: after `POST /api/games`, the browser sends `watch` with the new game.
+
+A rematch with a friend is a socket message because the friend has to see it and agree. Against the AI nobody has to agree, so it is a new game, with the same checks of limits and budget.
 
 ## Rooms
 
@@ -164,7 +166,7 @@ There is no mute and nobody is banned.
 | Accounts and sessions | What Better Auth needs, the name and the language | Until the account is deleted |
 | Totals | Wins, losses and draws per account | With the account |
 | Daily use | AI games per person and day, and AI cost per day | 30 days |
-| Finished games | Date, mode, result, turns, language and AI cost. No names, chat or characters. | No limit |
+| Finished games | Date, mode, result, turns and language. AI games also have the model, the version of the prompt, the calls, tokens, failures and cost, and whether the simple rival took over. No names, chat or characters. | No limit |
 | Reports | The reported text, encrypted, with the reason and the date | 30 days |
 
 The key that encrypts the reports is a secret of the server and never goes in the database. Encryption protects the text if someone steals the database. We can still read it, and players are told so.
@@ -214,6 +216,8 @@ The server retries twice by itself. Then the player chooses to continue with the
 | Games | Started, finished and left, by mode; time per action; conflicts while saving |
 | AI | Calls, failures, time, tokens, cost of the day, blocked answers |
 | Services | Response time and errors of Redis, SQLite and OpenAI |
+
+Grafana keeps 14 days and shows how things work now. SQLite has what the server needs to decide, such as the AI cost of the day, and what we compare months later, such as two versions of the prompt.
 
 Alerts go by email: the server is down, errors rise, the AI fails, or the daily AI budget is almost gone.
 

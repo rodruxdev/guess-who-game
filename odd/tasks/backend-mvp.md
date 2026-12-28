@@ -41,7 +41,7 @@ Text in quotes is the owner's. The rest is what the owner chose in the interview
 - S20. "the user that sends the message should see a warning and have the chance to edit it or send it. If it's sent, the user that receives the message sees an alert that we think that may be an offensive message and mention that if they want they can leave and report." OpenAI's moderation decides what is flagged.
 - S21. "we need a button for users to actually leave the game because the rival was not playing correctly and at that moment I would like some kind of report for us, but I don't think we can enforce a lot of things." No mute and no bans.
 - S22. "I don't want to save raw messages". Only reported text is saved, encrypted, for 30 days. In AI games, a player can report one answer. Everything else keeps numbers only.
-- S23. Kept: win and loss totals per account, reports for 30 days, and one line per finished game without chat.
+- S23. Kept: win and loss totals per account, reports for 30 days, and one line per finished game without chat. In AI games that line also has the numbers of the AI (L11).
 - S24. "Log in can come last". Google, GitHub and email link. Guests get 1 AI game, and accounts 3 per day.
 - S25. "I would love some monitoring and setting up a monitoring tool for everything." "I would like to spent few or almost nothing around monitoring, but it's fine if for now it's on cloud. I don't want to deal with self hosting that". Grafana Cloud's free plan, with alerts by email.
 
@@ -85,7 +85,7 @@ Tasks of the same step touch different folders and run at the same time, except 
 - [ ] T9 | S6, S21-S23 | worker | `data` (SQLite): reports with encryption and deletion, and finished games
 - [ ] T10 | S20, S22 | worker | `moderation`: OpenAI's check, the warning, the mark, links and sending limits
 - [ ] T11 | S22, S25 | worker | `monitoring`: numbers, traces, logs, dashboards and alerts as files, and the leak test
-- [ ] T12 | S17-S19 | worker | AI in the server's games: retries, the player's choice, and the daily AI budget
+- [ ] T12 | S17-S19, S23 | worker | AI in the server's games: retries, the player's choice, the daily AI budget, and the AI numbers of each finished game
 - [ ] T13 | S16 | with the owner | Run the evals, compare the steps of information, and choose the version and the target
 
 ### Step 4: accounts
@@ -124,3 +124,4 @@ Tasks of the same step touch different folders and run at the same time, except 
 - L8. Prices and limits checked on 2026-12-28 on the pages of each vendor. Railway: about $5 per month with Postgres, hard spending limit. Fly.io: $7.69 plus traffic. Hetzner 1 GB: 6.59 euros with backups; its cheapest plans weren't available. Turso free: 5 GB, 10 million writes per month. Upstash Redis free: 250 MB, 500,000 commands per month. Grafana Cloud free: 14 days, 50 GB of logs, 3 users. On Railway and Fly.io a disk belongs to one running copy, so SQLite as a file means an outage in each update.
 - L9. GPT-6 Luna: $0.10 per million input tokens, $0.01 cached, $0.50 output, with structured outputs. The moderation endpoint is free. A project can have a hard monthly limit. With the brief's 8,000 input and 500 output tokens per call, 150 questions cost about $0.16.
 - L10. From the exploration of the code: the core folders use no browser API, but plain Node can't load them without a build, because of imports without extension. The state is plain JSON, about 3.7 KB at the start. The sides aren't turned around for a second person yet. Friend rooms and login have no screens.
+- L11 (2026-12-28). User: "Do you think that the rematch socket message should be instead a different endpoint or the same endpoint to start a game? And should we save the AI stats in the SQLlite db or just in Grafana?" Agreed ("Yeah, that makes sense"): a rematch with a friend is a socket message, and one against the AI uses `POST /api/games`. The totals of each AI game go in SQLite, and the detail of each call only in Grafana.
