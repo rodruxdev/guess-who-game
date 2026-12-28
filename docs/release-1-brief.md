@@ -151,7 +151,7 @@ Tests before setting the final limits:
 - Chat and menus are regular UI.
 - You can always see the rival's board from behind, with a count of the cards still up. It works the same way against a person or the AI.
 - The rival's cards fall and rise live, but the characters on them are never shown. The server only sends which positions are up or down.
-- Chosen direction: a light interface beside a painted scene that mixes 3D and 2D. It is built in `src/app/` and `src/scene/`, and `design/system.md` describes its rules.
+- Chosen direction: a light interface beside a painted scene that mixes 3D and 2D. It is built in `apps/web/src/app/` and `apps/web/src/scene/`, and `design/system.md` describes its rules.
 - On phones and small tablets, the board fills the screen. A button opens the chat and all other controls, and another closes them. The open chat also covers the whole screen, in portrait and landscape.
 - A lowered card is never enlarged, even if the mouse stays on it.
 - Animations respect the device's reduced-motion setting.

@@ -68,7 +68,7 @@ Tasks of the same step touch different folders and run at the same time, except 
 
 ### Step 1: base
 
-- [ ] T1 | S2, S27 | worker | Move the code into `packages/core` and `apps/web`, with the same behavior, commands, borders and CI | after the plan is merged
+- [x] T1 | S2, S27 | worker | Move the code into `packages/core` and `apps/web`, with the same behavior, commands, borders and CI | PR 25
 - [ ] T2 | S1, S5, S9-S14, S18, S20, S21 | worker | `packages/core/src/protocol`: schemas of every message, error codes, and the interfaces the server folders share | after T1
 - [ ] T3 | S1, S3, S8, S28 | worker | `apps/server` with `/health`, its build and image, and `compose.yaml` with web, server and Redis | after T1
 
@@ -125,3 +125,7 @@ Tasks of the same step touch different folders and run at the same time, except 
 - L9. GPT-6 Luna: $0.10 per million input tokens, $0.01 cached, $0.50 output, with structured outputs. The moderation endpoint is free. A project can have a hard monthly limit. With the brief's 8,000 input and 500 output tokens per call, 150 questions cost about $0.16.
 - L10. From the exploration of the code: the core folders use no browser API, but plain Node can't load them without a build, because of imports without extension. The state is plain JSON, about 3.7 KB at the start. The sides aren't turned around for a second person yet. Friend rooms and login have no screens.
 - L11 (2026-12-28). User: "Do you think that the rematch socket message should be instead a different endpoint or the same endpoint to start a game? And should we save the AI stats in the SQLlite db or just in Grafana?" Agreed ("Yeah, that makes sense"): a rematch with a friend is a socket message, and one against the AI uses `POST /api/games`. The totals of each AI game go in SQLite, and the detail of each call only in Grafana.
+- L12 (2026-12-28). The user merged the plan (pull request 24) without comments, so A1 to A8 stand. "As I didn't worked with sockets before there are some things I might miss, so feel free to explain me things here or ask me if I get things correctly."
+- L13. T1 route: worker, because of the context backstop. The core is shared as TypeScript source, without a build of its own: Vite, Vitest and the future build of the server read it directly. Its tests run in Node instead of a simulated browser, which proves that a server can use it.
+- L14 (2026-12-28). Before T1 changed anything, `npm test` passed in 6 of 7 full runs (697 tests in 41 files). The one failure was in `oneTab.test.tsx`, "blocks the second tab and leaves the first one alone": it looks for the focus before the page sets it. T1 stays a pure move, and this test gets its own fix afterwards.
+- L15 (2026-12-28). T1 evidence: the same 697 tests pass, and the 331 of the core run in Node. Lint, typecheck, build and the 3 browser tests pass. The built site has the same 13 files, and only its CSS lost two classes that no screen uses. The lock file has the same 352 packages and versions. 41 forbidden imports fail in lint and 15 allowed ones pass. Not run: `deploy`, `test:e2e:ci` and the GitHub workflows, where only the path of the report changed. For T3: Node can't run the source of the core directly, because its imports have no extension, so the server needs a build.

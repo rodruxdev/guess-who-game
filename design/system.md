@@ -2,7 +2,7 @@
 
 The user chose the look of their portfolio, `../rodruxdev.github.io`, as the source for the web app. The 3D scene keeps the element colors already used in this repo.
 
-The old light-blue page palette (`#bae6fd` in `tailwind.config.js` and `src/index.css`) and the Outfit font are being replaced at the user's request. Do not use them in new designs.
+The old light-blue page palette (`#bae6fd` in `tailwind.config.js` and `apps/web/src/index.css`) and the Outfit font are being replaced at the user's request. Do not use them in new designs.
 
 The numbers 01 to 04 are design mockups. 04 became the app, and none of them is in the repository anymore. Where this page and the app differ, the app is right.
 
@@ -121,8 +121,8 @@ The portfolio defines no shadows, and flat color blocks do that work. In the app
 
 | Token | Value | Source |
 | --- | --- | --- |
-| `--ease` | `cubic-bezier(0.4, 0.2, 0.2, 1)` | `src/index.css` |
-| `--flip` | `0.5s` | `src/index.css`, `.card` |
+| `--ease` | `cubic-bezier(0.4, 0.2, 0.2, 1)` | `apps/web/src/index.css` |
+| `--flip` | `0.5s` | `apps/web/src/index.css`, `.card` |
 | `--wipe` | `0.4s ease-in-out` | `../rodruxdev.github.io/src/styles/ContactButton.module.css` |
 
 - A tile falls on its hinge in 0.62s with one small bounce and rises in 0.48s (**derived** from `--flip`).
@@ -216,7 +216,7 @@ Both boards have 6 columns and 4 rows, split into four quadrants of 3 by 2 tiles
 
 - The color appears on the slots, the tile backs and the carved front edge, always with its motif. A slim wooden cross divides the board.
 - **A quadrant says nothing about the characters in it.** Tile faces stay neutral.
-- **Symbols in the app** are pictures by JorMxDos, in `src/scene/symbols/symbol-files/`. Without a usable file, an element shows its brush motif from `src/scene/symbols/symbols.ts`: a falling drop and two ripples for water, three balanced stones for earth, two flame tongues for fire, and a gust that carries a leaf for air. The same outlines are used on textures and in SVG. The motifs under Component rules still belong to 01, 02 and 03.
+- **Symbols in the app** are pictures by JorMxDos, in `apps/web/src/scene/symbols/symbol-files/`. Without a usable file, an element shows its brush motif from `apps/web/src/scene/symbols/symbols.ts`: a falling drop and two ripples for water, three balanced stones for earth, two flame tongues for fire, and a gust that carries a leaf for air. The same outlines are used on textures and in SVG. The motifs under Component rules still belong to 01, 02 and 03.
 - **Carved edge:** a band with three motifs for each front quadrant (two on portrait phones), and a small medal with all four in the middle. A wooden boss marks the center of the cross.
 - **Turn marker:** an ochre cloth (`#d9a441`) lies under the board of the side whose turn it is, for both players. The flat board without WebGL has a frame of the same color. Do not use a blue border around a board.
 - **Frames:** natural wood for both players. Yours is pale (`#b98d5d`), the rival's is dark (`#7d553c`). Steps are `#c79d6b` and `#805a42`, base plates `#a67a4c` and `#664737`, inlays `#dcc08d` and `#a98257`.
@@ -225,7 +225,7 @@ Both boards have 6 columns and 4 rows, split into four quadrants of 3 by 2 tiles
 
 ### Painting
 
-- **Source:** the painting code is in `src/scene/paint/`: `sky.ts`, `textures.ts` and `drawings.ts`.
+- **Source:** the painting code is in `apps/web/src/scene/paint/`: `sky.ts`, `textures.ts` and `drawings.ts`.
 - **Ink:** `#3d302b`, a dark brown. Lines are 1 to 2.5px, taper and get thinner with distance. Hard edges have pen strokes and round shapes have an outline.
 - **Paper:** a light grain is multiplied over the whole picture.
 - **Washes:** thin layers with wandering edges and a darker rim, on visible paper.

@@ -77,9 +77,10 @@ if (missing.some(Boolean)) console.log(`Not limited here: ${missing.filter(Boole
 setPriority(constants.priority.PRIORITY_LOW);
 
 const playwright = fileURLToPath(import.meta.resolve("@playwright/test/cli"));
+const web = fileURLToPath(new URL("../apps/web", import.meta.url));
 const [command, ...args] = [
   ...limits,
-  ...[process.execPath, playwright, "test", ...process.argv.slice(2), "--workers=1"],
+  ...[process.execPath, playwright, "test", `--config=${web}`, ...process.argv.slice(2), "--workers=1"],
 ];
 // In a group of its own, so that Ctrl+C reaches it once: from here.
 const tests = spawn(command, args, { stdio: "inherit", detached: true });

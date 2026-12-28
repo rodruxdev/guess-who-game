@@ -7,20 +7,37 @@ How the game is built and which patterns it uses. The app is only a frontend, wi
 The rules of the game don't know that a screen exists. The screen doesn't decide the rules, and it never receives the rival's character before the end.
 A layer in between, the **session**, connects them.
 
+## Packages
+
+One repository with two private npm packages. `npm ci` links them to each other.
+
+| Package | What it has |
+|---|---|
+| `packages/core` | The rules, the characters and the rival. It works without a browser, so a server can use it too. |
+| `apps/web` | The web app: screens, board, texts and session, with its browser tests |
+
+`apps/web` imports the core by its name, such as `@whox-that/core/game`. The list `exports` in `packages/core/package.json` has everything that others can import.
+
+The core has no build of its own. Vite, Vitest and TypeScript read its source files.
+
 ## Modules
 
-An arrow means "imports from". Two things are left out to keep it readable: `app` also uses types from `characters`, and every folder except `scene` can import `src/shared`.
+An arrow means "imports from". Two things are left out to keep it readable: `app` also uses types from `characters`, and every folder except `scene` can import `shared`.
 
 ```mermaid
 graph TD
-  main["main.tsx + App.tsx<br/>puts the pieces together"]
-  app["app<br/>screens and chat"]
-  scene["scene<br/>3D board"]
-  i18n["i18n<br/>ES, PT, EN"]
-  session["session<br/>runs one game"]
-  rival["rival<br/>the opponent"]
-  characters["characters<br/>who is on the cards"]
-  game["game<br/>rules"]
+  subgraph web["apps/web"]
+    main["main.tsx + App.tsx<br/>puts the pieces together"]
+    app["app<br/>screens and chat"]
+    scene["scene<br/>3D board"]
+    i18n["i18n<br/>ES, PT, EN"]
+    session["session<br/>runs one game"]
+  end
+  subgraph core["packages/core"]
+    rival["rival<br/>the opponent"]
+    characters["characters<br/>who is on the cards"]
+    game["game<br/>rules"]
+  end
 
   main --> app
   main --> session
@@ -38,22 +55,33 @@ graph TD
   app -- "limits and types" --> game
 ```
 
+In `packages/core/src`:
+
 | Folder | What it does | Start reading at |
 |---|---|---|
-| `src/game` | Rules: turns, answers, guesses, endings. Plain TypeScript; its only package is zod. | `applyAction.ts` |
-| `src/characters` | One common character format, the draw of 24, and the adapter for the current API. | `character.ts`, `adapter.ts` |
-| `src/rival` | What any opponent must do (`Rival`), and the scripted one. | `rival.ts` |
-| `src/session` | Runs a game: draws cards, calls the rival, keeps the chat, saves and resumes. | `gameSession.ts` |
-| `src/app` | React screens. It only draws what the session gives it. | `GameApp.tsx` |
-| `src/scene` | The 3D board and the flat one for devices without 3D. Knows cards and positions, not rules. | `BoardScene.tsx` |
-| `src/i18n` | Texts and language detection. | `index.ts` |
-| `src/shared` | What several folders use: the list of languages and how to compare words. | `index.ts` |
+| `game` | Rules: turns, answers, guesses, endings. Plain TypeScript; its only package is zod. | `applyAction.ts` |
+| `characters` | One common character format, the draw of 24, and the adapter for the current API. | `character.ts`, `adapter.ts` |
+| `rival` | What any opponent must do (`Rival`), and the scripted one. | `rival.ts` |
+| `shared` | What several folders use: the list of languages and how to compare words. | `index.ts` |
+
+In `apps/web/src`:
+
+| Folder | What it does | Start reading at |
+|---|---|---|
+| `session` | Runs a game: draws cards, calls the rival, keeps the chat, saves and resumes. | `gameSession.ts` |
+| `app` | React screens. It only draws what the session gives it. | `GameApp.tsx` |
+| `scene` | The 3D board and the flat one for devices without 3D. Knows cards and positions, not rules. | `BoardScene.tsx` |
+| `i18n` | Texts and language detection. | `index.ts` |
 
 There are no circular imports. `scene` doesn't import any other folder, and `game` only imports `shared`.
 
-**ESLint enforces these borders** (`eslint.config.js`). Lint fails if a folder imports one it shouldn't, reaches inside another folder instead of using its `index.ts`, or uses the browser in `game`, `characters`, `rival`, `session` or `shared`. The only exception is where the session saves the game.
+**ESLint enforces these borders** (`eslint.config.js`). Lint fails if:
 
-`src/scene` has four groups. Each one imports only from the ones after it:
+- A folder imports one it shouldn't, or reaches inside another folder instead of using its `index.ts`.
+- The core imports from an app, or the web app imports the core with a path instead of its name.
+- The core or `session` uses the browser. The only exception is where the session saves the game.
+
+`scene` has four groups. Each one imports only from the ones after it:
 
 | Group | What it has |
 |---|---|
@@ -136,8 +164,11 @@ The 3D code loads after the first screen. Without WebGL, the same props go to a 
 
 ## Tests
 
+`npm test` runs the tests of both packages.
+
 | Where | What it checks |
 |---|---|
-| `src/**/*.test.ts` | The rules, the rival, the session and the calculations of the board, without a browser. |
-| `src/app/*.test.tsx` | The screens and dialogs, with the flat board. |
-| `e2e` | Three tests in a real browser, with the built game, the 3D board and the real rival: a turn with the mouse, a phone with reload and a second tab, and a whole game with the keyboard. They also check accessibility. |
+| `packages/core/src` | The rules, the characters and the rival. They run in Node, without a browser. |
+| `apps/web/src` | The session, the texts and the calculations of the board, in a simulated browser. |
+| `apps/web/src/app/*.test.tsx` | The screens and dialogs, with the flat board. |
+| `apps/web/e2e` | Three tests in a real browser, with the built game, the 3D board and the real rival: a turn with the mouse, a phone with reload and a second tab, and a whole game with the keyboard. They also check accessibility. |
