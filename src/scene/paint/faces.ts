@@ -46,13 +46,18 @@ export function drawFace(pen: Pen, name: string, picture: HTMLImageElement | nul
   if (!picture) {
     /* the whole card becomes a name card */
     pen.fillStyle = MAT_GROUND;
-    pen.beginPath();
-    pen.roundRect(WINDOW.x, WINDOW.y, WINDOW.width, FACE.height - WINDOW.y * 2, 8);
+    const shape = () => {
+      pen.beginPath();
+      pen.roundRect(WINDOW.x, WINDOW.y, WINDOW.width, FACE.height - WINDOW.y * 2, 8);
+    };
+    shape();
     pen.fill();
     for (let i = 0; i < 5; i++) {
       const y = 50 + i * 62;
       dryStroke(pen, [26, y], [236, y - 8], 34, "#fff6e0", 0.3, 9 + i, 4);
     }
+    // The strokes above have left their own path.
+    shape();
     outline(pen, 3.5, INK, 0.8);
     pen.fillStyle = INK;
     for (const y of [52, FACE.height - 56]) pen.fillRect(FACE.width / 2 - 32, y, 64, 4);

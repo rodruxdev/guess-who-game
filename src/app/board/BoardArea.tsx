@@ -7,10 +7,19 @@ import type { GameBoardProps } from "./GameBoard";
 /* The scene is large, so the text of the first screen never waits for it. */
 const GameBoard = lazy(() => import("./GameBoard"));
 
-class BoardBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+interface BoundaryProps {
+  fallback: ReactNode;
+  onFail: () => void;
+  children: ReactNode;
+}
+
+class BoardBoundary extends Component<BoundaryProps, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
+  }
+  componentDidCatch() {
+    this.props.onFail();
   }
   render() {
     return this.state.failed ? this.props.fallback : this.props.children;
@@ -31,22 +40,25 @@ function BoardFailed() {
 
 interface Props extends GameBoardProps {
   className: string;
-  /** Something covers the board, or it is only decoration. */
-  isInert: boolean;
+  /** By the chat, on a small screen. */
+  isCovered: boolean;
 }
 
 /** One board for every screen, so the camera travels instead of starting again. */
-export function BoardArea({ className, isInert, ...props }: Props) {
+export function BoardArea({ className, isCovered, ...props }: Props) {
   const { t } = useTranslation();
   const [isReady, setReady] = useState(false);
+  const [hasFailed, setFailed] = useState(false);
+  // Before and after a game the board is only decoration, but not its button to reload.
+  const isDecoration = !hasFailed && (props.view === null || props.view.phase === "ended");
   return (
     <section
       aria-label={t("board.region")}
-      aria-hidden={props.view === null}
-      inert={isInert}
+      aria-hidden={isDecoration && props.view === null}
+      inert={isDecoration || isCovered}
       className={`relative min-h-0 min-w-0 overflow-hidden bg-sky ${className}`}
     >
-      <BoardBoundary fallback={<BoardFailed />}>
+      <BoardBoundary fallback={<BoardFailed />} onFail={() => setFailed(true)}>
         <Suspense fallback={null}>
           <GameBoard {...props} onReady={() => setReady(true)} />
         </Suspense>

@@ -1,8 +1,8 @@
+import filesHere from "./symbolFilesHere";
 import { ELEMENT_KINDS, type ElementKind } from "./symbols";
 
 /** See symbol-files/README.md. Tests use the symbols of the game, so they never load pictures. */
-const files: Record<string, string> =
-  import.meta.env.MODE === "test" ? {} : (await import("./symbolFilesHere")).default;
+const files: Record<string, string> = import.meta.env.MODE === "test" ? {} : filesHere;
 
 export function symbolUrls(found: Record<string, string>): Partial<Record<ElementKind, string>> {
   const urls: Partial<Record<ElementKind, string>> = {};
