@@ -295,6 +295,7 @@ function guess(move: Move, character: string): Verdict {
     return reject(theirTurn ? "not_your_turn" : "wrong_phase");
   }
   if (!state.characters.includes(character)) return reject("unknown_character");
+  closeAnswered(state);
   const correct = state.sides[otherSide(side)].secret === character;
   // A guess is a move, not a chat message, so it doesn't use up the message limit.
   state.history.push({
@@ -327,10 +328,20 @@ function setCard({ state, side, events }: Move, position: number, down: boolean)
   return null;
 }
 
+/** At any step of your own turn: some players talk in a call and don't use the chat. */
 function endTurn(move: Move): Verdict {
-  const rejection = outOfTurn(move, "lowering");
-  if (!rejection) passTurn(move);
-  return rejection;
+  const { state, side } = move;
+  if (state.phase === "choosing") return reject("wrong_phase");
+  // While the other side answers, or on its turn, there is nothing of yours to end.
+  if (state.turn !== side || sideToAct(state) !== side) return reject("not_your_turn");
+  closeAnswered(state);
+  passTurn(move);
+  return null;
+}
+
+/** Going on with the turn without accepting the answer accepts it. */
+function closeAnswered(state: Mutable<GameState>): void {
+  if (state.phase === "reviewing") closeQuestion(state, "accepted");
 }
 
 /** Rejects a step taken in another phase or by the side that isn't expected to act. */

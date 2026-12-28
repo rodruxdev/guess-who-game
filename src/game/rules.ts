@@ -50,11 +50,8 @@ export function claimWinAt(state: GameState, side: Side): number | null {
 }
 
 /**
- * On your turn, or once you accepted the answer if one card is left. The brief
- * doesn't say the guess must be that card, so any character is allowed.
+ * On your turn, before or after your question, whatever the cards still up.
+ * Not while the other side answers. Any character is allowed.
  */
-export function canGuess(state: GameState, side: Side): boolean {
-  if (state.turn !== side) return false;
-  if (state.phase === "asking") return true;
-  return state.phase === "lowering" && upCount(state.sides[side]) === 1;
-}
+export const canGuess = (state: GameState, side: Side): boolean =>
+  state.turn === side && sideToAct(state) === side;

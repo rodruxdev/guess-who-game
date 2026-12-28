@@ -28,7 +28,7 @@ export function stepOf(view: GameView, error: SessionSnapshot["error"]): Step {
     }
     if (view.phase === "answering") return isRetry ? "waitBetter" : "waitAnswer";
     if (view.phase === "reviewing") return "review";
-    return view.canGuess ? "lastCard" : "lower";
+    return view.own.upCount === 1 ? "lastCard" : "lower";
   }
   if (view.phase === "asking") return "rivalThinks";
   if (view.phase === "answering") return isRetry ? "answerBetter" : "answer";

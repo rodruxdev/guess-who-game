@@ -165,7 +165,7 @@ export async function playFullGame(session: GameSession, random: () => number) {
           await act(session, { type: "setCard", position, down: true });
         }
       }
-      if (session.getSnapshot().view?.canGuess) await guess();
+      if (session.getSnapshot().view?.own.upCount === 1) await guess();
       else await act(session, { type: "endTurn" });
     } else {
       const own = characters.find(({ id }) => id === view.own.secret)!;

@@ -54,10 +54,19 @@ describe("on a small screen", () => {
     expect(within(screen.getByRole("log")).getByText("Is your character bald?")).toBeVisible();
   });
 
+  it("can end the turn or guess from the board, without opening the chat", async () => {
+    const { user } = await openGame({ small: true });
+    expect(button("End turn")).toBeVisible();
+    await user.click(button("Make a guess"));
+    await user.click(button("Cancel"));
+    await user.click(button("End turn"));
+    expect(await screen.findByRole("button", { name: /Answer the rival/ })).toBeVisible();
+  });
+
   it("only closes the dialog with Escape when one is open over the chat", async () => {
     const { user } = await openGame({ small: true });
     await openChat(user);
-    await user.click(button("Make a guess"));
+    await user.click(within(screen.getByRole("region", { name: "Chat" })).getByRole("button", { name: "Make a guess" }));
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(chat()).toBeVisible();

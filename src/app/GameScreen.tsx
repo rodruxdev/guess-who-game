@@ -144,6 +144,16 @@ export function GameScreen({ session, snapshot, view, isSmall, isChatOpen, onCha
       {t("action.endTurn")}
     </Button>
   );
+  const guessButton = (
+    <Button
+      key="guess"
+      look="outline"
+      className="min-h-12"
+      onClick={() => openGuess(characters.map(({ id }) => id))}
+    >
+      {t("action.guess")}
+    </Button>
+  );
   const guessLastButton = lastUp && (
     <Button
       key="last"
@@ -167,13 +177,16 @@ export function GameScreen({ session, snapshot, view, isSmall, isChatOpen, onCha
       case "ask":
       case "askAgain":
         return (
-          <Button look="outline" onClick={() => openGuess(characters.map(({ id }) => id))}>
-            {t("action.guess")}
-          </Button>
+          <>
+            {guessButton}
+            {endTurnButton("outline")}
+          </>
         );
       case "review":
         return (
           <>
+            {guessButton}
+            {endTurnButton("outline")}
             <Button key="better" look="outline" onClick={once(() => send({ type: "requestBetter" }))}>
               {t("action.better", { count: view.requestsLeft })}
             </Button>
@@ -193,7 +206,10 @@ export function GameScreen({ session, snapshot, view, isSmall, isChatOpen, onCha
           );
         }
         return step === "lower" ? (
-          endTurnButton("primary")
+          <>
+            {guessButton}
+            {endTurnButton("primary")}
+          </>
         ) : (
           <>
             {endTurnButton("outline")}
@@ -237,11 +253,17 @@ export function GameScreen({ session, snapshot, view, isSmall, isChatOpen, onCha
 
   /** The board's own buttons on a small screen. The first one is the next step. */
   const boardButtons = (): ReactNode => {
+    const canSkip = ["ask", "askAgain", "review"].includes(step);
     const isMain = !["lower", "lastCard", "failed"].includes(step);
     const isWaiting = ["waitAnswer", "waitBetter", "rivalThinks", "rivalLowers"].includes(step);
     return (
       <>
-        {step === "lower" && endTurnButton("primary")}
+        {step === "lower" && (
+          <>
+            {endTurnButton("primary")}
+            {guessButton}
+          </>
+        )}
         {step === "lastCard" && (
           <>
             {guessLastButton}
@@ -252,7 +274,8 @@ export function GameScreen({ session, snapshot, view, isSmall, isChatOpen, onCha
         <Button
           key="chat"
           look={isMain && !isWaiting ? "primary" : "outline"}
-          className="min-h-12"
+          // With two more buttons, the main one takes its own line on a portrait phone.
+          className={canSkip ? "min-h-12 basis-full! land:basis-auto!" : "min-h-12"}
           data-next={isMain || undefined}
           onClick={() => onChatOpen(true)}
         >
@@ -269,6 +292,12 @@ export function GameScreen({ session, snapshot, view, isSmall, isChatOpen, onCha
             </>
           )}
         </Button>
+        {canSkip && (
+          <>
+            {guessButton}
+            {endTurnButton("outline")}
+          </>
+        )}
       </>
     );
   };

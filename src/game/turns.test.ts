@@ -51,8 +51,8 @@ describe("asking and answering", () => {
       .rejects("rival", guess, "not_your_turn")
       .rejects("rival", answer, "wrong_phase")
       .rejects("player", { type: "accept" }, "wrong_phase")
-      .rejects("player", { type: "endTurn" }, "wrong_phase")
       .do("player", ask)
+      .rejects("player", { type: "endTurn" }, "not_your_turn")
       .rejects("player", answer, "not_your_turn")
       .rejects("player", { type: "dontKnow" }, "not_your_turn")
       .rejects("player", guess, "wrong_phase")
@@ -62,6 +62,27 @@ describe("asking and answering", () => {
       .do("player", { type: "accept" })
       .rejects("rival", { type: "endTurn" }, "not_your_turn");
     game.rejects("player", { type: "dance" } as never, "unknown_action");
+  });
+
+  it("can end without a question, for players who talk outside the chat", () => {
+    const game = started().do("player", { type: "endTurn" });
+    expect(game.events).toEqual([{ type: "turnStarted", side: "rival", turnNumber: 2 }]);
+    expect(viewFor(game.state, "player")).toMatchObject({
+      phase: "asking",
+      turn: "rival",
+      messageCount: 0,
+      history: [],
+    });
+    expect(viewFor(game.state, "player").own.missedTurns).toBe(0);
+  });
+
+  it("can end right after the answer, which accepts it", () => {
+    const game = started().do("player", ask).do("rival", answer).do("player", { type: "endTurn" });
+    expect(viewFor(game.state, "player")).toMatchObject({
+      phase: "asking",
+      turn: "rival",
+      history: [{ outcome: "accepted" }],
+    });
   });
 
   it("rejects empty questions and answers", () => {
@@ -167,16 +188,21 @@ describe("guessing", () => {
     expect(viewFor(game.state, "player").messageCount).toBe(0);
   });
 
-  it("is allowed right after the answer only with one card left", () => {
+  it("is allowed after the answer with any number of cards up, and ends the turn when wrong", () => {
     const guess = { type: "guess", character: "id-03" } as const;
-    const game = started();
-    for (let i = 0; i < 22; i++) game.do("player", { type: "setCard", position: i, down: true });
-    game.round().rejects("player", guess, "wrong_phase");
-    expect(viewFor(game.state, "player").canGuess).toBe(false);
-    game.do("player", { type: "setCard", position: 22, down: true });
-    expect(viewFor(game.state, "player").canGuess).toBe(true);
+    const game = started().round();
+    expect(viewFor(game.state, "player")).toMatchObject({ phase: "lowering", canGuess: true });
     game.rejects("rival", guess, "not_your_turn").do("player", guess);
     expect(viewFor(game.state, "player")).toMatchObject({ phase: "asking", turn: "rival" });
+  });
+
+  it("accepts the answer when it comes before accepting it", () => {
+    const game = started().do("player", ask).do("rival", answer);
+    expect(viewFor(game.state, "player").canGuess).toBe(true);
+    game.do("player", { type: "guess", character: "id-00" });
+    const { result, history } = viewFor(game.state, "player");
+    expect(result).toEqual({ winner: "player", reason: "correct_guess" });
+    expect(history[0]).toMatchObject({ type: "question", outcome: "accepted" });
   });
 });
 

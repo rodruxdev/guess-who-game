@@ -34,6 +34,34 @@ describe("a full turn", () => {
     await waitFor(() => expect(status()).toHaveTextContent("Your turn"));
   });
 
+  it("can end the turn without writing in the chat", async () => {
+    const { user } = await openGame();
+    await user.click(button("End turn"));
+    expect(await within(chat()).findByText("Is your character bald?")).toBeVisible();
+    expect(status()).toHaveTextContent("Rival's turn");
+  });
+
+  it("can end the turn instead of accepting the answer", async () => {
+    const { user } = await openGame();
+    await send(user, "Your question", "Is it female?");
+    await screen.findByRole("button", { name: "Accept answer" });
+    await user.click(button("End turn"));
+    expect(await within(chat()).findByText("Is your character bald?")).toBeVisible();
+  });
+
+  it.each(["before", "after"])("can guess %s accepting the answer, and a wrong guess ends the turn", async (when) => {
+    const { user, storage } = await openGame();
+    await send(user, "Your question", "Is it female?");
+    const accept = await screen.findByRole("button", { name: "Accept answer" });
+    if (when === "after") await user.click(accept);
+    await user.click(button("Make a guess"));
+    const wrong = someoneElse(storage).name;
+    await user.click(screen.getByRole("radio", { name: new RegExp(`^${wrong}`) }));
+    await user.click(button(`Guess ${wrong}`));
+    expect(await within(chat()).findByText("Is your character bald?")).toBeVisible();
+    expect(status()).toHaveTextContent("Rival's turn");
+  });
+
   it("shows that the rival is typing and closes the field meanwhile", async () => {
     const { user } = await openGame({ rival: plainRival({ answer: () => new Promise(() => {}) }) });
     await send(user, "Your question", "Is it female?");
