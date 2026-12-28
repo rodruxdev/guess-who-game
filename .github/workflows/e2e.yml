@@ -1,0 +1,36 @@
+name: Browser tests
+
+# Runs only when the "run-e2e" label is added to a pull request, to save CI minutes.
+# New commits and merges don't start it. To run it again, remove the label and add it back.
+on:
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    if: github.event.label.name == 'run-e2e'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci --ignore-scripts
+      # Only Chromium without a window, and the system packages it needs.
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run test:e2e:ci
+      # The report includes the trace of each failed test.
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: playwright-report
+          if-no-files-found: ignore
+          retention-days: 5

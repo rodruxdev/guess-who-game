@@ -39,7 +39,8 @@ export function HomeScreen({ language, canResume, onLanguage, onStart, onResume 
               key={option}
               type="button"
               lang={option}
-              aria-label={TRANSLATIONS[option].languageName}
+              // Starts with the text that is shown, so saying it also works with voice control.
+              aria-label={`${option}, ${TRANSLATIONS[option].languageName}`}
               aria-pressed={option === language}
               onClick={() => onLanguage(option)}
               className="min-h-11 min-w-11 border-b-3 border-transparent text-muted uppercase hover:text-ink aria-pressed:border-orange aria-pressed:text-ink"

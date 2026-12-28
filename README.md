@@ -42,10 +42,20 @@ Open the address that Vite prints. It ends in `/guess-who-game/`. The names are 
 | `npm test` | Runs the tests once |
 | `npm run test:watch` | Runs the tests on every change |
 | `npm run coverage` | Runs the tests with a coverage report |
+| `npm run test:e2e` | Builds the game and plays it in a real browser, with limits so the computer stays usable |
+| `npm run test:e2e:ci` | The same without limits; it only runs in CI |
 | `npm run deploy` | Publishes `dist` to GitHub Pages; build first |
 
-GitHub Actions runs lint, type check, tests and build only when you add the `run-ci` label to a pull request.
-New commits and merges don't start it. To run it again, remove the label and add it back.
+The browser tests in `e2e` play on the real 3D board against the real rival, and check accessibility. Before the first run, install their browser. The variable keeps the browsers that other projects use:
+
+```sh
+PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright install --only-shell chromium
+```
+
+GitHub Actions runs lint, type check, tests and build only when you add the `run-ci` label to a pull request, and the browser tests only with the `run-e2e` label.
+New commits and merges don't start them. To run one again, remove its label and add it back.
+
+[`CLAUDE.md`](CLAUDE.md) has the agreements for working on this project.
 
 ## Change it
 
