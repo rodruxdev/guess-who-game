@@ -15,7 +15,6 @@ export const RIVAL_GRID: Grid = { cols: 6, rows: 4 };
 export const RIVAL_SCALE = 0.66;
 /** Height of a board from its plate to the lowest step. */
 export const SKIRT = 0.5;
-export const PLAYER_RISER = 0.5;
 export const PLAYER_LEAN = 0.2;
 export const RIVAL_LEAN = 0.12;
 
@@ -27,6 +26,12 @@ const MARGIN = 0.2;
 export function gridFor(layout: BoardLayout): Grid {
   return layout === "portrait" ? { cols: 4, rows: 6 } : { cols: 6, rows: 4 };
 }
+
+/**
+ * Height of a step between two rows of the player's cards. A higher step shows more of
+ * the lowered cards behind a standing one. On phones it would make the cards smaller.
+ */
+export const riserFor = (layout: BoardLayout): number => (layout === "desktop" ? 0.75 : 0.5);
 
 /** The layout that fits a container. The caller may choose another one. */
 export function pickLayout(width: number, height: number): BoardLayout {
@@ -105,6 +110,6 @@ export function placements(layout: BoardLayout): { player: Placement; rival: Pla
   if (layout === "landscape")
     return { player: { x: 2.25, y: 0.66, z: 0.9 }, rival: { x: -4.05, y: 1.1, z: -0.5 } };
   if (layout === "portrait")
-    return { player: { x: 0, y: 0.66, z: 1.85 }, rival: { x: 0, y: 1.5, z: -6.65 } };
-  return { player: { x: 0, y: 0.66, z: 2.6 }, rival: { x: 0, y: 1.5, z: -6.05 } };
+    return { player: { x: 0, y: 0.66, z: 1.85 }, rival: { x: 0, y: 1.8, z: -6.65 } };
+  return { player: { x: 0, y: 0.66, z: 2.6 }, rival: { x: 0, y: 2, z: -6.05 } };
 }

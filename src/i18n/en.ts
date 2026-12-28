@@ -3,6 +3,7 @@ export const en = {
   languageGroup: "Language",
   board: {
     region: "Board",
+    loading: "Setting up the board…",
     yours: "Your cards",
     cardUp: "{{name}}, up",
     cardDown: "{{name}}, down",

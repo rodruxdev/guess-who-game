@@ -8,8 +8,8 @@ import {
   cellOf,
   gridFor,
   pickLayout,
-  PLAYER_RISER,
   quadrantOf,
+  riserFor,
   RIVAL_GRID,
   rivalQuadrantOf,
 } from "./layout";
@@ -57,7 +57,7 @@ describe("board measures", () => {
     "gives every lowered card on the %s board its own place",
     (layout) => {
       const grid = gridFor(layout);
-      const board = boardMetrics(grid, PLAYER_RISER);
+      const board = boardMetrics(grid, riserFor(layout));
       for (const position of all) {
         const { col, row } = cellOf(position, grid);
         const { x, z } = board.hinge(position);

@@ -23,6 +23,12 @@ didn't come from the API and were filled in from general knowledge of the series
 
 `"unknown"` means nobody knows yet. An empty list means the character has none.
 
+## When a picture is broken
+
+If the picture server has no real picture for a character, add `"useNameCard": true` to its
+entry in `avatar/pool.json`. The card then shows the name, and nobody asks for the picture.
+All 76 links were checked on 2026-12-27; only Yugoda's was broken.
+
 ## Adding a set
 
 Write an adapter that implements `CharacterSetAdapter`. `testing/inventedAdapter.ts` is a small example.

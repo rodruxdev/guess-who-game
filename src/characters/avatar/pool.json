@@ -864,6 +864,7 @@
     "name": "Yugoda",
     "reviewed": false,
     "toReview": ["kind", "ageGroup", "facialHair"],
+    "useNameCard": true,
     "attributes": {
       "kind": "human",
       "gender": "female",

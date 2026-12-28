@@ -1,24 +1,36 @@
-# Guess Who Game
+# Tilefall
 
-A browser version of the classic "Guess Who?" board game with characters from *Avatar: The Last Airbender*, built with React, TypeScript and Vite. The current game is a single board in Spanish: pick your character, start, and flip down the cards you rule out. Questions and answers happen outside the app.
+A browser game about guessing characters. You and your rival each pick one of the same 24 characters in secret. You take turns asking questions, lower the cards that don't fit, and guess before your rival does.
 
-A new version with a rival, chat and three languages is in progress:
+The board is a 3D scene drawn for this game. It works on desktop and phones, in Spanish, Portuguese and English, with a mouse, touch or keyboard.
 
-- Brief: [`docs/release-1-brief.md`](docs/release-1-brief.md)
-- Plan: [`odd/tasks/frontend-release-1.md`](odd/tasks/frontend-release-1.md)
+## What works
+
+- A full game against a **scripted rival**: questions, answers, guesses, surrender, draws and rematches. The rival follows a script in your browser. It is not a real AI yet, so it only understands questions about looks, home, abilities and similar facts.
+- An unfinished game stays in your browser. You can continue it within 24 hours.
+- Without WebGL, a flat board replaces the 3D scene. Without pictures, the cards show names.
+
+## Coming soon
+
+These buttons only explain that they are not ready:
+
+- Playing with a friend, and room codes
+- Signing in
+
+A real AI rival needs a server and is planned for later. See the [brief](docs/release-1-brief.md) and the [plan](odd/tasks/frontend-release-1.md).
+
+The rival's character is saved in your browser with the game, so anyone who opens the browser's tools can find it. Moving the game to a server will fix that.
 
 ## Run it
 
-You need the current Node.js LTS (or Node.js 24.15 or later in the 24 line).
+You need Node.js 22.22.2 or later in the 22 line, 24.15 or later in the 24 line, or 26 or later.
 
 ```sh
 npm ci --ignore-scripts
 npm run dev
 ```
 
-Then open the address Vite prints, which ends in `/guess-who-game/`. Characters load from a third-party API, so you need an internet connection.
-
-## Scripts
+Open the address that Vite prints. It ends in `/guess-who-game/`. The names are in this repository, but the pictures need an internet connection.
 
 | Command | What it does |
 |---|---|
@@ -34,6 +46,29 @@ Then open the address Vite prints, which ends in `/guess-who-game/`. Characters 
 
 Pull requests and pushes to `main` run lint, type check, tests and build on GitHub Actions.
 
+## Change it
+
+- **Title:** `src/app/title.ts` is the only place with the name of the game.
+- **Texts:** `src/i18n` has one file for each language. The type check fails if a text is missing.
+- **Characters:** a character set is an adapter that turns any source into one common format.
+  1. Write an adapter that implements `CharacterSetAdapter`. `src/characters/testing/inventedAdapter.ts` is a small example.
+  2. Give it at least 24 characters.
+  3. Use it in `src/App.tsx` instead of `createAvatarAdapter()`.
+
+  [`src/characters/README.md`](src/characters/README.md) explains how to review the characters and what to do when a picture is broken.
+- **Rival:** another rival implements `Rival` in `src/rival/rival.ts` and also goes in `src/App.tsx`.
+
+| Folder | What it has |
+|---|---|
+| `src/game` | The rules, without any interface |
+| `src/rival` | The scripted rival |
+| `src/session` | A game in progress: rival, chat and saving |
+| `src/characters` | The common format and the character set |
+| `src/scene` | The 3D board and the flat one |
+| `src/app` | Screens, chat and dialogs |
+
 ## Unofficial fan project
 
-This is an unofficial fan project. It is not affiliated with, endorsed by or sponsored by the owners of *Avatar: The Last Airbender*. The character data and pictures come from the third-party [Last Airbender API](https://last-airbender-api.fly.dev/) and belong to their respective owners. They are not covered by this repository's [license](LICENSE).
+The characters come from *Avatar: The Last Airbender*. This project is not affiliated with, endorsed by or sponsored by its owners. Character names and pictures belong to their owners. The picture links come from the third-party [Last Airbender API](https://last-airbender-api.fly.dev/), and your browser loads the pictures from the wiki that hosts them. None of them are covered by this repository's [license](LICENSE).
+
+The title, board, scene and symbols were made for this game.

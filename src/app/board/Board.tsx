@@ -14,6 +14,11 @@ export interface BoardProps {
   onToggleCard: (position: number) => void;
 }
 
+interface Props extends BoardProps {
+  /** The board can be seen and used. */
+  onReady: () => void;
+}
+
 const EMPTY_CARDS = Array.from({ length: CARD_COUNT }, (_, position) => ({
   id: String(position),
   name: "?",
@@ -25,7 +30,7 @@ const ALL: ReadonlySet<number> = new Set(EMPTY_CARDS.keys());
 const NONE: ReadonlySet<number> = new Set();
 
 /** Turns the player's view into the props of the scene. Loaded apart from the first screen. */
-export default function Board({ view, characters, picked, isSmall, onToggleCard }: BoardProps) {
+export default function Board({ view, characters, picked, isSmall, onToggleCard, onReady }: Props) {
   const { t } = useTranslation();
   const reducedMotion = useReducedMotion();
   const { width, height } = useWindowSize();
@@ -66,6 +71,7 @@ export default function Board({ view, characters, picked, isSmall, onToggleCard 
       layout={isSmall ? pickLayout(width, height) : "desktop"}
       reducedMotion={reducedMotion}
       strings={strings}
+      onReady={onReady}
     />
   );
 }

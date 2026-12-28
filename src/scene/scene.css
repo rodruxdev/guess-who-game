@@ -137,14 +137,12 @@
   background: linear-gradient(#805a42, #5f4233);
 }
 
-[data-turn="player"] .gw-tray--player {
-  outline: 5px solid #0c45ad;
-  outline-offset: 1px;
-}
-
+/* The same ochre as the cloth in the 3D scene: TURN_CLOTH in palette.ts. */
+[data-turn="player"] .gw-tray--player,
 [data-turn="rival"] .gw-tray--rival {
-  outline: 5px solid #ff702e;
+  outline: 5px solid #d9a441;
   outline-offset: 1px;
+  box-shadow: 0 0 0 8px var(--ink);
 }
 
 [data-layout="portrait"] .gw-tray--player {
@@ -250,7 +248,8 @@
   grid-template-rows: minmax(0, 1fr) auto;
   padding: 7% 5%;
   color: var(--surface);
-  background: var(--slot);
+  /* dark enough for the white name on every color */
+  background: color-mix(in srgb, var(--slot) 82%, #000);
 }
 
 .gw-card__gone {

@@ -66,7 +66,7 @@ export function HomeScreen({ language, canResume, onLanguage, onStart, onResume 
         <div className="grid gap-3">
           {canResume && (
             <div className="grid gap-1.5">
-              <Button look="blue" className="min-h-13 text-lg" aria-describedby={continueId} onClick={onResume}>
+              <Button look="primary" className="min-h-14 text-xl" aria-describedby={continueId} onClick={onResume}>
                 {t("home.continue")}
               </Button>
               <p id={continueId} className="text-[15px] text-muted">
@@ -75,8 +75,9 @@ export function HomeScreen({ language, canResume, onLanguage, onStart, onResume 
             </div>
           )}
           <Button
-            look="primary"
-            className="min-h-14 text-xl"
+            // A new game replaces the unfinished one, so continuing it is the main action.
+            look={canResume ? "outline" : "primary"}
+            className={canResume ? "min-h-12 text-lg" : "min-h-14 text-xl"}
             aria-describedby={noteId}
             onClick={() => (canResume ? setOpen("replace") : onStart())}
           >
@@ -104,7 +105,7 @@ export function HomeScreen({ language, canResume, onLanguage, onStart, onResume 
                 spellCheck={false}
                 className="min-h-12 w-full min-w-0 rounded-md border-2 border-edge bg-white px-3.5 placeholder:text-hint"
               />
-              <Button look="outline" type="submit">
+              <Button look="outline" type="submit" className="flex-none">
                 {t("home.join")}
               </Button>
             </div>
@@ -122,10 +123,10 @@ export function HomeScreen({ language, canResume, onLanguage, onStart, onResume 
           onClose={close}
           actions={
             <>
-              <Button look="outline" onClick={close}>
+              <Button look="primary" onClick={close}>
                 {t("action.cancel")}
               </Button>
-              <Button look="primary" onClick={onStart}>
+              <Button look="outline" onClick={onStart}>
                 {t("replace.confirm")}
               </Button>
             </>

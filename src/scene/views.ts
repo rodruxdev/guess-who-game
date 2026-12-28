@@ -7,7 +7,7 @@ import {
   gridFor,
   placements,
   PLAYER_LEAN,
-  PLAYER_RISER,
+  riserFor,
   RIVAL_GRID,
   RIVAL_LEAN,
   RIVAL_SCALE,
@@ -24,7 +24,7 @@ function boardPoints(layout: BoardLayout, owner: "player" | "rival", crop: numbe
   const own = owner === "player";
   const { width, depth, hinge } = boardMetrics(
     own ? gridFor(layout) : RIVAL_GRID,
-    own ? PLAYER_RISER : 0,
+    own ? riserFor(layout) : 0,
   );
   const lean = own ? PLAYER_LEAN : RIVAL_LEAN;
   const scale = own ? 1 : RIVAL_SCALE;
@@ -50,6 +50,9 @@ function boardPoints(layout: BoardLayout, owner: "player" | "rival", crop: numbe
   return points;
 }
 
+/** Part of the front edge that may leave the screen, so the cards can be larger. */
+const GAME_CROP: Record<BoardLayout, number> = { desktop: 0.4, portrait: 1.05, landscape: 0.9 };
+
 interface ViewInput {
   view: CameraView;
   layout: BoardLayout;
@@ -71,9 +74,9 @@ export function viewPose({ view, layout, width, height, insets }: ViewInput): Ca
   if (view === "choose")
     return frame({
       ...input,
-      points: boardPoints(layout, "player", layout === "desktop" ? 0 : 0.9),
+      points: boardPoints(layout, "player", layout === "desktop" ? 0.2 : 0.9),
       direction: new Vector3(layout === "desktop" ? 0.04 : 0, 0.95, 1),
-      margin: 0.02,
+      margin: 0.005,
     });
   if (layout === "desktop" && width >= height)
     return frame({
@@ -85,10 +88,10 @@ export function viewPose({ view, layout, width, height, insets }: ViewInput): Ca
   return frame({
     ...input,
     points: [
-      ...boardPoints(layout, "player", layout === "desktop" ? 0.2 : 0.9),
+      ...boardPoints(layout, "player", GAME_CROP[layout]),
       ...boardPoints(layout, "rival", 0),
     ],
     direction: new Vector3(0, layout === "portrait" ? 1.02 : 0.95, 1),
-    margin: 0.015,
+    margin: layout === "landscape" ? 0.015 : 0.002,
   });
 }

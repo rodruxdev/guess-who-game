@@ -43,6 +43,16 @@ describe("a full turn", () => {
     expect(screen.getByRole("textbox")).toHaveAttribute("placeholder", "Wait for the answer");
   });
 
+  it("keeps the focus in the chat while the rival thinks", async () => {
+    const playTurn = () => new Promise(() => {});
+    const { user } = await openGame({ rival: plainRival({ playTurn }) });
+    await send(user, "Your question", "Is it female?");
+    await user.click(await screen.findByRole("button", { name: "Accept answer" }));
+    await user.click(button("End turn"));
+    expect(status()).toHaveTextContent("The rival is choosing what to do.");
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
+  });
+
   it("asks for a better answer twice, with the count, and then moves on", async () => {
     const { user } = await openGame();
     await send(user, "Your question", "Is it female?");
@@ -215,6 +225,32 @@ describe("when something fails", () => {
     await openGame({ adapter });
     expect(await card("ExtraC")).toHaveTextContent("ExtraC");
     expect(document.querySelector("img")).toBeNull();
+  });
+});
+
+describe("dialogs that can lose something", () => {
+  /** The first button gets the focus, and only one is in the main color. */
+  const expectSafe = (safe: string, risky: string) => {
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByRole("button", { name: safe })).toHaveFocus();
+    expect(dialog.getByRole("button", { name: safe })).toHaveClass("bg-orange");
+    expect(dialog.getByRole("button", { name: risky })).not.toHaveClass("bg-orange");
+  };
+
+  it("make the safe choice the main one", async () => {
+    const { user } = await openGame({ first: "rival" });
+    for (let i = 0; i < 5; i++) {
+      await waitFor(() => expect(button("I don't know")).toBeVisible());
+      await user.click(button("I don't know"));
+    }
+    await user.click(await screen.findByRole("button", { name: "Surrender" }));
+    expectSafe("Keep playing", "Yes, surrender");
+    await user.click(button("Keep playing"));
+    await user.click(button("Leave"));
+    expectSafe("Keep playing", "Leave");
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Leave" }));
+    await user.click(button(/Play against the AI/));
+    expectSafe("Cancel", "Delete it and start");
   });
 });
 

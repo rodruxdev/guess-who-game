@@ -131,7 +131,7 @@ The portfolio defines no shadows, and flat color blocks do that work. In the app
 
 ## Component rules
 
-- **Main action:** orange block, black text, 8px corners, 48px high. Show one per step.
+- **Main action:** orange block, black text, 8px corners, 48px high. Show one per step. When an action can lose something, such as leaving or surrendering, the safe choice is the orange one and comes first.
 - **Second action:** blue block with white text, or a 2px `--edge` outline.
 - **Quiet action:** plain text with a 2px orange underline (blue on paper).
 - **Hover:** the portfolio's diagonal wipe, only on devices that hover.
@@ -214,9 +214,11 @@ Both boards have 6 columns and 4 rows, split into four quadrants of 3 by 2 tiles
 
 - The color appears on the slots, the tile backs and the carved front edge, always with its motif. A slim wooden cross divides the board.
 - **A quadrant says nothing about the characters in it.** Tile faces stay neutral.
-- **Motifs in 04** are its own drawings: a drop with ripples, three balanced stones, two leaning flames, and a gust with a leaf. The motifs above still belong to 01, 02 and 03.
+- **Symbols in the app** are flat original shapes in `src/scene/symbols.ts`. Water is a bead above three ribbons, each shorter than the one before. Earth is two bricks with a seedling between them. Fire is a cut ember with a hollow heart and two sparks. Air is three sails filled by the same wind. They replace the motifs in the 04 artboard; the motifs above still belong to 01, 02 and 03.
+- **Turn marker:** an ochre cloth (`#d9a441`) lies under the board of the side whose turn it is, for both players. The flat board without WebGL has a frame of the same color. Do not use a blue border around a board.
 - **Frames:** natural wood for both players. Yours is pale (`#b98d5d`), the rival's is dark (`#7d553c`).
-- **Tile face:** a picture slot. A 228 by 246 window in a parchment mat (`#efe3c6`), a neutral ground (`#ddcfae`) and the name below. A cropped picture can replace the drawing as it is.
+- **Tile face:** 264 by 348, with a 238 by 214 picture window in a parchment mat (`#efe3c6`) and the name below. The name is as large as it fits, on one or two lines. Without a picture, the whole tile is a name card on a neutral ground (`#ddcfae`).
+- **Steps:** on desktop and tablets each row stands 0.75 above the next one, so lowered tiles can be seen behind standing ones. Phones use 0.5, because more would make the tiles smaller.
 
 ### Painting
 
@@ -233,9 +235,10 @@ Both boards have 6 columns and 4 rows, split into four quadrants of 3 by 2 tiles
 - **Element drawings and streamers:** six or eight frames, at most 10 per second.
 - **Landing:** a lowered tile stirs up its quadrant's element for 0.82s, about 2.5 tiles wide, in front of the other tiles and with a pale edge: a splash, stones in dust, a tall flame, or a whirl with leaves.
 - **Hover and focus:** the card grows to 1.18 in 0.15s. The real card and its target do not move. A lowered card is never enlarged.
-- **Turn change:** a parchment band shows whose turn it is for 1.25s. It never blocks a click.
+- **Turn change:** the ochre cloth moves to the other board. The panel or status line says whose turn it is in words.
+- **Loading:** the four element tiles fall and rise on a line, over the painted sky, until the board is ready. The menu works meanwhile.
 - **Opening:** a brush paints the four elements for about 3.5s, once per load. Any click or key skips it.
-- **Reduced motion:** no opening, no landing effects and no loops. The turn band appears without animation.
+- **Reduced motion:** no opening, no landing effects and no loops. The loading tiles stand still.
 
 ### Phones and small tablets
 
