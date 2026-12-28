@@ -1,25 +1,6 @@
 import type { Character } from "../characters";
-import type { Action, GameSummary, GameView, Rejection } from "../game";
-import type { Language } from "../rival";
-
-/** What the player can do. Invalid messages, clocks and connections are not theirs to send. */
-export type PlayerAction = Extract<
-  Action,
-  {
-    type:
-      | "choose"
-      | "ask"
-      | "guess"
-      | "answer"
-      | "dontKnow"
-      | "requestBetter"
-      | "askToClarify"
-      | "accept"
-      | "setCard"
-      | "endTurn"
-      | "surrender";
-  }
->;
+import type { GameSummary, GameView, Rejection } from "../game";
+import type { Language, RivalFailure } from "../rival";
 
 export type MessageParams = Readonly<Record<string, string | number | boolean>>;
 
@@ -57,6 +38,20 @@ export type ChatMessage =
 export interface SessionError {
   readonly code: "load_failed" | "rival_unavailable";
   readonly canRetry: true;
+}
+
+/** Only the code: a text could hold the rival's character or what a person wrote. */
+export interface ErrorReport {
+  readonly code:
+    | RivalFailure
+    | "cards_not_loaded"
+    /** All or some of them. The cards show names instead. */
+    | "pictures_not_loaded"
+    /** The browser refused, or the save was damaged and is now deleted. */
+    | "save_not_read"
+    | "save_not_written"
+    /** The screens stopped working. */
+    | "app_crashed";
 }
 
 /** Immutable: the same object until something changes. */

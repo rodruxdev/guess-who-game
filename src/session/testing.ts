@@ -1,4 +1,5 @@
 import type { Character, CharacterSetAdapter } from "../characters";
+import type { PlayerAction } from "../game";
 import { createScriptedRival, type Rival } from "../rival";
 import { groupsTruth } from "../rival/facts";
 import { CAST, createSeededRandom } from "../rival/testing";
@@ -7,7 +8,6 @@ import {
   createGameSession,
   type GameSession,
   type GameSessionOptions,
-  type PlayerAction,
   type SaveStorage,
   type SessionSnapshot,
 } from "./index";

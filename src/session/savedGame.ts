@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { type Character, characterSchema } from "../characters";
 import type { GameState } from "../game";
-import type { ChatMessage } from "./types";
+import type { ChatMessage, ErrorReport } from "./types";
 
 /** The part of `Storage` the session uses. */
 export type SaveStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -129,6 +129,8 @@ const saveSchema = z
 
 export type SavedGame = z.infer<typeof saveSchema>;
 
+type SaveFailure = Extract<ErrorReport["code"], "save_not_read" | "save_not_written">;
+
 /** What goes into a save, as the session holds it. */
 export interface GameToSave {
   readonly savedAt: number;
@@ -145,32 +147,49 @@ export interface GameToSave {
  * a game without accounts or stats; the server version must hold this state and
  * send the browser only `viewFor`.
  */
-export function createSaves(getStorage: () => SaveStorage) {
+export function createSaves(
+  storage: SaveStorage | undefined,
+  report: (code: SaveFailure) => void = () => {},
+) {
+  const reported = new Set<SaveFailure>();
+  /** Blocked storage fails at every move, so each problem is reported once. */
+  const fail = (code: SaveFailure): void => {
+    if (reported.has(code)) return;
+    reported.add(code);
+    report(code);
+  };
   /** Storage can be full, blocked or missing. The game goes on without it. */
-  const attempt = <T>(run: (storage: SaveStorage) => T): T | null => {
+  const attempt = <T>(code: SaveFailure, run: (storage: SaveStorage) => T): T | null => {
     try {
-      return run(getStorage());
+      return run(storage ?? globalThis.localStorage);
     } catch {
+      fail(code);
       return null;
     }
   };
-  const clear = () => void attempt((storage) => storage.removeItem(SAVE_KEY));
+  const clear = () =>
+    void attempt("save_not_written", (storage) => storage.removeItem(SAVE_KEY));
   return {
     clear,
     write: (game: GameToSave) =>
-      void attempt((storage) =>
+      void attempt("save_not_written", (storage) =>
         storage.setItem(SAVE_KEY, JSON.stringify({ version: 1, ...game })),
       ),
     /** The saved game, or null. A save that can't be used is deleted. */
     read(): SavedGame | null {
-      const text = attempt((storage) => storage.getItem(SAVE_KEY));
+      const text = attempt("save_not_read", (storage) => storage.getItem(SAVE_KEY));
       if (text === null) return null;
       try {
         return saveSchema.parse(JSON.parse(text));
       } catch {
+        fail("save_not_read");
         clear();
         return null;
       }
     },
   };
 }
+
+/** For the error screen of the app, which has no session to ask. */
+export const hasUnfinishedGame = (storage?: SaveStorage): boolean =>
+  createSaves(storage).read() !== null;

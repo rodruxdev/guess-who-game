@@ -1,5 +1,6 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { MAX_MESSAGE_LENGTH } from "../game";
 import type { RivalContext } from "../rival";
 import { CAST } from "../rival/testing";
 import { adapterFor } from "../session/testing";
@@ -98,6 +99,25 @@ describe("a full turn", () => {
     await user.clear(field);
     await user.type(field, "One{Shift>}{Enter}{/Shift}two");
     expect(field).toHaveValue("One\ntwo");
+  });
+
+  it("stops the typing at the limit of the rules", async () => {
+    const { user } = await openGame();
+    const field = screen.getByRole("textbox", { name: "Your question" });
+    await user.click(field);
+    await user.paste("a".repeat(MAX_MESSAGE_LENGTH + 5));
+    expect(field).toHaveValue("a".repeat(MAX_MESSAGE_LENGTH));
+  });
+
+  it("says when a message is too long, and keeps it to edit", async () => {
+    const { user } = await openGame();
+    const field = screen.getByRole("textbox", { name: "Your question" });
+    const text = "a".repeat(MAX_MESSAGE_LENGTH + 1);
+    // Some keyboards on phones go past the limit of the field.
+    fireEvent.change(field, { target: { value: text } });
+    await user.type(field, "{Enter}");
+    expect(field).toHaveAccessibleDescription("That message is too long. Make it shorter.");
+    expect(field).toHaveValue(text);
   });
 });
 
@@ -246,6 +266,16 @@ describe("when something fails", () => {
     await user.click(retry);
     expect(await within(chat()).findByText("Yes, that fits.")).toBeVisible();
     expect(within(chat()).getAllByText("Is it female?")).toHaveLength(1);
+  });
+
+  it("offers the same retry when the rival takes too long", async () => {
+    const answer = vi
+      .fn<() => Promise<unknown>>(() => Promise.resolve({ type: "answer", text: "Yes, that fits." }))
+      .mockReturnValueOnce(new Promise(() => {}));
+    const { user } = await openGame({ rival: plainRival({ answer }), rivalTimeLimitMs: 30 });
+    await send(user, "Your question", "Is it female?");
+    await user.click(await screen.findByRole("button", { name: "Try again" }));
+    expect(await within(chat()).findByText("Yes, that fits.")).toBeVisible();
   });
 
   it("plays with name cards when no picture arrives", async () => {

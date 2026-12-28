@@ -1,3 +1,5 @@
+import type { z } from "zod";
+import { type Action, actionSchema, playerActionSchema } from "./actionSchema";
 import { mentions } from "./names";
 import {
   canGuess,
@@ -10,7 +12,6 @@ import {
   sideToAct,
 } from "./rules";
 import type {
-  Action,
   ActionContext,
   ActionResult,
   EndReason,
@@ -56,6 +57,21 @@ const isBlank = (text: string): boolean => text.trim() === "";
 
 const reject = (code: RejectionCode): Rejection => ({ code });
 
+/**
+ * Applies what a person sent, whatever it is. The check runs here, next to the
+ * rules, and not in the screen or in a server's routes: the browser session and
+ * a server both have to come through here to change a game, so neither can skip
+ * it. Our own code uses `applyAction` for the AI and for what only the system may do.
+ */
+export function applyPlayerAction(
+  state: GameState,
+  side: Side,
+  value: unknown,
+  context: ActionContext,
+): ActionResult {
+  return apply(playerActionSchema, state, side, value, context);
+}
+
 /** Applies one action. A rejection returns the very same state. */
 export function applyAction(
   state: GameState,
@@ -63,20 +79,43 @@ export function applyAction(
   action: Action,
   context: ActionContext,
 ): ActionResult {
+  return apply(actionSchema, state, side, action, context);
+}
+
+function apply(
+  schema: z.ZodType<Action>,
+  state: GameState,
+  side: Side,
+  value: unknown,
+  { now }: ActionContext,
+): ActionResult {
+  const refuse = (rejection: Rejection): ActionResult => ({ ok: false, state, rejection });
+  if (state.phase === "ended") return refuse(reject("game_ended"));
+  const checked = schema.safeParse(value);
+  if (!checked.success) return refuse(mismatch(checked.error));
+  const action = checked.data;
   const move: Move = {
     state: structuredClone(state) as Mutable<GameState>,
     side,
-    now: context.now,
+    now,
     events: [],
   };
-  const rejection = state.phase === "ended" ? reject("game_ended") : perform(move, action);
-  if (rejection) return { ok: false, state, rejection };
+  const rejection = perform(move, action);
+  if (rejection) return refuse(rejection);
   if (STEPS.includes(action.type)) move.state.sides[side].missedTurns = 0;
   const { phase, messageCount, messageLimit } = move.state;
   if (phase !== "ended" && messageLimit !== null && messageCount >= messageLimit) {
     end(move, null, "message_limit");
   }
   return { ok: true, state: move.state, events: move.events };
+}
+
+/** Tells which part of the action is wrong, never what it held. */
+function mismatch({ issues: [issue] }: z.ZodError): Rejection {
+  const part = issue?.path[0];
+  if (part === "type") return reject("unknown_action");
+  if (part === "position" || part === "down") return reject("invalid_position");
+  return reject(issue?.code === "too_big" ? "message_too_long" : "malformed_action");
 }
 
 function perform(move: Move, action: Action): Verdict {
@@ -115,8 +154,6 @@ function perform(move: Move, action: Action): Verdict {
       return abandon(move);
     case "tick":
       return tick(move);
-    default:
-      return reject("unknown_action");
   }
 }
 
@@ -314,9 +351,7 @@ function guess(move: Move, character: string): Verdict {
 
 function setCard({ state, side, events }: Move, position: number, down: boolean): Verdict {
   const cards = state.sides[side].down;
-  if (!Number.isInteger(position) || cards[position] === undefined || typeof down !== "boolean") {
-    return reject("invalid_position");
-  }
+  if (cards[position] === undefined) return reject("invalid_position");
   if (cards[position] === down) return reject("card_unchanged");
   cards[position] = down;
   // Any lowered card counts as a discard, even one lowered between the AI's turns.

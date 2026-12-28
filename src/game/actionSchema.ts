@@ -1,0 +1,53 @@
+import { z } from "zod";
+
+/** For a person's texts. Counted like the `maxLength` of a text field. */
+export const MAX_MESSAGE_LENGTH = 200;
+
+/** What a side can do. Only a person's texts are limited here: the AI's have their own limit. */
+const sideActions = (text: z.ZodString) =>
+  [
+    z.strictObject({ type: z.literal("choose"), character: z.string() }),
+    z.strictObject({ type: z.literal("ask"), text }),
+    z.strictObject({ type: z.literal("guess"), character: z.string() }),
+    z.strictObject({ type: z.literal("answer"), text }),
+    z.strictObject({ type: z.literal("dontKnow") }),
+    z.strictObject({ type: z.literal("requestBetter"), text: text.optional() }),
+    /** The answering side asks for a clearer question; the asker keeps the turn. */
+    z.strictObject({ type: z.literal("askToClarify"), text: text.optional() }),
+    z.strictObject({ type: z.literal("accept") }),
+    z.strictObject({
+      type: z.literal("setCard"),
+      position: z.number().int().nonnegative(),
+      down: z.boolean(),
+    }),
+    z.strictObject({ type: z.literal("endTurn") }),
+    z.strictObject({ type: z.literal("surrender") }),
+    z.strictObject({ type: z.literal("claimWin") }),
+  ] as const;
+
+/** Never accepted from a person. */
+const systemActions = [
+  /** The caller judged this side's message off-topic, abusive or asking for the name. */
+  z.strictObject({ type: z.literal("invalidMessage") }),
+  z.strictObject({ type: z.literal("disconnect") }),
+  z.strictObject({ type: z.literal("reconnect") }),
+  /** AI games only: this side left and didn't come back in time. The caller keeps that clock. */
+  z.strictObject({ type: z.literal("abandon") }),
+  /** Applies the step's timeout once its deadline has passed. Either side may send it. */
+  z.strictObject({ type: z.literal("tick") }),
+] as const;
+
+/** Everything a person can send. */
+export const playerActionSchema = z.discriminatedUnion(
+  "type",
+  sideActions(z.string().max(MAX_MESSAGE_LENGTH)),
+);
+
+/** Everything the rules understand. */
+export const actionSchema = z.discriminatedUnion("type", [
+  ...sideActions(z.string()),
+  ...systemActions,
+]);
+
+export type PlayerAction = Readonly<z.infer<typeof playerActionSchema>>;
+export type Action = Readonly<z.infer<typeof actionSchema>>;

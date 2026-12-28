@@ -133,6 +133,12 @@ export const en = {
     namesOwn: "Don't name your character. Describe it another way.",
     guessNeeded: "A question that names a character counts as a guess.",
     refused: "That can't be sent now. Check whose turn it is.",
+    tooLong: "That message is too long. Make it shorter.",
+  },
+  crash: {
+    title: "Something went wrong",
+    text: "The game stopped working. Reload the page to go on.",
+    saved: "Your unfinished game is kept in this browser. After reloading, choose “Continue game”.",
   },
   surrenderOffer:
     "You have answered \"I don't know\" {{count}} times. At 10, the game ends in a draw. You can also surrender.",

@@ -237,18 +237,23 @@ describe("askRival", () => {
     ...createScriptedRival({ wait: now }),
     playTurn,
   });
-  const unavailable = { ok: false, reason: "rival_unavailable", canRetry: true };
+  const unavailable = (cause: string) => ({
+    ok: false,
+    reason: "rival_unavailable",
+    cause,
+    canRetry: true,
+  });
 
-  it.each<[string, unknown]>([
-    ["nothing", undefined],
-    ["an unknown move", { type: "dance" }],
-    ["an extra field", { type: "ask", text: "Bald?", note: "it's Mira" }],
-    ["an empty question", { type: "ask", text: " " }],
-    ["a guess at nobody", { type: "guess", character: "nobody" }],
-    ["cards while asking", { type: "cards", lower: [], raise: [], guess: null }],
-  ])("refuses %s", async (_, value) => {
+  it.each<[string, unknown, string]>([
+    ["nothing", undefined, "rival_malformed"],
+    ["an unknown move", { type: "dance" }, "rival_malformed"],
+    ["an extra field", { type: "ask", text: "Bald?", note: "it's Mira" }, "rival_malformed"],
+    ["an empty question", { type: "ask", text: " " }, "rival_malformed"],
+    ["a guess at nobody", { type: "guess", character: "nobody" }, "rival_broke_rule"],
+    ["cards while asking", { type: "cards", lower: [], raise: [], guess: null }, "rival_broke_rule"],
+  ])("refuses %s", async (_, value, cause) => {
     const rival = broken(() => Promise.resolve(value));
-    expect(await askRival(rival, "playTurn", contextFor(state))).toEqual(unavailable);
+    expect(await askRival(rival, "playTurn", contextFor(state))).toEqual(unavailable(cause));
   });
 
   it.each<[string, object]>([
@@ -259,7 +264,7 @@ describe("askRival", () => {
   ])("refuses %s", async (_, cards) => {
     const rival = broken(() => Promise.resolve({ type: "cards", ...cards }));
     const context = contextFor(answered("Is your character bald?", "No"));
-    expect(await askRival(rival, "playTurn", context)).toEqual(unavailable);
+    expect(await askRival(rival, "playTurn", context)).toEqual(unavailable("rival_broke_rule"));
   });
 
   it("turns errors into a retry without their text", async () => {
@@ -270,7 +275,8 @@ describe("askRival", () => {
         throw new Error(BRAM.name);
       },
     ]) {
-      expect(await askRival(broken(fail), "playTurn", contextFor(state))).toEqual(unavailable);
+      const result = await askRival(broken(fail), "playTurn", contextFor(state));
+      expect(result).toEqual(unavailable("rival_threw"));
     }
     expect(log).not.toHaveBeenCalled();
   });
@@ -283,10 +289,18 @@ describe("askRival", () => {
     expect(await result).toEqual({ ok: false, reason: "aborted", canRetry: false });
   });
 
-  it("thinks for an injected time and passes the signal", async () => {
-    const wait = vi.fn(now);
-    const context = contextFor(state);
-    await askRival(createScriptedRival({ random: () => 0, wait }), "playTurn", context);
-    expect(wait).toHaveBeenCalledWith(700, context.signal);
+  it("thinks for an injected time, with a signal that follows the caller's", async () => {
+    const wait = vi.fn<(ms: number, signal: AbortSignal) => Promise<void>>(
+      () => new Promise(() => {}),
+    );
+    const controller = new AbortController();
+    const context = contextFor(state, CAST, "en", controller.signal);
+    const result = askRival(createScriptedRival({ random: () => 0, wait }), "playTurn", context);
+    expect(wait).toHaveBeenCalledExactlyOnceWith(700, expect.any(AbortSignal));
+    const signal = wait.mock.calls[0]![1];
+    expect(signal.aborted).toBe(false);
+    controller.abort();
+    expect(signal.aborted).toBe(true);
+    expect(await result).toMatchObject({ reason: "aborted" });
   });
 });

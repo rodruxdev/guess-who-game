@@ -135,6 +135,12 @@ export const es: Translation = {
     namesOwn: "No digas el nombre de tu personaje. Descríbelo de otra forma.",
     guessNeeded: "Una pregunta que nombra a un personaje cuenta como intento de adivinar.",
     refused: "Eso no se puede enviar ahora. Mira de quién es el turno.",
+    tooLong: "Ese mensaje es demasiado largo. Hazlo más corto.",
+  },
+  crash: {
+    title: "Algo salió mal",
+    text: "El juego dejó de funcionar. Recarga la página para seguir.",
+    saved: "Tu partida sin terminar está guardada en este navegador. Después de recargar, elige «Continuar partida».",
   },
   surrenderOffer:
     "Respondiste «No lo sé» {{count}} veces. A las 10, la partida termina en empate. También puedes rendirte.",
