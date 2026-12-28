@@ -93,7 +93,7 @@ describe("game view", () => {
 
   it("shows the whole terrace on desktop", () => {
     const { toPixels } = project("game", "desktop", [1000, 900]);
-    for (const point of terracePoints({ stem: false })) {
+    for (const point of terracePoints({ rock: false })) {
       const { x, y } = toPixels(point);
       expect(x).toBeGreaterThanOrEqual(0);
       expect(x).toBeLessThanOrEqual(1000);

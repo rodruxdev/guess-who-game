@@ -80,6 +80,17 @@ describe("an unfinished game", () => {
   });
 });
 
+describe("the board before a game", () => {
+  it("already shows the characters of the next one", async () => {
+    const { session, user } = await openApp();
+    await waitFor(() => expect(session.getSnapshot().characters).toHaveLength(24));
+    const names = session.getSnapshot().characters.map(({ name }) => name);
+    await user.click(button(/Play against the AI/));
+    expect(await card(names[0]!)).toBeInTheDocument();
+    expect(session.getSnapshot().characters.map(({ name }) => name)).toEqual(names);
+  });
+});
+
 describe("choosing", () => {
   it("shows 24 cards and says why it can't go on until one is picked", async () => {
     const { user, session } = await openApp();
@@ -108,7 +119,11 @@ describe("choosing", () => {
   });
 
   it("offers a retry when the cards don't load", async () => {
-    const loadSet = vi.fn(() => adapterFor().loadSet()).mockRejectedValueOnce(new Error("offline"));
+    // Once when the page opens and once when the game starts.
+    const loadSet = vi
+      .fn(() => adapterFor().loadSet())
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockRejectedValueOnce(new Error("offline"));
     const { user } = await openApp({ adapter: adapterFor(CAST, { loadSet }) });
     await user.click(button(/Play against the AI/));
     expect(await screen.findByRole("alert")).toHaveTextContent("The cards didn't load");

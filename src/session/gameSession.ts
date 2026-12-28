@@ -27,11 +27,19 @@ export interface GameSessionOptions {
   readonly storage?: SaveStorage;
 }
 
+interface Deck {
+  characters: readonly Character[];
+  /** Settles when no more pictures will arrive. */
+  pictures: Promise<void>;
+}
+
 /** Works with React as `useSyncExternalStore(session.subscribe, session.getSnapshot)`. */
 export interface GameSession {
   subscribe(this: void, listener: () => void): () => void;
   getSnapshot(this: void): SessionSnapshot;
-  /** Draws the cards and starts a game, replacing any unfinished one. */
+  /** Draws the cards of the next game and loads their pictures, now and after each game. */
+  prepare(this: void): void;
+  /** Starts a game with the drawn cards, replacing any unfinished one. */
   start(this: void): Promise<void>;
   /** Goes back to the unfinished game. False if there is none that can be used. */
   resume(this: void): boolean;
@@ -65,13 +73,17 @@ export function createGameSession({
   /** Changes with every game, so late loads and pictures of another one are ignored. */
   let gameToken = {};
   let load: () => Promise<void> = () => Promise.resolve();
+  /** The cards of the next game. They keep getting pictures after the game takes them. */
+  let deck: Deck | null = null;
+  let drawing: Promise<Deck> | null = null;
+  let drawsAhead = false;
   let snapshot = createSnapshot();
 
   function createSnapshot(): SessionSnapshot {
     return {
       status,
       language,
-      characters: game?.characters ?? [],
+      characters: game?.characters ?? deck?.characters ?? [],
       view: game && viewFor(currentState(game, now()), "player"),
       messages: game?.messages ?? [],
       // The final check of the answers also uses the rival, but nobody waits for it.
@@ -102,6 +114,7 @@ export function createGameSession({
     if (state.phase === "ended") {
       status = "ended";
       saves.clear();
+      drawAhead();
       return;
     }
     saves.write({ ...rest, game: state, savedAt: now() });
@@ -167,24 +180,63 @@ export function createGameSession({
     publish();
   }
 
+  /** Draws the next cards once, however many times it is called. */
+  function drawDeck(): Promise<Deck> {
+    drawing ??= (async () => {
+      try {
+        const { characters: pool } = await adapter.loadSet();
+        const drawn: Deck = { characters: drawCharacters(pool, CARDS, random), pictures: Promise.resolve() };
+        deck = drawn;
+        drawn.pictures = adapter.resolvePictures(drawn.characters).then(
+          (resolved) => {
+            drawn.characters = resolved.characters;
+            if (!game && deck === drawn) publish();
+          },
+          // Cards without a picture show the character's name.
+          () => undefined,
+        );
+        return drawn;
+      } catch (reason) {
+        drawing = null;
+        throw reason;
+      }
+    })();
+    return drawing;
+  }
+
+  /** So the board always has someone on it. A failure shows up when a game starts. */
+  function drawAhead(): void {
+    if (!drawsAhead) return;
+    drawDeck().then(
+      () => {
+        if (!game) publish();
+      },
+      () => undefined,
+    );
+  }
+
   async function addPictures(token: object, characters: readonly Character[]): Promise<void> {
     // A resumed game already has most of them, and the source is a free service.
     const missing = characters.filter(({ pictureUrl }) => pictureUrl === null);
     if (missing.length === 0) return;
     try {
       const resolved = await adapter.resolvePictures(missing);
-      if (token !== gameToken || !game) return;
-      const pictures = new Map(resolved.characters.map((card) => [card.id, card.pictureUrl]));
-      const next = game.characters.map((card) => ({
-        ...card,
-        pictureUrl: pictures.get(card.id) ?? card.pictureUrl,
-      }));
-      if (status === "playing") commit({ ...game, characters: next });
-      else game = { ...game, characters: next };
-      publish();
+      showPictures(token, resolved.characters);
     } catch {
       // Cards without a picture show the character's name.
     }
+  }
+
+  function showPictures(token: object, characters: readonly Character[]): void {
+    if (token !== gameToken || !game) return;
+    const pictures = new Map(characters.map((card) => [card.id, card.pictureUrl]));
+    const next = game.characters.map((card) => ({
+      ...card,
+      pictureUrl: pictures.get(card.id) ?? card.pictureUrl,
+    }));
+    if (status === "playing") commit({ ...game, characters: next });
+    else game = { ...game, characters: next };
+    publish();
   }
 
   function begin(previous: GameState | null): Promise<void> {
@@ -199,9 +251,9 @@ export function createGameSession({
       error = null;
       publish();
       try {
-        const { characters: pool } = await adapter.loadSet();
+        const drawn = await drawDeck();
         if (token !== gameToken) return;
-        const characters = drawCharacters(pool, CARDS, random);
+        const { characters } = drawn;
         const cast = { characters: characters.map(({ id }) => id), names: namesFor(characters) };
         const state = previous
           ? createRematch(previous, random, cast)
@@ -211,8 +263,12 @@ export function createGameSession({
         const { result } = new Draft(fresh, now()).do("rival", { type: "choose", character });
         status = "playing";
         commit(result);
+        deck = null;
+        drawing = null;
         publish();
-        void addPictures(token, characters);
+        if (characters.some(({ pictureUrl }) => pictureUrl === null)) {
+          void drawn.pictures.then(() => showPictures(token, drawn.characters));
+        }
       } catch {
         if (token !== gameToken) return;
         error = { code: "load_failed", canRetry: true };
@@ -228,6 +284,12 @@ export function createGameSession({
       return () => void listeners.delete(listener);
     },
     getSnapshot: () => snapshot,
+
+    prepare() {
+      drawsAhead = true;
+      drawAhead();
+    },
+
     start: () => begin(null),
 
     resume() {
@@ -316,6 +378,7 @@ export function createGameSession({
       error = null;
       mismatches = [];
       publish();
+      drawAhead();
     },
 
     setLanguage(next) {

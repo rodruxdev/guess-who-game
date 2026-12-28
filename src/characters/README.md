@@ -25,9 +25,8 @@ didn't come from the API and were filled in from general knowledge of the series
 
 ## When a picture is broken
 
-If the picture server has no real picture for a character, add `"useNameCard": true` to its
-entry in `avatar/pool.json`. The card then shows the name, and nobody asks for the picture.
-All 76 links were checked on 2026-12-27; only Yugoda's was broken.
+If the picture server has no real picture for a character, remove its entry from `avatar/pool.json`.
+All links were checked on 2026-12-27, and the only character with a broken one was removed.
 
 ## Adding a set
 

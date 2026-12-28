@@ -1,7 +1,25 @@
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from "three";
-import { CREAM, ELEMENT_COLORS, INK, STONE } from "./palette";
-import { canvas, dryStroke, handShape, outline, randomFrom, symbol, type Pen } from "./paint";
+import { ATLAS_SIZE, atlasCell, BAND_MOTIFS, type AtlasCell } from "./atlas";
+import { oval, polygon, randomFrom, rough, type Point } from "./brush";
+import {
+  brushLine,
+  canvas,
+  dryStroke,
+  flat,
+  penOf,
+  symbol,
+  tinted,
+  trace,
+  wash,
+  washArea,
+  type Painting,
+  type Pen,
+} from "./paint";
+import { CREAM, ELEMENT_COLORS, PLAYER_WOOD } from "./palette";
+import { TILE_GROUND } from "./solids";
 import { ELEMENT_KINDS, type ElementKind } from "./symbols";
+
+/* Painted surfaces, ported from design/game-platform/04-painted-sky.html. */
 
 export function toTexture(source: HTMLCanvasElement, anisotropy: number, repeat = false) {
   const texture = new CanvasTexture(source);
@@ -11,478 +29,401 @@ export function toTexture(source: HTMLCanvasElement, anisotropy: number, repeat 
   return texture;
 }
 
-/** One small tile of light brush marks. It is multiplied over every solid in the scene. */
-export function paintBrushTile() {
-  const size = 256;
-  return canvas(size, size, (pen) => {
-    const random = randomFrom(11);
-    pen.fillStyle = "#f7f4ef";
-    pen.fillRect(0, 0, size, size);
-    for (let i = 0; i < 26; i++) {
-      const x = random() * size;
-      const y = random() * size;
-      const length = 60 + random() * 110;
-      const width = 8 + random() * 22;
-      const color = random() > 0.5 ? "#ffffff" : "#cdbfb6";
-      /* repeated on all sides, so the tile has no seam */
-      for (const dx of [-size, 0, size])
-        for (const dy of [-size, 0, size])
-          dryStroke(
-            pen,
-            randomFrom(100 + i),
-            [x + dx, y + dy],
-            [x + dx + length, y + dy + length * 0.12],
-            width,
-            color,
-            0.3,
-          );
+/* ---------- Wood, stone and paper ---------- */
+
+/** Planks: a few long strokes. The tile is gray, and the solids bring the color of their wood. */
+export function paintWoodTile() {
+  return canvas(512, 512, (pen) => {
+    pen.fillStyle = TILE_GROUND;
+    pen.fillRect(0, 0, 512, 512);
+    const random = randomFrom(3);
+    for (let i = 0; i < 7; i++) {
+      const y = 30 + i * 70 + random() * 20;
+      dryStroke(
+        pen,
+        [-20 + random() * 160, y],
+        [300 + random() * 240, y + random() * 10 - 5],
+        16 + random() * 16,
+        tinted(TILE_GROUND, i % 3 ? [0.87, 0.83, 0.79] : [1.1, 1.15, 1.21]),
+        0.5,
+        3 + i,
+        4,
+      );
     }
   });
+}
+
+/** Cut stone is almost flat, with a trace of the brush. */
+export function paintStoneTile() {
+  return canvas(256, 256, (pen) => {
+    pen.fillStyle = TILE_GROUND;
+    pen.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 5; i++)
+      dryStroke(
+        pen,
+        [10, 26 + i * 50],
+        [240, 30 + i * 50],
+        30,
+        tinted(TILE_GROUND, i % 2 ? [0.9, 0.89, 0.87] : [1.08, 1.08, 1.06]),
+        0.22,
+        40 + i,
+        6,
+      );
+  });
+}
+
+/** Paper grain. It is multiplied over the finished picture. */
+export function paintPaper() {
+  return canvas(256, 256, (pen) => {
+    pen.fillStyle = "#fdf7e8";
+    pen.fillRect(0, 0, 256, 256);
+    const random = randomFrom(77);
+    for (let i = 0; i < 5200; i++) {
+      const v = Math.floor(234 + random() * 20);
+      pen.fillStyle = `rgb(${v},${v - 3},${v - 11})`;
+      pen.fillRect(random() * 256, random() * 256, 1 + random(), 1 + random() * 0.6);
+    }
+    pen.strokeStyle = "rgba(150,130,110,.07)";
+    for (let i = 0; i < 60; i++) {
+      const [x, y] = [random() * 256, random() * 256];
+      pen.beginPath();
+      pen.moveTo(x, y);
+      pen.lineTo(x + random() * 18 - 9, y + random() * 18 - 9);
+      pen.stroke();
+    }
+  });
+}
+
+/* ---------- Terrace ---------- */
+
+/** Courses of old masonry for the terrace wall. It repeats from side to side. */
+export function* paintWall(pen: Pen): Painting {
+  const [width, height] = [1024, 256];
+  pen.fillStyle = "#a2937a";
+  pen.fillRect(0, 0, width, height);
+  const random = randomFrom(8);
+  const tones = ["#b8a888", "#aa9c80", "#c0ae8a", "#9f957f"];
+  for (let row = 0; row < 3; row++) {
+    const y = row * 85;
+    let left = row % 2 ? -60 : 0;
+    while (left < width) {
+      const right = Math.min(width + 40, left + 90 + random() * 80);
+      wash(
+        pen,
+        [
+          [left + 4, y + 5],
+          [right - 4, y + 5],
+          [right - 4, y + 81],
+          [left + 4, y + 81],
+        ],
+        tones[Math.floor(random() * 4)] ?? "#b8a888",
+        Math.round(left) + row * 99 + 65,
+        { amount: 5, step: 40, blooms: 2, rim: 6 },
+      );
+      left = right;
+      yield;
+    }
+    brushLine(pen, `M0,${y + 3} L${width},${y + 3}`, 4, "#6d5e4b");
+  }
+  pen.globalAlpha = 0.35;
+  pen.fillStyle = "#7d8659";
+  for (let i = 0; i < 40; i++) {
+    pen.beginPath();
+    pen.ellipse(random() * width, random() * 40, 20 + random() * 30, 6 + random() * 10, 0, 0, 7);
+    pen.fill();
+  }
+  pen.globalAlpha = 1;
+}
+
+interface Spot {
+  x: number;
+  y: number;
+  rx: number;
+  ry: number;
+}
+
+const FLOOR = 1600;
+
+/** Old flagstones with moss in the joints, one worn inlaid ring, and the shadows of the trees. */
+export function* paintFloor(pen: Pen, size: number, spots: readonly Spot[]): Painting {
+  pen.scale(size / FLOOR, size / FLOOR);
+  pen.fillStyle = "#cdbb94";
+  pen.fillRect(0, 0, FLOOR, FLOOR);
+  washArea(pen, FLOOR, FLOOR, "#cdbb94", 4, { blooms: 46 });
+  yield;
+  const random = randomFrom(31);
+  const row = 118;
+  const tones = ["#dfcba0", "#d2ba8c", "#c6b793", "#e3cd9b", "#c8b088"];
+  for (let j = 0; j * row < FLOOR; j++) {
+    let left = -random() * 120;
+    while (left < FLOOR) {
+      const right = left + 130 + random() * 130;
+      const y = j * row;
+      const gap = 5;
+      const corners: [Point, Point, Point, Point] = [
+        [left + gap, y + gap + random() * 4],
+        [right - gap, y + gap + random() * 4],
+        [right - gap - random() * 4, y + row - gap],
+        [left + gap + random() * 4, y + row - gap],
+      ];
+      const seed = Math.round(j * 37 + left) + 421;
+      wash(pen, corners, tones[Math.floor(random() * 5)] ?? "#dfcba0", seed, {
+        alpha: 0.8,
+        step: 46,
+        amount: 5,
+        rim: 5,
+        blooms: 2,
+      });
+      if (random() < 0.7) {
+        const edge = rough(corners.slice(1), 4, j + 7, 30)[0]?.points.slice(0, -3) ?? [];
+        brushLine(pen, [{ points: edge, closed: false }], 3.6, "#84725a");
+      }
+      if (random() < 0.14)
+        brushLine(
+          pen,
+          `M${left + 30},${y + 30} L${left + 56},${y + 52} L${left + 50},${y + 72} L${left + 84},${y + 94}`,
+          3,
+          "#8d7a60",
+        );
+      left = right;
+      yield;
+    }
+  }
+  pen.globalAlpha = 0.3;
+  for (let i = 0; i < 70; i++) {
+    const x = random() * FLOOR;
+    const y = Math.round(random() * 13) * row;
+    if (Math.hypot(x - 800, y - 800) < 430) continue;
+    pen.fillStyle = i % 2 ? "#7e8a5c" : "#94986a";
+    for (let k = 0; k < 6; k++) {
+      pen.beginPath();
+      pen.ellipse(
+        x + (random() - 0.5) * 90,
+        y + (random() - 0.5) * 14,
+        14 + random() * 22,
+        5 + random() * 6,
+        0,
+        0,
+        7,
+      );
+      pen.fill();
+    }
+  }
+  pen.globalAlpha = 1;
+  yield;
+  /* the ring is broken where feet have worn it away */
+  for (const [radius, width, alpha] of [
+    [610, 30, 0.5],
+    [575, 10, 0.55],
+  ] as const) {
+    pen.globalAlpha = alpha;
+    for (let k = 0; k < 14; k++) {
+      const from = k * 0.449 + random() * 0.05;
+      const to = from + 0.449 * (0.55 + random() * 0.42);
+      const points = Array.from({ length: 13 }, (_, s): Point => {
+        const angle = from + ((to - from) * s) / 12;
+        return [800 + Math.cos(angle) * radius, 800 + Math.sin(angle) * radius];
+      });
+      brushLine(pen, [{ points, closed: false }], width, "#8f7f68");
+    }
+    pen.globalAlpha = 1;
+    yield;
+  }
+  const leaves = ["#b8713f", "#c99346", "#8d8a55"];
+  for (let i = 0; i < 26; i++) {
+    pen.save();
+    pen.translate(random() * 1500, random() * 1500);
+    pen.rotate(random() * 3);
+    pen.globalAlpha = 0.65;
+    pen.fillStyle = leaves[i % 3] ?? "#b8713f";
+    pen.beginPath();
+    pen.ellipse(0, 0, 9, 4, 0, 0, 7);
+    pen.fill();
+    pen.restore();
+  }
+  pen.globalAlpha = 0.42;
+  pen.fillStyle = "#7f715f";
+  for (const { x, y, rx, ry } of spots) {
+    const shape = oval(x * FLOOR, y * FLOOR, rx * FLOOR, ry * FLOOR, 30)[0]?.points ?? [];
+    trace(pen, rough(shape, 6, 3, 20));
+    pen.fill();
+  }
+  pen.globalAlpha = 1;
 }
 
 /* ---------- Element atlas ---------- */
 
-const ATLAS = 1024;
-const CELLS = {
-  back: { y: 0, width: 256, height: 330 },
-  slot: { y: 338, width: 256, height: 340 },
-  band: { y: 686, width: 256, height: 92 },
-  disc: { y: 786, width: 232, height: 232 },
-} as const;
-export type AtlasCell = keyof typeof CELLS;
+export const atlasCanvas = () => canvas(ATLAS_SIZE, ATLAS_SIZE, () => undefined);
 
-/** Corners of an atlas cell as texture coordinates. */
-export function atlasUv(cell: AtlasCell, kind: ElementKind) {
-  const { y, width, height } = CELLS[cell];
-  const x = ELEMENT_KINDS.indexOf(kind) * 256;
-  const inset = 3;
-  return {
-    left: (x + inset) / ATLAS,
-    right: (x + width - inset) / ATLAS,
-    top: 1 - (y + inset) / ATLAS,
-    bottom: 1 - (y + height - inset) / ATLAS,
-  };
-}
-
-function washes(pen: Pen, seed: number, x: number, y: number, width: number, height: number) {
-  const random = randomFrom(seed);
-  for (let i = 0; i < 7; i++) {
-    const top = y + random() * height;
-    dryStroke(
-      pen,
-      random,
-      [x - 10, top],
-      [x + width + 20, top - 14 + random() * 20],
-      18 + random() * 34,
-      random() > 0.45 ? "#fff3da" : "#2b2430",
-      0.1,
-    );
-  }
-}
-
-export function paintAtlas(target: HTMLCanvasElement, kind: ElementKind) {
-  const pen = target.getContext("2d");
-  if (!pen) return;
-  const index = ELEMENT_KINDS.indexOf(kind);
-  const left = index * 256;
-  const color = ELEMENT_COLORS[kind];
-  const cell = (name: AtlasCell, draw: (width: number, height: number) => void) => {
-    const { y, width, height } = CELLS[name];
-    pen.save();
-    pen.translate(left, y);
-    pen.beginPath();
-    pen.rect(0, 0, width, height);
-    pen.clip();
-    draw(width, height);
-    pen.restore();
-  };
-  cell("back", (width, height) => {
-    pen.fillStyle = color.surface;
-    pen.fillRect(0, 0, width, height);
-    washes(pen, 20 + index, 0, 0, width, height);
-    pen.strokeStyle = CREAM;
-    pen.lineWidth = 4;
-    pen.globalAlpha = 0.7;
-    pen.beginPath();
-    pen.roundRect(20, 20, width - 40, height - 40, 20);
-    pen.stroke();
-    pen.globalAlpha = 1;
-    symbol(pen, kind, width / 2, height / 2, 142, CREAM);
-  });
-  cell("slot", (width, height) => {
-    pen.fillStyle = color.surface;
-    pen.fillRect(0, 0, width, height);
-    washes(pen, 40 + index, 0, 0, width, height);
-    handShape(
-      pen,
-      randomFrom(60 + index),
-      [
-        [18, 26],
-        [width - 18, 24],
-        [width - 16, height - 14],
-        [16, height - 14],
-      ],
-      4,
-    );
-    pen.fillStyle = color.slot;
-    pen.fill();
-    outline(pen, 5, INK, 0.75);
-    symbol(pen, kind, width / 2, height / 2 + 6, 120, color.surface, 0.85);
-  });
-  cell("band", (width, height) => {
-    pen.fillStyle = color.surface;
-    pen.fillRect(0, 0, width, height);
-    washes(pen, 80 + index, 0, 0, width, height);
-    symbol(pen, kind, width / 2, height / 2, 58, CREAM);
-    pen.fillStyle = CREAM;
-    pen.globalAlpha = 0.6;
-    pen.fillRect(26, height / 2 - 3, 44, 5);
-    pen.fillRect(width - 70, height / 2 - 2, 44, 5);
-  });
-  cell("disc", (width, height) => {
-    pen.fillStyle = color.surface;
-    pen.fillRect(0, 0, width, height);
-    washes(pen, 90 + index, 0, 0, width, height);
-    symbol(pen, kind, width / 2, height / 2, 138, CREAM);
-  });
-}
-
-export const atlasCanvas = () => canvas(ATLAS, ATLAS, () => undefined);
-
-/* ---------- Terrace floor ---------- */
-
-/** Paving laid in rings around the middle. The canvas covers the whole terrace. */
-export function paintFloor(size: number) {
-  return canvas(size, size, (pen) => {
-    const random = randomFrom(5);
-    pen.scale(size / 1000, size / 1000);
-    pen.fillStyle = STONE.light;
-    pen.fillRect(0, 0, 1000, 1000);
-    const rings = [90, 175, 262, 350, 440, 540, 720];
-    const tints = ["#e6d9bb", "#d2c4a5", "#dfcfae", "#cbbda3", "#d9ccb4", "#e0d0a8"];
-    const slab = (inner: number, outer: number, from: number, to: number) => {
-      pen.beginPath();
-      pen.arc(500, 500, outer, from, to);
-      pen.arc(500, 500, inner, to, from, true);
-      pen.closePath();
-    };
-    rings.forEach((outer, ring) => {
-      const inner = rings[ring - 1] ?? 0;
-      const count = ring === 0 ? 1 : 5 + ring * 4;
-      const turn = random() * 3;
-      for (let i = 0; i < count; i++) {
-        const from = turn + ((i + (random() - 0.5) * 0.24) / count) * Math.PI * 2;
-        slab(inner, outer, from, turn + ((i + 1) / count) * Math.PI * 2);
-        pen.fillStyle = tints[Math.floor(random() * tints.length)] ?? STONE.light;
-        pen.fill();
-        outline(pen, 4, "#6a594b", 0.8);
-      }
-    });
-    for (let i = 0; i < 46; i++) {
-      const x = random() * 1000;
-      const y = random() * 1000;
-      dryStroke(
-        pen,
-        random,
-        [x, y],
-        [x + 80 + random() * 160, y - 20 + random() * 30],
-        14 + random() * 40,
-        random() > 0.45 ? "#fff4d8" : "#a8937f",
-        0.16,
-      );
-    }
-    pen.lineCap = "round";
-    for (let i = 0; i < 16; i++) {
-      let x = random() * 1000;
-      let y = random() * 1000;
-      pen.beginPath();
-      pen.moveTo(x, y);
-      for (let k = 0; k < 4; k++) pen.lineTo((x += random() * 26 - 8), (y += random() * 22 - 8));
-      outline(pen, 2, "#6d5b4d", 0.55);
-    }
-  });
-}
-
-/* ---------- Sky ---------- */
-
-function mixSky(t: number) {
-  const stops = [
-    [126, 163, 172],
-    [176, 200, 193],
-    [226, 224, 200],
-    [240, 219, 188],
-    [226, 214, 206],
-  ] as const;
-  const at = Math.min(0.9999, Math.max(0, t)) * (stops.length - 1);
-  const a = stops[Math.floor(at)] ?? stops[0];
-  const b = stops[Math.floor(at) + 1] ?? a;
-  const f = at % 1;
-  const channel = (i: 0 | 1 | 2) => Math.round(a[i] + (b[i] - a[i]) * f);
-  return `rgb(${channel(0)},${channel(1)},${channel(2)})`;
-}
-
-export function paintSky(size: number) {
-  return canvas(size, size, (pen) => {
-    const random = randomFrom(3);
-    pen.scale(size / 1000, size / 1000);
-    for (let y = 0; y < 1000; y += 20) {
-      pen.fillStyle = mixSky(y / 1000);
-      pen.fillRect(0, y, 1000, 21);
-    }
-    /* a low double sun, as two flat washes */
-    pen.fillStyle = "#fff1cf";
-    pen.globalAlpha = 0.4;
-    pen.beginPath();
-    pen.arc(235, 300, 105, 0, 7);
-    pen.fill();
-    pen.globalAlpha = 0.9;
-    pen.beginPath();
-    pen.arc(235, 300, 62, 0, 7);
-    pen.fill();
-    pen.globalAlpha = 1;
-    for (let i = 0; i < 64; i++) {
-      const y = random() * 1000;
-      const x = random() * 1100 - 200;
-      dryStroke(
-        pen,
-        random,
-        [x, y],
-        [x + 200 + random() * 420, y + (random() - 0.5) * 18],
-        10 + random() * 34,
-        random() > 0.35 ? "#fff6df" : mixSky(y / 1000 - 0.18),
-        0.32,
-      );
-    }
-  });
-}
-
-/** Distant table rocks on thin stems, each with a round grove on top. */
-export function paintFarRocks(size: number) {
-  return canvas(size, size, (pen) => {
-    const random = randomFrom(21);
-    pen.scale(size / 1000, size / 1000);
-    const rock = (x: number, y: number, s: number, tone: number) => {
-      const side = ["#a9bcbd", "#8fa5a8"][tone] ?? "#a9bcbd";
-      const shade = ["#97acb0", "#7b9399"][tone] ?? "#97acb0";
-      const top = ["#d3d8c3", "#c6cdb0"][tone] ?? "#d3d8c3";
-      const leaf = ["#93aea0", "#7a9a86"][tone] ?? "#93aea0";
-      for (const [dx, r] of [
-        [-0.42, 0.2],
-        [-0.12, 0.29],
-        [0.24, 0.22],
-      ] as const) {
-        pen.fillStyle = leaf;
-        pen.beginPath();
-        pen.ellipse(x + dx * s, y - r * s * 0.7, r * s, r * s * 0.8, 0, 0, 7);
-        pen.fill();
-        outline(pen, 1.6, "#5d6d70", 0.45);
-      }
-      const stem = 880 - y;
-      const body: [number, number][] = [
-        [x - s, y],
-        [x - s * 0.86, y + s * 0.3],
-        [x - s * 0.42, y + s * 0.56],
-        [x - s * 0.24, y + s * 1.1],
-        [x - s * 0.3, y + stem],
-        [x + s * 0.32, y + stem],
-        [x + s * 0.2, y + s * 1.1],
-        [x + s * 0.46, y + s * 0.5],
-        [x + s * 0.9, y + s * 0.26],
-        [x + s, y],
-      ];
-      handShape(pen, random, body, 5);
-      pen.fillStyle = side;
-      pen.fill();
-      outline(pen, 1.8, "#5d6d70", 0.5);
-      handShape(
-        pen,
-        random,
-        [
-          [x + s * 0.1, y + 4],
-          [x + s * 0.02, y + s * 0.6],
-          [x + s * 0.04, y + stem],
-          [x + s * 0.3, y + stem],
-          [x + s * 0.18, y + s * 1.1],
-          [x + s * 0.44, y + s * 0.5],
-          [x + s * 0.88, y + s * 0.26],
-          [x + s * 0.98, y + 4],
-        ],
-        3,
-      );
-      pen.fillStyle = shade;
-      pen.fill();
-      pen.fillStyle = top;
-      pen.beginPath();
-      pen.ellipse(x, y, s, s * 0.13, 0, 0, 7);
-      pen.fill();
-      outline(pen, 1.8, "#5d6d70", 0.5);
-    };
-    rock(110, 470, 42, 0);
-    rock(300, 420, 30, 0);
-    rock(700, 440, 36, 0);
-    rock(905, 400, 54, 0);
-    rock(50, 330, 60, 1);
-    rock(965, 560, 74, 1);
-    rock(800, 300, 26, 0);
-    /* stems dissolve into the clouds */
-    pen.globalCompositeOperation = "destination-out";
-    const fade = pen.createLinearGradient(0, 470, 0, 800);
-    fade.addColorStop(0, "rgba(0,0,0,0)");
-    fade.addColorStop(1, "rgba(0,0,0,1)");
-    pen.fillStyle = fade;
-    pen.fillRect(0, 470, 1000, 530);
-  });
-}
-
-/** Flat-bottomed clouds. `rows` holds the height and size of each row. */
-export function paintClouds(
-  width: number,
-  height: number,
-  seed: number,
-  rows: readonly { y: number; size: number; count: number }[],
+function inCell(
+  pen: Pen,
+  cell: AtlasCell,
+  kind: ElementKind | undefined,
+  draw: (width: number, height: number) => void,
 ) {
-  return canvas(width, height, (pen) => {
-    const random = randomFrom(seed);
-    pen.scale(width / 1000, width / 1000);
-    for (const { y, size, count } of rows)
-      for (let i = 0; i < count; i++) {
-        const x = ((i + 0.2 + random() * 0.6) / count) * 1000;
-        const s = size * (0.7 + random() * 0.6);
-        const puffs = [-1.5, -0.8, 0, 0.7, 1.4].map((dx) => ({
-          x: x + dx * s,
-          r: s * (0.36 + 0.4 * (1 - Math.abs(dx) / 2) * (0.7 + random() * 0.6)),
-        }));
-        const base = y + random() * size * 0.5;
-        const trace = (grow: number) => {
-          pen.beginPath();
-          for (const p of puffs) {
-            pen.moveTo(p.x - p.r - grow, base);
-            pen.arc(p.x, base, p.r + grow, Math.PI, 0);
-          }
-          pen.roundRect(x - s * 2.2, base - s * 0.14, s * 4.4, s * 0.3, s * 0.15);
-        };
-        trace(1.6);
-        pen.fillStyle = "rgba(141,124,138,.55)";
-        pen.fill();
-        trace(0);
-        pen.fillStyle = "#fbf1dc";
-        pen.fill();
-        pen.save();
-        pen.clip();
-        pen.fillStyle = "#cfc0c6";
-        pen.globalAlpha = 0.75;
-        for (const p of puffs) {
-          pen.beginPath();
-          pen.ellipse(p.x + p.r * 0.4, base + s * 0.06, p.r * 0.95, p.r * 0.42, 0, 0, 7);
-          pen.fill();
-        }
-        pen.restore();
-      }
+  const { x, y, width, height } = atlasCell(cell, kind);
+  pen.save();
+  pen.translate(x, y);
+  pen.beginPath();
+  pen.rect(0, 0, width, height);
+  pen.clip();
+  draw(width, height);
+  pen.restore();
+}
+
+/** Card back, place, carved band and disc of one element. */
+export function* paintAtlas(target: HTMLCanvasElement, kind: ElementKind): Painting {
+  const pen = penOf(target);
+  if (!pen) return;
+  const { surface, slot } = ELEMENT_COLORS[kind];
+  const seed = kind.length;
+  const ground = (width: number, height: number, offset: number, blooms: number) => {
+    pen.fillStyle = surface;
+    pen.fillRect(0, 0, width, height);
+    washArea(pen, width, height, surface, offset, { blooms });
+  };
+  inCell(pen, "back", kind, (width, height) => {
+    ground(width, height, seed * 7, 16);
+    dryStroke(pen, [20, 60], [170, 40], 40, "#ffffff", 0.12, 5, 5);
+    dryStroke(pen, [60, height - 50], [width - 10, height - 76], 40, "#000000", 0.06, 8, -4);
+    brushLine(pen, "M22,26 L234,22 L236,316 L20,318Z", 6, CREAM);
+    symbol(pen, kind, width / 2 + 3, height / 2 + 5, 150, slot);
+    symbol(pen, kind, width / 2, height / 2, 150, CREAM);
+  });
+  yield;
+  inCell(pen, "slot", kind, (width, height) => {
+    ground(width, height, seed + 40, 7);
+    pen.scale(width / 110, height / 150);
+    flat(pen, "M11,22 L99,21 L100,141 L10,142Z", slot, { line: 3 });
+    symbol(pen, kind, 55, 82, 52, surface, 0.55);
+  });
+  yield;
+  inCell(pen, "band", kind, (width, height) => {
+    ground(width, height, seed + 20, 8);
+    dryStroke(pen, [0, height * 0.75], [width, height * 0.8], 34, "#000000", 0.1, 4);
+    const pitch = width / BAND_MOTIFS;
+    for (let i = 0; i < BAND_MOTIFS; i++) {
+      symbol(pen, kind, (i + 0.5) * pitch, height / 2, 64, CREAM);
+      if (!i) continue;
+      const x = i * pitch;
+      brushLine(
+        pen,
+        `M${x},${height * 0.32} L${x + 7},${height / 2} L${x},${height * 0.68} L${x - 7},${height / 2}Z`,
+        3.4,
+        CREAM,
+      );
+    }
+    for (const y of [9, height - 9]) brushLine(pen, `M-60,${y} L${width + 60},${y}`, 7);
+  });
+  inCell(pen, "disc", kind, (width, height) => {
+    ground(width, height, 9, 6);
+    symbol(pen, kind, width / 2, height / 2, width * 0.65, CREAM);
   });
 }
 
-/* ---------- Landing effects ---------- */
-
-export const EFFECT_FRAMES = 6;
-const EFFECT_SIZE = 160;
-
-export const effectCanvas = () =>
-  canvas(EFFECT_SIZE * EFFECT_FRAMES, EFFECT_SIZE * ELEMENT_KINDS.length, () => undefined);
-
-export function effectUv(kind: ElementKind, frame: number) {
-  const row = ELEMENT_KINDS.indexOf(kind);
-  const edge = 0.004;
-  return {
-    left: frame / EFFECT_FRAMES + edge,
-    right: (frame + 1) / EFFECT_FRAMES - edge,
-    top: 1 - row / ELEMENT_KINDS.length - edge,
-    bottom: 1 - (row + 1) / ELEMENT_KINDS.length + edge,
-  };
+/** A coin of four painted quarters, placed like the board. */
+export function paintMedal(target: HTMLCanvasElement) {
+  const pen = penOf(target);
+  if (!pen) return;
+  inCell(pen, "medal", undefined, (width) => {
+    pen.scale(width / 160, width / 160);
+    /* water and fire at the back, air and earth in front */
+    ELEMENT_KINDS.forEach((kind, i) => {
+      const right = i % 2;
+      const front = i < 2 ? 0 : 1;
+      pen.fillStyle = ELEMENT_COLORS[kind].surface;
+      pen.fillRect(right * 80, front * 80, 80, 80);
+      symbol(pen, kind, right ? 112 : 48, front ? 112 : 50, 46, CREAM);
+    });
+    pen.fillStyle = PLAYER_WOOD.trim;
+    pen.fillRect(76, 0, 8, 160);
+    pen.fillRect(0, 76, 160, 8);
+  });
 }
 
-/** Six drawings for each element: beads and arcs, blocks in dust, embers, or sails of wind. */
-export function paintEffect(target: HTMLCanvasElement, kind: ElementKind) {
-  const pen = target.getContext("2d");
-  if (!pen) return;
-  const row = ELEMENT_KINDS.indexOf(kind);
-  for (let frame = 0; frame < EFFECT_FRAMES; frame++) {
-    const u = (frame + 0.6) / EFFECT_FRAMES;
-    const out = 1 - (1 - u) ** 2;
-    const fade = u > 0.6 ? 1 - (u - 0.6) / 0.5 : 1;
-    const random = randomFrom(300 + row);
-    pen.save();
-    pen.translate(frame * EFFECT_SIZE, row * EFFECT_SIZE);
-    pen.beginPath();
-    pen.rect(1, 1, EFFECT_SIZE - 2, EFFECT_SIZE - 2);
-    pen.clip();
-    pen.translate(EFFECT_SIZE / 2, EFFECT_SIZE * 0.74);
-    pen.globalAlpha = fade;
-    pen.lineJoin = "round";
-    const piece = (draw: () => void, fill: string) => {
-      pen.beginPath();
-      draw();
-      outline(pen, 7, CREAM);
-      pen.fillStyle = fill;
-      pen.fill();
-      outline(pen, 2.2);
-    };
-    for (let i = 0; i < 9; i++) {
-      const spread = ((i + 0.5) / 9 - 0.5) * 2;
-      const angle = -Math.PI / 2 + spread * 1.15;
-      const reach = (46 + random() * 40) * out;
-      const x = Math.cos(angle) * reach * 1.05;
-      const y = Math.sin(angle) * reach + 58 * u * u;
-      const s = (5 + random() * 7) * (1.2 - u * 0.6);
-      if (kind === "water") {
-        piece(() => pen.arc(x, y, s, 0, 7), i % 3 ? "#8fb7c9" : "#d9ecec");
-      } else if (kind === "earth") {
-        if (i % 2)
-          piece(
-            () => pen.ellipse(x * 1.1, y * 0.35, s * 1.9, s * 1.4, 0, 0, 7),
-            i % 3 ? "#d9c8a4" : "#c5b18c",
-          );
-        else {
-          pen.save();
-          pen.translate(x, y);
-          pen.rotate(spread * 2 + u * 3);
-          piece(() => pen.rect(-s, -s * 0.7, s * 2, s * 1.4), i % 4 ? "#8ba184" : "#a08f78");
-          pen.restore();
-        }
-      } else if (kind === "fire") {
-        const h = s * (3.2 - u * 1.4);
-        piece(
-          () => {
-            pen.moveTo(x, y - h);
-            pen.lineTo(x + s * 0.95, y - h * 0.2);
-            pen.lineTo(x, y + h * 0.5);
-            pen.lineTo(x - s * 0.95, y - h * 0.2);
-            pen.closePath();
-          },
-          i % 3 === 0 ? "#f6cf6b" : i % 3 === 1 ? "#e8813f" : "#c9502f",
-        );
-      } else {
-        const long = s * 3.4;
-        pen.save();
-        pen.translate(x, y * 0.85);
-        pen.rotate(angle + 1.2 + u);
-        piece(
-          () => {
-            pen.moveTo(-long, 0);
-            pen.quadraticCurveTo(0, -s * 1.7, long, 0);
-            pen.quadraticCurveTo(0, -s * 0.2, -long, 0);
-            pen.closePath();
-          },
-          i % 3 ? "#f3e2b1" : "#dcb562",
-        );
-        pen.restore();
+/* ---------- Cutouts ---------- */
+
+/** A tree that grew against the wind: leaning trunk, flat needle pads. */
+export function paintPine(seed: number, scale: number) {
+  return canvas(640 * scale, 600 * scale, (pen) => {
+    pen.scale(scale, scale);
+    const random = randomFrom(seed);
+    flat(
+      pen,
+      "M196,594 C214,520 188,468 222,408 C258,346 330,322 372,250 L390,258 C366,344 300,372 270,428 C250,474 274,540 290,594 C262,584 224,584 196,594Z",
+      "#7b5a46",
+      {
+        line: 7,
+        shadow: "M250,300 L420,240 L420,600 L236,600 C262,520 220,470 250,300Z",
+        shadowTint: [0.74, 0.72, 0.76],
+      },
+    );
+    brushLine(pen, "M270,400 C330,392 390,392 452,364", 13, "#6b4d3d");
+    brushLine(pen, "M224,436 C180,410 150,400 110,398", 11, "#6b4d3d");
+    const pad = (cx: number, cy: number, w: number, h: number, color: string) => {
+      const points: Point[] = [];
+      for (let i = 0; i <= 12; i++) {
+        const u = i / 12;
+        points.push([
+          cx - w + u * 2 * w,
+          cy - h * Math.sin(Math.PI * (0.06 + u * 0.88)) ** 0.7 * (0.8 + random() * 0.35),
+        ]);
       }
+      for (let i = 12; i >= 0; i--)
+        points.push([cx - w + (i / 12) * 2 * w, cy + (i % 2 ? h * 0.2 : h * 0.02)]);
+      wash(pen, points, color, seed + cx, { amount: 8, step: 26, blooms: 4, rim: 6 });
+      pen.save();
+      trace(pen, polygon(points));
+      pen.clip();
+      pen.globalAlpha = 0.55;
+      for (let i = 0; i < 26; i++) {
+        const x = cx - w + random() * 2 * w;
+        const y = cy - h * random() * 0.9;
+        brushLine(
+          pen,
+          `M${x},${y} L${x + 18 + random() * 16},${y - 5 - random() * 8}`,
+          4,
+          tinted(color, i % 3 ? [0.72, 0.76, 0.78] : [1.18, 1.14, 1.04]),
+        );
+      }
+      pen.restore();
+      for (let i = 0; i < 6; i++) {
+        const x = cx - w + ((i + 0.3) / 6) * 2 * w;
+        brushLine(
+          pen,
+          `M${x},${cy + h * 0.12} Q${x + 20},${cy + h * 0.26} ${x + w * 0.26},${cy + h * 0.06}`,
+          4.4,
+        );
+      }
+      brushLine(
+        pen,
+        `M${cx - w * 0.9},${cy - h * 0.3} Q${cx - w * 0.4},${cy - h * 1.12} ${cx + w * 0.3},${cy - h * 0.98}`,
+        4.4,
+      );
+    };
+    pad(104, 404, 86, 48, "#6f8560");
+    pad(470, 370, 130, 58, "#657d5c");
+    pad(300, 322, 104, 54, "#758a62");
+    pad(446, 276, 150, 66, "#6c8460");
+    pad(392, 196, 124, 62, "#7c9068");
+  });
+}
+
+export function paintShrub() {
+  return canvas(320, 180, (pen) => {
+    const random = randomFrom(6);
+    const tones = ["#8a8f5e", "#74814f", "#a89a5c", "#5f7048"];
+    pen.globalAlpha = 0.9;
+    for (let i = 0; i < 60; i++) {
+      const u = random();
+      const x = 30 + u * 260;
+      const h = (60 + random() * 70) * Math.sin(Math.PI * (0.12 + u * 0.76));
+      brushLine(
+        pen,
+        `M${x},172 Q${x + 6},${172 - h * 0.6} ${x + 16 + random() * 30},${172 - h}`,
+        8,
+        tones[i % 4],
+      );
     }
-    if (kind === "water" && u < 0.85) {
-      pen.beginPath();
-      pen.ellipse(0, 6, 58 * out, 12 * out, 0, 0, 7);
-      outline(pen, 7, CREAM);
-      outline(pen, 3, "#5c7f9c");
-    }
-    pen.restore();
-  }
+  });
 }

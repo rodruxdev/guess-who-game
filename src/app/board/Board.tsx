@@ -6,7 +6,7 @@ import { BoardScene, type BoardSceneProps, CARD_COUNT, pickLayout } from "../../
 import { useReducedMotion, useWindowSize } from "../hooks";
 
 export interface BoardProps {
-  /** Null before a game: the board shows cards without anyone on them. */
+  /** Null before a game: the board shows the characters of the next one. */
   view: GameView | null;
   characters: readonly Character[];
   picked: string | null;
@@ -21,9 +21,9 @@ interface Props extends BoardProps {
 
 const EMPTY_CARDS = Array.from({ length: CARD_COUNT }, (_, position) => ({
   id: String(position),
-  name: "?",
+  name: "",
   pictureUrl: null,
-  down: [2, 8, 15, 21].includes(position),
+  down: false,
 }));
 const EMPTY_RIVAL = EMPTY_CARDS.map((_, position) => ({ down: [1, 9, 16].includes(position) }));
 const ALL: ReadonlySet<number> = new Set(EMPTY_CARDS.keys());
@@ -36,7 +36,11 @@ export default function Board({ view, characters, picked, isSmall, onToggleCard,
   const { width, height } = useWindowSize();
 
   const cards = useMemo(() => {
-    if (!view) return EMPTY_CARDS;
+    if (!view) {
+      return characters.length === CARD_COUNT
+        ? characters.map(({ id, name, pictureUrl }) => ({ id, name, pictureUrl, down: false }))
+        : EMPTY_CARDS;
+    }
     const byId = new Map(characters.map((character) => [character.id, character]));
     return view.own.cards.map(({ character: id, down }) => {
       const character = byId.get(id);

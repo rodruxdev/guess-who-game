@@ -4,7 +4,9 @@ export const RISE_MS = 480;
 export const IMPACT = 0.62;
 export const CAMERA_MS = 1300;
 export const GROW_MS = 150;
-export const EFFECT_MS = 720;
+export const EFFECT_MS = 820;
+/** Parts of the painting that are ready after the board fade in. */
+export const FADE_MS = 700;
 
 export const smooth = (u: number) => u * u * (3 - 2 * u);
 

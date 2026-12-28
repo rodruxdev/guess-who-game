@@ -20,7 +20,7 @@ export const RIVAL_LEAN = 0.12;
 
 const PITCH = { x: 1.13, z: 1.5 };
 const CROSS = { x: 0.26, z: 0.2 };
-const HINGE = { forward: 0.12, lift: 0.085 };
+const HINGE = { forward: 0.15, lift: 0.085 };
 const MARGIN = 0.2;
 
 export function gridFor(layout: BoardLayout): Grid {
@@ -108,7 +108,7 @@ export interface Placement {
 /** Where both boards stand on the terrace. */
 export function placements(layout: BoardLayout): { player: Placement; rival: Placement } {
   if (layout === "landscape")
-    return { player: { x: 2.25, y: 0.66, z: 0.9 }, rival: { x: -4.05, y: 1.1, z: -0.5 } };
+    return { player: { x: 2.25, y: 0.66, z: -0.35 }, rival: { x: -4.05, y: 1.1, z: -1.75 } };
   if (layout === "portrait")
     return { player: { x: 0, y: 0.66, z: 1.85 }, rival: { x: 0, y: 1.8, z: -6.65 } };
   return { player: { x: 0, y: 0.66, z: 2.6 }, rival: { x: 0, y: 2, z: -6.05 } };

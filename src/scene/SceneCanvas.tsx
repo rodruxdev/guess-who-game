@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { PerspectiveCamera } from "three";
+import { MIST } from "./palette";
 import { chooseQuality, pixelRatio } from "./quality";
 import { Stage, type StageState } from "./stage";
 import type { SceneQuality } from "./types";
@@ -72,15 +73,16 @@ function StageHost({
     const canvas = renderer.domElement;
     const lost = (event: Event) => {
       event.preventDefault();
+      stage.setVisible(false);
       latest.current.onContextChange(true);
     };
     const restored = () => {
       stage.restore();
+      stage.setVisible(!document.hidden);
       latest.current.onContextChange(false);
     };
-    const shown = () => {
-      if (!document.hidden) invalidate();
-    };
+    const shown = () => stage.setVisible(!document.hidden);
+    shown();
     canvas.addEventListener("webglcontextlost", lost);
     canvas.addEventListener("webglcontextrestored", restored);
     document.addEventListener("visibilitychange", shown);
@@ -176,7 +178,7 @@ export default function SceneCanvas({ quality, onPick, ...host }: SceneCanvasPro
         dpr={settings.dpr}
         gl={{ antialias: true, alpha: false, stencil: false, powerPreference: "low-power" }}
         resize={{ scroll: false, debounce: 40 }}
-        onCreated={({ gl }) => gl.setClearColor("#e2e0c8")}
+        onCreated={({ gl }) => gl.setClearColor(MIST)}
       >
         <StageHost {...host} quality={settings.quality} stageRef={stageRef} onHover={syncCursor} />
       </Canvas>

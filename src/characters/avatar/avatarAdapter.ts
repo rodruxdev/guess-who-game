@@ -14,10 +14,11 @@ const REQUEST_TIMEOUT_MS = 10_000;
 /** The only fields we use. Everything else in the response is dropped. */
 const responseSchema = z.object({ _id: z.string(), photoUrl: z.string() });
 
-/** A null link means the name card, on purpose. */
-type PictureResult =
-  | { url: string | null }
-  | { reason: PictureFailure["reason"] };
+type PictureResult = { url: string } | { reason: PictureFailure["reason"] };
+
+/** The API's whole list takes one request. For a few cards, asking one by one is lighter. */
+const WHOLE_LIST = "?perPage=1000";
+const LIST_FROM = 12;
 
 async function loadPool() {
   const { default: file } = await import("./pool.json");
@@ -41,10 +42,11 @@ export function createAvatarAdapter(): CharacterSetAdapter {
     },
 
     async resolvePictures(characters) {
-      const pool = loadPool();
-      const results = await mapWithLimit(characters, ({ id }) =>
-        findPicture(id, pool)
-      );
+      const links = characters.length >= LIST_FROM ? await listPictures() : null;
+      const results = await mapWithLimit(characters, ({ id }) => {
+        const link = links?.get(id);
+        return link === undefined ? findPicture(id) : Promise.resolve(checkPicture(link));
+      });
       const resolved: Character[] = [];
       const failures: PictureFailure[] = [];
       characters.forEach((character, index) => {
@@ -60,32 +62,45 @@ export function createAvatarAdapter(): CharacterSetAdapter {
   };
 }
 
-type Pool = ReturnType<typeof loadPool>;
-
-/** The API's answer, or null when the pool says that the picture is broken. */
-async function askApi(id: string, pool: Pool): Promise<{ body: unknown } | null> {
-  if ((await pool).some((entry) => entry.id === id && entry.useNameCard)) {
-    return null;
-  }
-  // Only needed once a game starts, so the first screen doesn't download it.
+async function askApi(path: string): Promise<unknown> {
+  // Loaded apart, so the text of the first screen doesn't wait for it.
   const { fetchCharacters } = await import("../../services/getCharacters");
-  // One id per call: fetchCharacters rejects the whole list if one id fails.
-  return { body: (await fetchCharacters<unknown>(ENDPOINT, [id]))?.[0] };
+  // One path per call: fetchCharacters rejects everything if one fails.
+  return (await fetchCharacters<unknown>(ENDPOINT, [path]))?.[0];
 }
 
-async function findPicture(id: string, pool: Pool): Promise<PictureResult> {
-  let answer: { body: unknown } | null;
+/** Picture links by id. Null if the list can't be used, so each card asks for its own. */
+async function listPictures(): Promise<Map<string, string> | null> {
   try {
-    answer = await withTimeout(askApi(id, pool));
+    const list = z.array(z.unknown()).parse(await withTimeout(askApi(WHOLE_LIST)));
+    // One bad entry doesn't spoil the others.
+    return new Map(
+      list.flatMap((entry) => {
+        const { success, data } = responseSchema.safeParse(entry);
+        return success ? [[data._id, data.photoUrl] as const] : [];
+      })
+    );
+  } catch {
+    return null;
+  }
+}
+
+async function findPicture(id: string): Promise<PictureResult> {
+  let body: unknown;
+  try {
+    body = await withTimeout(askApi(id));
   } catch {
     return { reason: "request-failed" };
   }
-  if (answer === null) return { url: null };
-  const response = responseSchema.safeParse(answer.body);
+  const response = responseSchema.safeParse(body);
   if (!response.success || response.data._id !== id) {
     return { reason: "invalid-response" };
   }
-  const url = toAllowedPictureUrl(response.data.photoUrl);
+  return checkPicture(response.data.photoUrl);
+}
+
+function checkPicture(link: string): PictureResult {
+  const url = toAllowedPictureUrl(link);
   return url === null ? { reason: "picture-not-allowed" } : { url };
 }
 

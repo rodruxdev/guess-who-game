@@ -153,22 +153,36 @@ describe("Avatar pictures", () => {
     });
   });
 
-  it("uses the name card, without a request, for a picture marked as broken", async () => {
-    const broken = avatarPoolSchema
-      .parse(poolFile)
-      .filter(({ useNameCard }) => useNameCard)
-      .map(({ name }) => name);
-    expect(broken).toContain("Yugoda");
+  it("gets the links of a whole game with one request", async () => {
     const { characters } = await adapter.loadSet();
-    const card = characters.find(({ name }) => name === "Yugoda")!;
+    const drawn = characters.slice(0, 24);
+    get.mockResolvedValue({ data: [{ broken: true }, ...characters.map(({ id }) => ({ _id: id, photoUrl: PICTURE }))] });
 
-    const result = await adapter.resolvePictures([cards[0]!, card]);
+    const result = await adapter.resolvePictures(drawn);
 
     expect(result).toEqual({
-      characters: [{ ...cards[0]!, pictureUrl: PICTURE }, { ...card, pictureUrl: null }],
+      characters: drawn.map((card) => ({ ...card, pictureUrl: PICTURE })),
       failures: [],
     });
-    expect(get.mock.calls).toEqual([[`${ENDPOINT}${cards[0]!.id}`]]);
+    expect(get.mock.calls).toEqual([[`${ENDPOINT}?perPage=1000`]]);
+  });
+
+  it("asks card by card for what the list doesn't have", async () => {
+    const { characters } = await adapter.loadSet();
+    const drawn = characters.slice(0, 24);
+    get.mockImplementation((url) =>
+      url.includes("?")
+        ? Promise.resolve({ data: drawn.slice(1).map(({ id }) => ({ _id: id, photoUrl: PICTURE })) })
+        : reply(url),
+    );
+
+    const result = await adapter.resolvePictures(drawn);
+
+    expect(result.failures).toEqual([]);
+    expect(get.mock.calls.map(([url]) => url)).toEqual([
+      `${ENDPOINT}?perPage=1000`,
+      `${ENDPOINT}${drawn[0]!.id}`,
+    ]);
   });
 
   it("gives up on a request that never ends", async () => {

@@ -2,18 +2,25 @@
 .gw-fallback {
   --ink: #3d302b;
   --mat: #efe3c6;
+  /* the colors of the painted sky, until it is there */
   --gw-sky:
-    radial-gradient(60% 9% at 18% 78%, #fbf1dc 60%, transparent 62%),
-    radial-gradient(46% 7% at 78% 86%, #fbf1dc 60%, transparent 62%),
-    radial-gradient(70% 10% at 55% 98%, #f6e9d3 60%, transparent 62%),
-    radial-gradient(circle at 24% 28%, #fff1cf 0 5%, #f7ecd099 5.3% 8.5%, transparent 8.8%),
-    linear-gradient(#7ea3ac, #b0c8c1 25%, #e2e0c8 50%, #f0dbbc 75%, #e2d6ce);
+    radial-gradient(circle at 24% 24%, #fff3d2 0 4%, #ffe8b880 7%, transparent 26%),
+    linear-gradient(#83a3a5, #a9bcb2 14%, #dcd3ae 28%, #f0d49c 42%, #f0c48c 56%, #dfe0cd 70%);
   position: relative;
   width: 100%;
   height: 100%;
   overflow: hidden;
   background: var(--gw-sky);
   font-family: "Chakra Petch", "Segoe UI", system-ui, sans-serif;
+}
+
+.gw-sky {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 12%;
 }
 
 .gw-scene__canvas {
@@ -101,6 +108,7 @@
 }
 
 .gw-fallback__stage {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -125,7 +133,7 @@
   width: min(94cqw, 92cqh);
   height: 68cqh;
   padding: 1.4cqh 1.4cqh 2.4cqh;
-  background: linear-gradient(#d3a976, #c79d6b 60%, #a67a4c 97%);
+  background: linear-gradient(#d9b482, #c79d6b 60%, #a67a4c 97%);
   box-shadow: 0 1.6cqh 0 #a67a4c, 0 calc(1.6cqh + 2px) 0 var(--ink);
 }
 
@@ -134,7 +142,7 @@
   width: min(60cqw, 46cqh);
   height: 23cqh;
   padding: 0.9cqh;
-  background: linear-gradient(#805a42, #5f4233);
+  background: linear-gradient(#805a42, #664737);
 }
 
 /* The same ochre as the cloth in the 3D scene: TURN_CLOTH in palette.ts. */
@@ -156,6 +164,7 @@
 }
 
 [data-layout="landscape"] .gw-fallback__stage {
+  position: relative;
   flex-direction: row;
   gap: 3cqw;
 }
@@ -199,10 +208,12 @@
   inset: 0;
   display: grid;
   padding: 8%;
-  color: #f6ecd2;
+  color: #f6ead0;
   background: var(--surface);
   border: 2px solid #4a3127;
   border-radius: 3px;
+  outline: 1px solid #f6ead0;
+  outline-offset: -5px;
   transform-origin: 50% 100%;
   transition: transform 0.5s cubic-bezier(0.5, 0, 0.7, 1.2);
 }
@@ -265,7 +276,7 @@
   gap: 3%;
   padding: 5%;
   background: var(--mat);
-  box-shadow: inset 0 0 0 3px #c2935f;
+  box-shadow: inset 0 0 0 3px #b98d5d;
   transform-origin: 50% 100%;
   transition: transform 0.5s cubic-bezier(0.5, 0, 0.7, 1.15), visibility 0s;
 }
