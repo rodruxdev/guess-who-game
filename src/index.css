@@ -1,6 +1,25 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss" source(".");
+
+@theme {
+  --font-*: initial;
+  --font-sans: Outfit, Helvetica, Arial, sans-serif;
+
+  --color-*: initial;
+  --color-dark-blue: #3d5bb4;
+  --color-soft-blue: #bae6fd;
+  --color-brown: #c99765;
+  --color-green: #2d735f;
+  --color-yellow: #f0cd78;
+  --color-red: #b5422d;
+  --color-white: #ededed;
+}
+
+/* Tailwind 4 no longer sets the pointer cursor on buttons. */
+@layer base {
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+}
 
 body {
   width: 100vw;

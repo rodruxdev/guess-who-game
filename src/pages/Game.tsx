@@ -13,7 +13,7 @@ import {
 } from "../constants";
 import EmptyCardSelected from "../components/EmptyCardSelected";
 
-const Game = (): JSX.Element => {
+const Game = (): React.JSX.Element => {
   const [characters, setCharacters] = useState<Array<characterInfo>>([]);
   const [selectedCharacter, setSelectedCharacter] =
     useState<characterInfo | null>(null);
@@ -27,6 +27,7 @@ const Game = (): JSX.Element => {
       (character) => character.id === id
     );
     const character = newCharacters[characterIndex];
+    if (character === undefined) return;
     newCharacters[characterIndex] = { ...character, isDown: !character.isDown };
     setCharacters(newCharacters);
   };
@@ -36,7 +37,7 @@ const Game = (): JSX.Element => {
       (character) => character.id === id
     );
     const newSelectedCharacter = characters[characterIndex];
-    setSelectedCharacter(newSelectedCharacter);
+    setSelectedCharacter(newSelectedCharacter ?? null);
   };
 
   const resetCharacters = () => {
@@ -104,7 +105,7 @@ const Game = (): JSX.Element => {
       setCharacters(finalCharacters);
     };
 
-    fetchAvatarCharacters();
+    void fetchAvatarCharacters();
   }, []);
 
   return (

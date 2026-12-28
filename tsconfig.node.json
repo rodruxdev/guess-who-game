@@ -1,10 +1,16 @@
 {
   "compilerOptions": {
+    /* Referenced projects must emit, so the output goes to an ignored folder */
     "composite": true,
+    "emitDeclarationOnly": true,
+    "outDir": "./node_modules/.tmp/node",
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo",
+    "target": "ES2023",
+    "lib": ["ES2023"],
     "skipLibCheck": true,
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "allowSyntheticDefaultImports": true
+    "strict": true
   },
   "include": ["vite.config.ts"]
 }

@@ -9,7 +9,7 @@ const Card = ({
   characterId,
   isDown,
   onClickCard,
-}: CardProps): JSX.Element => {
+}: CardProps): React.JSX.Element => {
   const handleClick: MouseEventHandler<HTMLButtonElement> = () => {
     if (onClickCard !== undefined && characterId !== undefined) {
       onClickCard(characterId);
