@@ -3,6 +3,7 @@
   "references": [
     { "path": "./packages/core" },
     { "path": "./apps/web" },
+    { "path": "./apps/server" },
     { "path": "./tsconfig.node.json" }
   ]
 }

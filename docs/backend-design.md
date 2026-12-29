@@ -230,7 +230,7 @@ Logs, traces and numbers never have messages, nicknames, room codes, cookies, em
 
 ## Run it on a computer
 
-`docker compose up` starts the web app, the server and Redis, with limits of processor and memory so the computer stays usable. A local Grafana is optional and off by default. For daily work, only Redis needs Docker, and the server and the web app run with `npm run dev`.
+The [README](../README.md#everything-with-docker) explains it. Still missing: a local Grafana, optional and off by default.
 
 ## Tests
 

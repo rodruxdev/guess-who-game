@@ -32,16 +32,50 @@ npm run dev
 
 Open the address that Vite prints. It ends in `/guess-who-game/`. The names are in this repository, but the pictures need an internet connection.
 
+### Everything with Docker
+
+```sh
+docker compose up --build
+```
+
+This starts the web app at <http://localhost:8080/guess-who-game/>, the server at <http://localhost:3000/health>, and Redis. The web app doesn't use the server yet. Ctrl+C stops them, and `docker compose down` removes them. Redis keeps nothing on the disk.
+
+If a port is busy, choose another one with `WEB_PORT`, `SERVER_PORT` or `REDIS_PORT`: `WEB_PORT=9000 docker compose up`.
+
+Each container has a limit of memory and of processor. The memory limit always works. The processor limit only works where Docker is allowed to control the processor. Without that, as in some rootless installations, Docker shows a warning and ignores the limit.
+
+### The server without Docker
+
+For daily work on the server, only Redis needs Docker. Use one terminal for each command:
+
+```sh
+docker compose up redis
+npm run dev:server
+```
+
+The server reads these variables. All of them are optional.
+
+| Variable | What it is | Default |
+|---|---|---|
+| `PORT` | The port of the server | `3000` |
+| `HOST` | The address where it listens | `127.0.0.1` |
+| `REDIS_URL` | Where Redis is | `redis://127.0.0.1:6379` |
+| `LOG_LEVEL` | How much it logs: `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent` | `info` |
+
+### Commands
+
 | Command | What it does |
 |---|---|
-| `npm run dev` | Starts the development server |
-| `npm run build` | Checks types and builds into `apps/web/dist` |
+| `npm run dev` | Starts the web app for development |
+| `npm run dev:server` | Starts the server, and starts it again after each change in its code or in the core |
+| `npm run build` | Checks types and builds into `apps/web/dist` and `apps/server/dist` |
 | `npm run preview` | Serves the built version locally |
 | `npm run lint` | Runs ESLint; warnings fail, and so does an import that crosses the borders between packages or folders |
 | `npm run typecheck` | Checks types only |
 | `npm test` | Runs the tests once |
 | `npm run test:watch` | Runs the tests on every change |
 | `npm run coverage` | Runs the tests with a coverage report |
+| `npm run test:server` | Builds the server and tests it with a real Redis. It needs Docker. |
 | `npm run test:e2e` | Builds the game and plays it in a real browser, with limits so the computer stays usable |
 | `npm run test:e2e:ci` | The same without limits; it only runs in CI |
 | `npm run deploy` | Publishes `apps/web/dist` to GitHub Pages; build first |
@@ -52,7 +86,7 @@ The browser tests in `apps/web/e2e` play on the real 3D board against the real r
 PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright install --only-shell chromium
 ```
 
-GitHub Actions runs lint, type check, tests and build only when you add the `run-ci` label to a pull request, and the browser tests only with the `run-e2e` label.
+GitHub Actions runs lint, type check, tests, server tests and build only when you add the `run-ci` label to a pull request, and the browser tests only with the `run-e2e` label.
 New commits and merges don't start them. To run one again, remove its label and add it back.
 
 [`CLAUDE.md`](CLAUDE.md) has the agreements for working on this project.
@@ -70,7 +104,7 @@ New commits and merges don't start them. To run one again, remove its label and 
   [`packages/core/src/characters/README.md`](packages/core/src/characters/README.md) explains how to review the characters and what to do when a picture is broken.
 - **Rival:** another rival implements `Rival` in `packages/core/src/rival/rival.ts` and also goes in `apps/web/src/App.tsx`.
 
-[`docs/architecture.md`](docs/architecture.md) explains how these folders work together. There are two npm packages: `packages/core` has what a server can also use, and `apps/web` is the web app.
+[`docs/architecture.md`](docs/architecture.md) explains how these folders work together. There are three npm packages: `packages/core` has the rules, `apps/web` is the web app and `apps/server` is the server.
 
 | Folder | What it has |
 |---|---|
@@ -82,6 +116,7 @@ New commits and merges don't start them. To run one again, remove its label and 
 | `apps/web/src/i18n` | The texts in the three languages |
 | `apps/web/src/scene` | The 3D board and the flat one |
 | `apps/web/src/app` | Screens, chat and dialogs |
+| `apps/server/src` | The server. It only answers `/health` for now. |
 
 ## Unofficial fan project
 
