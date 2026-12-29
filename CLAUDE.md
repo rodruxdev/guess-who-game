@@ -6,6 +6,7 @@ For people and agents. [README.md](README.md) has the commands and how to change
 
 1. Always: `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`.
 2. If it touches the board, a turn, the saved game or a dependency: `npm run test:e2e`.
+3. If it touches `apps/server`, `compose.yaml` or a dependency of the server: `npm run test:server`. It needs Docker, and removes its own Redis at the end.
 
 ## Browser tests
 

@@ -93,10 +93,24 @@ const USE_LATER_GROUP =
 const fromCore = (folders, message) => [
   { regex: `^@whox-that/(?!core/(${folders.join("|")})$)`, message },
   { regex: "^\\..*/packages/", message: "Import the core by its name, such as '@whox-that/core/game'." },
+  { regex: "^\\..*/(web|server)(/|$)", message: "The web app and the server only share the core: move the code there." },
 ];
 const webBorder = (folder, allowed, coreFolders, message, others = []) =>
   border(`apps/web/src/${folder}`, allowed, message, (helpers) => [
     ...fromCore([...coreFolders, ...helpers], message),
+    ...others,
+  ]);
+
+/* apps/server */
+
+const USE_INDEX =
+  "Import the folder itself, such as '../data' or '@whox-that/core/game', and export what you need from its index.";
+const SERVER_ENTRIES = ["[^./][^/]*"];
+const ONLY_IN_DATA = { regex: "^@?redis(/|$)", message: "Only data knows Redis: export what you need from its index." };
+const READ_IN_CONFIG = "Read the environment in config.ts, and receive the value as a parameter.";
+const serverBorder = (folder, others) =>
+  border(`apps/server/src/${folder}`, SERVER_ENTRIES, USE_INDEX, (helpers) => [
+    ...fromCore([...CORE_FOLDERS, ...helpers], USE_INDEX),
     ...others,
   ]);
 
@@ -134,6 +148,26 @@ const borders = [
   { files: ["apps/web/src/session/**/*.{ts,tsx}"], rules: noBrowser() },
   // The default place of the saves.
   { files: ["apps/web/src/session/savedGame.ts"], rules: noBrowser("localStorage") },
+
+  { files: ["apps/server/**/*.ts"], languageOptions: { globals: globals.node } },
+  { files: ["apps/server/**/*.ts"], rules: restrict([...fromCore(CORE_FOLDERS, USE_INDEX), ONLY_IN_DATA]) },
+  {
+    files: ["apps/server/src/*.ts"],
+    rules: restrict([
+      { regex: `^\\./(?!(${SERVER_ENTRIES.join("|")})$)`, message: USE_INDEX },
+      ...fromCore(CORE_FOLDERS, USE_INDEX),
+      ONLY_IN_DATA,
+    ]),
+  },
+  serverBorder("*", [ONLY_IN_DATA]),
+  serverBorder("data", []),
+  {
+    files: ["apps/server/src/**/*.ts"],
+    ignores: ["apps/server/src/{main,config}.ts"],
+    rules: {
+      "no-restricted-properties": ["error", { object: "process", property: "env", message: READ_IN_CONFIG }],
+    },
+  },
 ].flat(Infinity);
 
 export default defineConfig([

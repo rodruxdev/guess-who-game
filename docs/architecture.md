@@ -1,6 +1,6 @@
 # Architecture
 
-How the game is built and which patterns it uses. The app is only a frontend, with a scripted rival.
+How the game is built and which patterns it uses. The game is only a frontend, with a scripted rival. The [server](#server) exists, but it doesn't run games yet.
 
 ## The main idea
 
@@ -9,14 +9,15 @@ A layer in between, the **session**, connects them.
 
 ## Packages
 
-One repository with two private npm packages. `npm ci` links them to each other.
+One repository with three private npm packages. `npm ci` links them to each other.
 
 | Package | What it has |
 |---|---|
 | `packages/core` | The rules, the characters and the rival. It works without a browser, so a server can use it too. |
 | `apps/web` | The web app: screens, board, texts and session, with its browser tests |
+| `apps/server` | The server. It only answers `/health` for now. |
 
-`apps/web` imports the core by its name, such as `@whox-that/core/game`. The list `exports` in `packages/core/package.json` has everything that others can import.
+The apps import the core by its name, such as `@whox-that/core/game`, and never import each other. The list `exports` in `packages/core/package.json` has everything that others can import.
 
 The core has no build of its own. Vite, Vitest and TypeScript read its source files.
 
@@ -78,8 +79,10 @@ There are no circular imports. `scene` doesn't import any other folder, and `gam
 **ESLint enforces these borders** (`eslint.config.js`). Lint fails if:
 
 - A folder imports one it shouldn't, or reaches inside another folder instead of using its `index.ts`.
-- The core imports from an app, or the web app imports the core with a path instead of its name.
+- The core imports from an app, or an app imports the other one.
+- An app imports the core with a path instead of its name.
 - The core or `session` uses the browser. The only exception is where the session saves the game.
+- A folder of the server that isn't `data` imports `redis`, or a file that isn't `main.ts` or `config.ts` uses `process.env`.
 
 `scene` has four groups. Each one imports only from the ones after it:
 
@@ -127,6 +130,28 @@ sequenceDiagram
 
 Every change follows the same path: **action, rules, new state, new snapshot, new screen**. Nothing changes the state in any other way.
 
+## Server
+
+`apps/server` is a Node process with Fastify. In `apps/server/src`:
+
+| Place | What it does |
+|---|---|
+| `main.ts` | Puts the pieces together and listens. It is the only file that picks the real ones. |
+| `config.ts` | Checks the variables of the environment. If one is wrong, the server doesn't start and says its name, never its value. |
+| `stop.ts` | Closes everything in order when the server must stop |
+| `http` | Creates the Fastify app from what it receives: `/health` and the logs |
+| `data` | The connection with Redis. The only folder that knows it. |
+
+**Build.** Vite puts the server and the parts of the core that it uses in one file, `dist/main.js`, because Node can't run the source files of the core. The npm packages stay outside that file.
+
+**`GET /health`** answers 200 when Redis works. If not, it answers 503 with the name of the part that fails. It waits 1 second at most, also when Redis hangs. The server can start before Redis, and connects again by itself. It also checks the connection every 5 seconds, because Redis can disappear without closing it.
+
+**Stopping.** After SIGTERM or Ctrl+C, the server takes no new requests, finishes the open ones, closes Redis and exits with 0. If that takes more than 10 seconds, it exits with 1.
+
+**Logs** are JSON lines in the standard output, one for each request: method, route, status and time. The route is the pattern, such as `/api/rooms/:code`, because the code of a room is private. An error only shows its type, its code and where it happened. Its text could repeat what a person wrote. `/health` has a line only when it fails.
+
+**Images.** `apps/server/Dockerfile` has Node, `dist/main.js` and the packages it needs, and runs without administrator rights. `apps/web/Dockerfile` serves the built web app with nginx. `compose.yaml` starts both with Redis.
+
 ## Patterns
 
 **One source for the numbers** (`game/limits.ts`).
@@ -164,11 +189,13 @@ The 3D code loads after the first screen. Without WebGL, the same props go to a 
 
 ## Tests
 
-`npm test` runs the tests of both packages.
+`npm test` runs the tests of the three packages. `npm run test:server` and `npm run test:e2e` run the ones that need Docker or a browser.
 
 | Where | What it checks |
 |---|---|
 | `packages/core/src` | The rules, the characters and the rival. They run in Node, without a browser. |
 | `apps/web/src` | The session, the texts and the calculations of the board, in a simulated browser. |
 | `apps/web/src/app/*.test.tsx` | The screens and dialogs, with the flat board. |
+| `apps/server/src` | The variables, `/health`, the logs and stopping, without a network or Redis. |
+| `apps/server/test` | The built server as a real process, with a real Redis that stops, hangs and returns. |
 | `apps/web/e2e` | Three tests in a real browser, with the built game, the 3D board and the real rival: a turn with the mouse, a phone with reload and a second tab, and a whole game with the keyboard. They also check accessibility. |
