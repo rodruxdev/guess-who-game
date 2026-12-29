@@ -146,7 +146,7 @@ Every change follows the same path: **action, rules, new state, new snapshot, ne
 
 **`GET /health`** answers 200 when Redis works. If not, it answers 503 with the name of the part that fails. It waits 1 second at most, also when Redis hangs. The server can start before Redis, and connects again by itself. It also checks the connection every 5 seconds, because Redis can disappear without closing it.
 
-**Stopping.** After SIGTERM or Ctrl+C, the server takes no new requests, finishes the open ones, closes Redis and exits with 0. If that takes more than 10 seconds, it exits with 1.
+**Stopping.** After SIGTERM or Ctrl+C, the server takes no new requests and cuts the connections that haven't sent a complete one. It gives the others 5 seconds to get their answer, and Redis 1 second to close. Then it exits with 0. It exits with 1 only if something fails or takes more than 10 seconds.
 
 **Logs** are JSON lines in the standard output, one for each request: method, route, status and time. The route is the pattern, such as `/api/rooms/:code`, because the code of a room is private. An error only shows its type, its code and where it happened. Its text could repeat what a person wrote. `/health` has a line only when it fails.
 
@@ -196,6 +196,6 @@ The 3D code loads after the first screen. Without WebGL, the same props go to a 
 | `packages/core/src` | The rules, the characters and the rival. They run in Node, without a browser. |
 | `apps/web/src` | The session, the texts and the calculations of the board, in a simulated browser. |
 | `apps/web/src/app/*.test.tsx` | The screens and dialogs, with the flat board. |
-| `apps/server/src` | The variables, `/health`, the logs and stopping, without a network or Redis. |
+| `apps/server/src` | The variables, `/health`, the logs and stopping, without Redis. |
 | `apps/server/test` | The built server as a real process, with a real Redis that stops, hangs and returns. |
 | `apps/web/e2e` | Three tests in a real browser, with the built game, the 3D board and the real rival: a turn with the mouse, a phone with reload and a second tab, and a whole game with the keyboard. They also check accessibility. |

@@ -1,6 +1,8 @@
 import { execFile, spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { once } from "node:events";
+import { connect, createServer } from "node:net";
+import type { AddressInfo } from "node:net";
 import { setTimeout as wait } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -35,7 +37,27 @@ const FINE = { status: 200, body: { status: "ok" } };
 const WITHOUT_REDIS = { status: 503, body: { status: "unavailable", failing: ["redis"] } };
 
 const healthBecomes = (expected: typeof FINE | typeof WITHOUT_REDIS) =>
-  vi.waitFor(async () => expect(await health()).toEqual(expected), { timeout: 15_000, interval: 100 });
+  vi.waitFor(async () => expect(await health()).toEqual(expected), { timeout: 25_000, interval: 100 });
+
+/** Accepts connections in front of Redis, but gives no answer until `answer()`. */
+async function silentRedis() {
+  let isSilent = true;
+  const front = createServer((socket) => {
+    socket.on("error", () => undefined);
+    if (isSilent) socket.resume();
+    else socket.pipe(connect(Number(REDIS_PORT), "127.0.0.1")).pipe(socket);
+  }).listen(0, "127.0.0.1");
+  await once(front, "listening");
+  const { port } = front.address() as AddressInfo;
+  return { url: `redis://127.0.0.1:${port}`, connected: once(front, "connection"), answer: () => (isSilent = false) };
+}
+
+/** Sends SIGTERM and says how it ended. */
+async function stopped({ server, exitCode }: ReturnType<typeof startServer>) {
+  const start = performance.now();
+  server.kill("SIGTERM");
+  return { code: await exitCode, isFast: performance.now() - start < 3_000 };
+}
 
 describe("the server", { timeout: 60_000 }, () => {
   beforeEach(() => redis("start"));
@@ -72,25 +94,43 @@ describe("the server", { timeout: 60_000 }, () => {
     expect(await exitCode).toBe(0);
   });
 
-  it("answers fast when Redis hangs, and finishes the open requests before it ends", async () => {
-    const { server, exitCode } = startServer();
+  it("answers fast when Redis hangs, and then ends with 0 without waiting for it", async () => {
+    const started = startServer();
     await healthBecomes(FINE);
 
     await redis("pause");
     try {
-      const start = performance.now();
       const open = health();
       await wait(300);
-      server.kill("SIGTERM");
+      const end = stopped(started);
       await wait(300);
       await expect(health()).rejects.toThrow();
 
       expect(await open).toEqual(WITHOUT_REDIS);
-      expect(performance.now() - start).toBeLessThan(2_000);
+      expect(await end).toEqual({ code: 0, isFast: true });
     } finally {
       await redis("unpause");
     }
-    expect(await exitCode).toBe(0);
+  });
+
+  it("ends with 0 while Redis doesn't answer a new connection", async () => {
+    const { url, connected } = await silentRedis();
+    const started = startServer({ REDIS_URL: url });
+    await connected;
+    await healthBecomes(WITHOUT_REDIS);
+
+    expect(await stopped(started)).toEqual({ code: 0, isFast: true });
+  });
+
+  it("leaves a new connection that Redis never answers, and makes another one", async () => {
+    const { url, connected, answer } = await silentRedis();
+    const { output } = startServer({ REDIS_URL: url });
+    await connected;
+    await healthBecomes(WITHOUT_REDIS);
+    answer();
+
+    await healthBecomes(FINE);
+    expect(output.logs).toContain("Redis doesn't answer");
   });
 
   it("leaves a connection without answers and makes a new one, also while it receives requests", async () => {
@@ -115,5 +155,18 @@ describe("the server", { timeout: 60_000 }, () => {
 
     expect(await exitCode).toBe(1);
     expect(output).toEqual({ logs: "", errors: "PORT must be a number from 1 to 65535.\n" });
+  });
+
+  it("ends with 1 and one line when it can't listen, without the value", async () => {
+    const wrongHost = startServer({ HOST: "secret.invalid" });
+    expect(await wrongHost.exitCode).toBe(1);
+    expect(wrongHost.output.errors).toMatch(/^The server can't listen on HOST and PORT \([A-Z_]+\)\.\n$/);
+    expect(wrongHost.output.logs).not.toContain("secret");
+
+    startServer();
+    await healthBecomes(FINE);
+    const busyPort = startServer();
+    expect(await busyPort.exitCode).toBe(1);
+    expect(busyPort.output.errors).toBe("The server can't listen on HOST and PORT (EADDRINUSE).\n");
   });
 });

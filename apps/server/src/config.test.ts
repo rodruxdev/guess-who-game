@@ -45,6 +45,9 @@ describe("readConfig", () => {
     ["REDIS_URL", "secret", "REDIS_URL must be an address, such as redis://127.0.0.1:6379."],
     ["REDIS_URL", "https://user:secret@redis.example", "REDIS_URL must be an address, such as redis://127.0.0.1:6379."],
     ["REDIS_URL", "redis:", "REDIS_URL must be an address, such as redis://127.0.0.1:6379."],
+    ["REDIS_URL", "redis://:secret%zz@redis.example", "REDIS_URL must be an address, such as redis://127.0.0.1:6379."],
+    ["REDIS_URL", "redis://secret%zz@redis.example", "REDIS_URL must be an address, such as redis://127.0.0.1:6379."],
+    ["REDIS_URL", "redis://redis.example/secret", "REDIS_URL must be an address, such as redis://127.0.0.1:6379."],
     [
       "LOG_LEVEL",
       "secret",

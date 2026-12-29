@@ -1,3 +1,4 @@
+import { setTimeout as wait } from "node:timers/promises";
 import { createClient, ErrorReply } from "redis";
 
 interface Log {
@@ -7,6 +8,8 @@ interface Log {
 
 /** How often the server checks the connection, and how long it waits for the answer. */
 const CHECK_MS = 5_000;
+/** Time to close the connection cleanly when the server stops. */
+const CLOSE_MS = 1_000;
 
 /** Only the code. The rest of the text may repeat what the server sent, such as the password. */
 function reasonOf(error: Error & { code?: string }) {
@@ -15,8 +18,17 @@ function reasonOf(error: Error & { code?: string }) {
 }
 
 export function createRedis(url: string) {
-  // Without a connection, a command fails at once instead of waiting for it.
-  const client = createClient({ url, disableOfflineQueue: true });
+  const client = createClient({
+    url,
+    // Without a connection, a command fails at once instead of waiting for it.
+    disableOfflineQueue: true,
+    socket: {
+      // For a new connection that never answers. The checks keep the good ones from being silent for so long.
+      socketTimeout: 2 * CHECK_MS,
+      // The default one doesn't try again after that silence.
+      reconnectStrategy: (retries) => Math.min(50 * 2 ** retries, 2_000),
+    },
+  });
 
   return {
     /** Doesn't wait for Redis. It tries again by itself, now and whenever the connection is lost. */
@@ -57,7 +69,7 @@ export function createRedis(url: string) {
       }, CHECK_MS);
     },
     ping: () => client.ping(),
-    /** Waits for the commands that have no answer yet. */
-    close: () => client.close(),
+    /** Waits a moment for the commands that have no answer yet. The end of the process drops the rest. */
+    close: () => Promise.race([client.close(), wait(CLOSE_MS)]),
   };
 }

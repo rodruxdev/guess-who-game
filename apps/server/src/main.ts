@@ -3,12 +3,16 @@ import { createRedis } from "./data";
 import { createApp } from "./http";
 import { createStop } from "./stop";
 
+function fail(message: string): never {
+  console.error(message);
+  process.exit(1);
+}
+
 function configOrExit() {
   try {
     return readConfig(process.env);
   } catch (error) {
-    console.error((error as Error).message);
-    process.exit(1);
+    return fail((error as Error).message);
   }
 }
 
@@ -21,4 +25,8 @@ process.on("SIGTERM", stop);
 process.on("SIGINT", stop);
 
 redis.connect(app.log);
-await app.listen({ host: config.host, port: config.port });
+try {
+  await app.listen({ host: config.host, port: config.port });
+} catch (error) {
+  fail(`The server can't listen on HOST and PORT (${(error as { code?: string }).code}).`);
+}

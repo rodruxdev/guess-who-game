@@ -42,11 +42,13 @@ const run = (command, ...args) =>
   });
 
 let isStopping = false;
+let isCleaning = false;
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
   process.on(signal, () => {
     // npm repeats the Ctrl+C that also comes from the terminal.
     if (isStopping) return;
     isStopping = true;
+    if (isCleaning) return;
     try {
       process.kill(-running.pid, "SIGTERM");
     } catch {
@@ -64,5 +66,6 @@ let code = 0;
 for (const step of steps) {
   if (code === 0 && !isStopping) code = await run(...step);
 }
+isCleaning = true;
 const removed = await run("docker", "compose", "down", "--volumes", "--timeout", "1");
 process.exit(isStopping ? 130 : code || removed);

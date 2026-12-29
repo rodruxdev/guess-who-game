@@ -30,6 +30,16 @@ afterEach(async () => {
   await Promise.all(apps.splice(0).map((app) => app.close()));
 });
 
+/** The error of the line that a route logs when it fails with it. */
+async function logged(error: unknown) {
+  const { app, lines, logs } = start();
+  app.get("/fails", () => Promise.reject(error as Error));
+  await app.inject("/fails");
+  expectNothingPrivate(lines);
+  expect(logs()).toHaveLength(2);
+  return logs()[0]?.err;
+}
+
 function expectNothingPrivate(lines: string[]) {
   const all = lines.join("");
   expect(all).not.toContain("SECRET");
@@ -137,6 +147,56 @@ describe("the logs of the requests", () => {
       stack: "",
     });
     expectNothingPrivate(lines);
+  });
+});
+
+describe("the error in a log", () => {
+  const here = expect.stringMatching(/^at .*logs\.test\.ts/) as string;
+
+  it("has only the places, also when a line of its text looks like one", async () => {
+    const error = new TypeError("SECRET\n    at SECRET (SECRET.ts:1:1)\n   at SECRET");
+
+    expect(await logged(error)).toEqual({ type: "TypeError", message: "(hidden)", stack: here });
+  });
+
+  it("has the places of an error without text, or with a code in its name", async () => {
+    const withStack = (error: Error, start: string) =>
+      Object.assign(error, { stack: error.stack?.replace(/^Error: /, start) });
+    const errors = [
+      new Error(),
+      withStack(new Error(), "Error"),
+      withStack(new Error("SECRET"), "Error [ERR_SOMETHING]: "),
+    ];
+
+    for (const error of errors) expect(await logged(error)).toMatchObject({ stack: here });
+  });
+
+  it("has no places when the text isn't at the start of the stack", async () => {
+    const changedTo = (message: string) => {
+      const error = new Error("SECRET\n    at SECRET");
+      // Node writes the stack the first time that someone reads it.
+      void error.stack;
+      return Object.assign(error, { message });
+    };
+    const withoutStack = Object.assign(new Error("SECRET"), { stack: undefined });
+
+    for (const error of [changedTo("another text"), changedTo(""), withoutStack]) expect(await logged(error)).toMatchObject({ stack: "" });
+  });
+
+  it("doesn't have its cause, also when its stack does", async () => {
+    const cause = new Error("SECRET\n    at SECRET");
+    const error = new Error("SECRET", { cause });
+    error.stack += `\nCaused by: ${cause.stack}`;
+
+    expect(await logged(error)).toEqual({ type: "Error", message: "(hidden)", stack: here });
+  });
+
+  it.each([
+    ["a text", "SECRET"],
+    ["an object", { name: "SECRET", code: "SECRET", message: "SECRET", stack: "SECRET\n    at SECRET" }],
+    ["null", null],
+  ])("has only its type when it is %s and not an error", async (_what, thrown) => {
+    expect(await logged(thrown)).toEqual({ type: typeof thrown, message: "(hidden)", stack: "" });
   });
 });
 
