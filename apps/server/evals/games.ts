@@ -23,13 +23,16 @@ export interface GameResult {
   readonly ai: string;
   /** Null if the game didn't end. */
   readonly winner: "ai" | "person" | "draw" | null;
-  /** How it ended. The first two are of the evals: the money or the AI. */
-  readonly reason: "limit" | "failed" | NonNullable<GameState["result"]>["reason"];
+  /** How it ended. The first two are of the evals: the run stopped, or the AI failed too many times. */
+  readonly reason: "stopped" | "failed" | NonNullable<GameState["result"]>["reason"];
   readonly turns: number;
   /** Times that the AI lowered the card of the person's character. */
   readonly loweredByMistake: number;
-  /** Answers that the AI thinks were wrong. The scripted rival follows our facts, so it should be 0. */
-  readonly markedAnswers: number;
+  /**
+   * Answers that the AI thinks were wrong. The scripted rival follows our facts, so it should be 0.
+   * Null if this last check didn't run or failed.
+   */
+  readonly markedAnswers: number | null;
   /** Each reply that the game couldn't use: a cause of `askRival` or a rule. */
   readonly failures: readonly string[];
   readonly calls: readonly AiCall[];
@@ -93,14 +96,16 @@ export async function playGame(
   const person = createScriptedRival({ random, wait: () => Promise.resolve() });
   const failures: string[] = [];
   let loweredByMistake = 0;
-  let markedAnswers = 0;
+  let markedAnswers: number | null = null;
   let state = startGame(characters, chosen, random);
   /** Without the last message of the person, because the AI can say that it isn't valid. */
   let before = state;
 
+  const contextOfAi = () => ({ ...contextOf(state, "rival", characters, language), signal: seat.signal });
+
   /** One try. Returns a string if the game can't use the reply. */
   async function moveAi(): Promise<GameState | string> {
-    const context = contextOf(state, "rival", characters, language);
+    const context = contextOfAi();
     if (state.phase === "answering") {
       const reply = await askRival(ai, "answer", context);
       if (!reply.ok) return causeOf(reply);
@@ -124,7 +129,7 @@ export async function playGame(
         before = state = next;
         return null;
       }
-      if (seat.isStopped) return "limit";
+      if (seat.isStopped) return "stopped";
       failures.push(next);
     }
     return "failed";
@@ -140,7 +145,7 @@ export async function playGame(
       const problem = await playAi();
       if (problem) return problem;
     }
-    const marked = await askRival(ai, "findMismatches", contextOf(state, "rival", characters, language));
+    const marked = await askRival(ai, "findMismatches", contextOfAi());
     if (marked.ok) markedAnswers = marked.value.length;
     else if (!seat.isStopped) failures.push(causeOf(marked));
     return state.result.reason;

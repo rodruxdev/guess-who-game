@@ -188,10 +188,10 @@ Every change follows the same path: **action, rules, new state, new snapshot, ne
 
 **Evals.** `npm run evals` is in `apps/server/evals`. Vite builds it as it builds the server, in a file of its own. It measures two things:
 
-- **Questions.** Each one is the first of a game, and has the answer we expect. The model also returns if it means yes, no or something else, and the evals compare that value.
+- **Questions.** Each one is the first of a game, and has the answer we expect. The model also returns if it means yes, no or something else, and the evals compare that value. If OpenAI fails, the question is tried twice more. Then it counts as not measured, and not as a wrong answer.
 - **Games.** The scripted rival plays your side and answers from our facts. The evals count who wins, the cards lowered by mistake and the failures. The characters are the same in every run.
 
-Before each request, the evals check that the limit has room for the most it can cost, together with the ones that are still running. So they can stop a little early, but they don't go over it. `npm test` runs all of this with a fake OpenAI.
+Before each request, the evals check that the limit has room for the most it can cost, together with the ones that are still running. So they can stop a little early, but they don't go over it. They also stop after the first failure that would repeat in every call, such as a wrong key. The results are saved after each question and each game. `npm test` runs all of this with a fake OpenAI.
 
 ## Patterns
 

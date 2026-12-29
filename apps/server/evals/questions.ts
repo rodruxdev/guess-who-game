@@ -1,10 +1,10 @@
 import { readFile } from "node:fs/promises";
 import { type Character, namesFor } from "@whox-that/core/characters";
 import { CHARACTER_COUNT, mentions } from "@whox-that/core/game";
-import { askRival, type RivalContext, type RivalReply } from "@whox-that/core/rival";
+import { askRival, type RivalContext, type RivalReply, type RivalResult } from "@whox-that/core/rival";
 import { LANGUAGES } from "@whox-that/core/shared";
 import { z } from "zod";
-import type { AiCall, Meaning } from "../src/ai";
+import type { AiCall, AiFailure, Meaning } from "../src/ai";
 import type { Seat } from "./seat";
 import { act, contextOf, startGame } from "./table";
 
@@ -84,7 +84,10 @@ export async function loadQuestions(path: string, pool: readonly Character[]): P
   return prepared;
 }
 
-/** What the AI said, with the words of `expected`. "other" is an answer that isn't a yes or a no. */
+/**
+ * What the AI said, with the words of `expected`. "other" is an answer that isn't a yes or a no, and
+ * "failed" a reply that the game can't use.
+ */
 type Said = Meaning | "unknown" | "unclear" | "invalid" | "failed";
 
 const SAID = { dontKnow: "unknown", askToClarify: "unclear", invalidMessage: "invalid" } as const;
@@ -97,12 +100,36 @@ export interface QuestionResult extends Question {
   readonly calls: readonly AiCall[];
 }
 
-/** Null if the limit stopped it. */
+/** OpenAI failed in every try, so we don't know how good the AI is here. */
+export interface NotMeasured extends Question {
+  readonly failure: AiFailure;
+  readonly calls: readonly AiCall[];
+}
+
+export const isMeasured = (result: QuestionResult | NotMeasured): result is QuestionResult => !("failure" in result);
+
+const TRIES = 3;
+const PAUSE_MS = 2_000;
+
+/** The AI did reply, but not as we asked. In all the other failures there is no reply to judge. */
+const OF_THE_AI: readonly AiCall["result"][] = ["named_character", "malformed", "refused"];
+
+/** The code of the failure if it was of OpenAI, and null if there is something to judge. */
+function failureOfOpenAi(result: RivalResult<unknown>, calls: readonly AiCall[]): AiFailure | null {
+  if (result.ok) return null;
+  // `askRival` didn't wait any longer, and the call that was running isn't in `calls` yet.
+  if ("cause" in result && result.cause === "rival_timeout") return "timeout";
+  const last = calls.at(-1)?.result ?? "ok";
+  return last === "ok" || OF_THE_AI.includes(last) ? null : last;
+}
+
+/** Null if the run stopped before there was a result. */
 export async function askQuestion(
   { question, context }: PreparedQuestion,
   seat: Seat,
-): Promise<QuestionResult | null> {
-  const { rival, calls } = seat;
+  wait: (ms: number) => Promise<unknown>,
+): Promise<QuestionResult | NotMeasured | null> {
+  const { rival, calls, signal } = seat;
   let meaning: Meaning = "other";
   const withMeaning = {
     ...rival,
@@ -112,8 +139,16 @@ export async function askQuestion(
       return answer.reply;
     },
   };
-  const result = await askRival(withMeaning, "answer", context);
+  const ask = () => askRival(withMeaning, "answer", { ...context, signal });
+  let result = await ask();
+  for (let tries = 1; tries < TRIES; tries++) {
+    if (seat.isStopped || failureOfOpenAi(result, calls) === null) break;
+    await wait(PAUSE_MS);
+    result = await ask();
+  }
   if (seat.isStopped) return null;
+  const failure = failureOfOpenAi(result, calls);
+  if (failure !== null) return { ...question, failure, calls };
   const reply: RivalReply | null = result.ok ? result.value : null;
   const text = reply && "text" in reply ? reply.text : "";
   const said = reply === null ? "failed" : reply.type === "answer" ? meaning : SAID[reply.type];
