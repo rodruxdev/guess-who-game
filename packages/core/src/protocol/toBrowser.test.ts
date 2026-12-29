@@ -172,6 +172,7 @@ describe("the room", () => {
   const person = { name: null, connected: true, hasChosen: false, wantsRematch: false };
   const waiting: RoomMessage = {
     code: "AB2XYZ",
+    version: 1,
     sentAt: 1_800_000_000_000,
     settings: { language: "en", timerMinutes: null, callMode: true },
     state: "waiting",
@@ -198,6 +199,7 @@ describe("the room", () => {
 
   it.each([
     ["an unknown state", { state: "closed" }],
+    ["no version, because messages can arrive late", { version: undefined }],
     ["no time, because the change of admin needs it", { sentAt: undefined }],
     ["a timer in call mode", { settings: { ...waiting.settings, timerMinutes: 1 } }],
     ["nobody to receive it", { player: null }],

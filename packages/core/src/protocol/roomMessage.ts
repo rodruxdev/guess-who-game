@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { idSchema, nameSchema, roomCodeSchema, roomSettingsSchema, sentAtSchema } from "./fields";
-import { sideSchema } from "./view";
+import { countSchema, sideSchema } from "./view";
 
 const personSchema = z.strictObject({
   name: nameSchema,
@@ -13,6 +13,8 @@ const personSchema = z.strictObject({
 /** A friend room. The server sends it again after each change. */
 export const roomMessageSchema = z.strictObject({
   code: roomCodeSchema,
+  /** Grows with each change of the room or of its game, which has the same one. */
+  version: countSchema,
   sentAt: sentAtSchema,
   settings: roomSettingsSchema,
   state: z.enum(["waiting", "choosing", "playing", "ended"]),

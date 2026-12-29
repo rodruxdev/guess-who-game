@@ -116,16 +116,20 @@ const ONLY_IN_AI = { regex: "^openai(/|$)", message: "Only ai knows OpenAI: expo
 const LIBRARIES = [ONLY_IN_DATA, ONLY_IN_SOCKETS, ONLY_IN_AI];
 const GAMES_ALONE =
   "The games only import the core and node: modules. Describe what you need in an interface, and pass it from main.ts.";
+const ROOMS_ALONE =
+  "The rooms only import '../games', the core and node: modules. Describe what you need in an interface, and pass it from main.ts.";
 const READ_IN_CONFIG = "Read the environment in config.ts, and receive the value as a parameter.";
 const serverBorder = (folder, others, allowed = SERVER_ENTRIES) =>
   border(`apps/server/${folder}`, allowed, USE_INDEX, (helpers) => [
     ...fromCore([...CORE_FOLDERS, ...helpers], USE_INDEX),
     ...others,
   ]);
-const gamesBorder = border("apps/server/src/games", [], GAMES_ALONE, (helpers) => [
-  { regex: `^(?!\\.|node:|@whox-that/core/${helpers.length > 0 ? "|vitest$" : ""})`, message: GAMES_ALONE },
-  ...fromCore([...CORE_FOLDERS, ...helpers], USE_INDEX),
-]);
+/** For the folders that know neither the network nor the database. */
+const aloneBorder = (folder, allowed, message) =>
+  border(`apps/server/src/${folder}`, allowed, message, (helpers) => [
+    { regex: `^(?!\\.|node:|@whox-that/core/${helpers.length > 0 ? "|vitest$" : ""})`, message },
+    ...fromCore([...CORE_FOLDERS, ...helpers], USE_INDEX),
+  ]);
 
 const borders = [
   { files: ["packages/core/**/*.{ts,tsx}"], rules: { ...restrict(CORE_RULES), ...noBrowser() } },
@@ -181,7 +185,8 @@ const borders = [
   serverBorder("src/data", [ONLY_IN_SOCKETS, ONLY_IN_AI]),
   serverBorder("src/sockets", [ONLY_IN_DATA, ONLY_IN_AI]),
   serverBorder("src/ai", [ONLY_IN_DATA, ONLY_IN_SOCKETS]),
-  gamesBorder,
+  aloneBorder("games", [], GAMES_ALONE),
+  aloneBorder("rooms", ["games"], ROOMS_ALONE),
   // Of the server, the evals only know the AI.
   serverBorder("evals", LIBRARIES, ["src/ai"]),
   {

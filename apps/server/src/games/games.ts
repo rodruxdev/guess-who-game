@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { type CharacterSetAdapter, namesFor } from "@whox-that/core/characters";
+import { namesFor } from "@whox-that/core/characters";
 import {
   applyPlayerAction,
   CHARACTER_COUNT,
@@ -12,7 +12,7 @@ import {
 import type { GameMessage, Reply } from "@whox-that/core/protocol";
 import type { Rival } from "@whox-that/core/rival";
 import type { Language } from "@whox-that/core/shared";
-import { createCards } from "./cards";
+import type { Cards } from "./cards";
 import { Draft } from "./draft";
 import { currentState, type Game, wakeRival } from "./game";
 import type { Log } from "./log";
@@ -32,7 +32,7 @@ const MAX_TRIES = 5;
 export interface GamesOptions {
   readonly store: GameStore;
   readonly rival: Rival;
-  readonly adapter: CharacterSetAdapter;
+  readonly cards: Cards;
   readonly now: () => number;
   /** Numbers in [0, 1). They choose the rival's character, so nobody may be able to guess them. */
   readonly random: () => number;
@@ -50,8 +50,7 @@ const NOT_FOUND: Reply = { ok: false, error: { code: "game_not_found" } };
 const rejected = (rejection: Rejection): Reply => ({ ok: false, error: { code: "rejected", rejection } });
 
 /** Runs the games of all the people. Who asks has already been recognized. */
-export function createGames({ store, rival, adapter, now, random, log }: GamesOptions) {
-  const cards = createCards({ adapter, now, random, log });
+export function createGames({ store, rival, cards, now, random, log }: GamesOptions) {
   const rivalWork = createRivalWork({ rival, store, now, log, change });
   const stopping = new AbortController();
   let looking = Promise.resolve();

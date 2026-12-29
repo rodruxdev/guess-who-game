@@ -3,7 +3,7 @@ import { createAvatarAdapter } from "@whox-that/core/characters";
 import { createScriptedRival } from "@whox-that/core/rival";
 import { readConfig } from "./config";
 import { createRedis } from "./data";
-import { createGames } from "./games";
+import { createCards, createGames } from "./games";
 import { addGames, createApp } from "./http";
 import { createGuests } from "./players";
 import { createSockets } from "./sockets";
@@ -28,14 +28,18 @@ const config = configOrExit();
 const redis = createRedis(config.redisUrl);
 const app = createApp({ logLevel: config.logLevel, parts: { redis: redis.ping } });
 const players = createGuests();
-const games = createGames({
-  store: redis.gameStore(app.log),
-  rival: createScriptedRival(),
-  adapter: createAvatarAdapter(),
+const shared = {
   now: Date.now,
   // With Math.random, a player could work out the rival's character from the order of the cards.
   random: () => randomInt(RANDOM_VALUES) / RANDOM_VALUES,
   log: app.log,
+};
+const cards = createCards({ adapter: createAvatarAdapter(), ...shared });
+const games = createGames({
+  store: redis.gameStore(app.log),
+  rival: createScriptedRival(),
+  cards,
+  ...shared,
 });
 addGames(app, { games, players });
 const sockets = createSockets({
