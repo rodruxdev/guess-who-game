@@ -70,7 +70,7 @@ Tasks of the same step touch different folders and run at the same time, except 
 
 - [x] T1 | S2, S27 | worker | Move the code into `packages/core` and `apps/web`, with the same behavior, commands, borders and CI | PR 25
 - [x] T2 | S1, S5, S9-S14, S18, S20, S21 | worker | `packages/core/src/protocol`: schemas of every message, and one list of error codes | PR 26
-- [ ] T3 | S1, S3, S8, S28 | worker | `apps/server` with `/health`, its build and image, and `compose.yaml` with web, server and Redis | in progress, branch `feat/27-server`
+- [x] T3 | S1, S3, S8, S28 | worker | `apps/server` with `/health`, its build and image, and `compose.yaml` with web, server and Redis | PR 27
 
 ### Step 2: core
 
@@ -133,3 +133,4 @@ Tasks of the same step touch different folders and run at the same time, except 
 - L17. The unstable test: reproduced in 2 of 80 tries. The focus always arrived, just after the test looked for it. The test now waits for it, and so does the one for "You win".
 - L18 (2026-12-28). Changes to the plan of T2 and T3, decided by the agent. The interfaces between folders of the server leave T2: each one is written when its step starts, next to the code that uses it. Tests that need Redis have their own command, so `npm test` still works without Docker. T2 and T3 run at the same time, each in its own worktree and with its own pull request. Only the branch of T2 changes this document.
 - L19 (2026-12-28). T2 evidence: 87 tests of the messages, 784 in total, and lint, typecheck and build pass. The worker broke 11 rules one at a time, and a test or the type check caught each one. Decided afterwards by the agent: `game` and `room` have the server's time, because a browser can have a wrong clock; `closed` tells why a connection ended; there is no "your friend is typing", because nobody asked for it. T4 has to update `protocol/view.ts` when it adds reasons to end or fields to the view; the type check fails until it does.
+- L20 (2026-12-28). T3 evidence, from the worker: 28 unit tests and 5 with a real Redis; everything starts with `docker compose up`, and the server is healthy 0.8 seconds after its container starts and stops in 0.6. Idle, the three containers use 56 MB. New packages: fastify 5.12.10, redis 5.12.5 and @types/node 24.19.5. Problems found and fixed: a request that kept the server open for 10 seconds, a Redis that disappeared without closing its connection, and logs of Fastify that included addresses. On the owner's computer Docker runs without root and can't limit the processor, only the memory. For T5: by default Fastify sends the text of an error in its 500 answers, so the error format has to hide it (S5).
