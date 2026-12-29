@@ -19,7 +19,7 @@ These buttons only explain that they are not ready:
 
 A real AI rival needs a server and is planned for later. See the [brief](docs/release-1-brief.md) and the [backend design](docs/backend-design.md).
 
-The rival's character is saved in your browser with the game, so anyone who opens the browser's tools can find it. Moving the game to a server will fix that.
+The server can already run a complete game against the scripted rival, but the web app doesn't use it yet. Until then, the rival's character is saved in your browser with the game, so anyone who opens the browser's tools can find it.
 
 ## Run it
 
@@ -38,7 +38,7 @@ Open the address that Vite prints. It ends in `/guess-who-game/`. The names are 
 docker compose up --build
 ```
 
-This starts the web app at <http://localhost:8080/guess-who-game/>, the server at <http://localhost:3000/health>, and Redis. The web app doesn't use the server yet. Ctrl+C stops them, and `docker compose down` removes them. Redis keeps nothing on the disk.
+This starts the web app at <http://localhost:8080/guess-who-game/>, the server at <http://localhost:3000/health>, and Redis. The web app doesn't use the server yet. Ctrl+C stops them, and `docker compose down` removes them. Redis keeps nothing on the disk, so stopping it loses the games in progress.
 
 If a port is busy, choose another one with `WEB_PORT`, `SERVER_PORT` or `REDIS_PORT`: `WEB_PORT=9000 docker compose up`.
 
@@ -125,6 +125,7 @@ The summary goes to the screen, and everything else to a file in `apps/server/ev
 
   [`packages/core/src/characters/README.md`](packages/core/src/characters/README.md) explains how to review the characters and what to do when a picture is broken.
 - **Rival:** another rival implements `Rival` in `packages/core/src/rival/rival.ts` and also goes in `apps/web/src/App.tsx`.
+- **Server:** it picks its own character set and rival, in `apps/server/src/main.ts`.
 
 [`docs/architecture.md`](docs/architecture.md) explains how these folders work together. There are three npm packages: `packages/core` has the rules, `apps/web` is the web app and `apps/server` is the server.
 
@@ -138,7 +139,7 @@ The summary goes to the screen, and everything else to a file in `apps/server/ev
 | `apps/web/src/i18n` | The texts in the three languages |
 | `apps/web/src/scene` | The 3D board and the flat one |
 | `apps/web/src/app` | Screens, chat and dialogs |
-| `apps/server/src` | The server. It only answers `/health` for now. |
+| `apps/server/src` | The server. It runs games against the scripted rival. |
 
 ## Unofficial fan project
 

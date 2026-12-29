@@ -4,16 +4,14 @@
 
 The server runs every game. It keeps both hidden characters, checks every action and sends each person only what they may see. The rules are the ones the frontend already uses.
 
+Already built, and described in [architecture.md](architecture.md#server): complete games against the simple rival, the sockets, Redis, guests, and several servers at the same time.
+
 The [brief](release-1-brief.md) says what the game does. The [task document](../odd/tasks/backend-mvp.md) says who builds each part and in what order.
 
 ## Decisions
 
 | Topic | Decision | Why |
 |---|---|---|
-| Language and runtime | TypeScript on Node | The rules are already TypeScript. Socket.IO and the monitoring tools support Node first. |
-| HTTP | Fastify | Little code, and it fits the interfaces and adapters we already use. |
-| Live connection | Socket.IO | Reconnection and confirmations are already solved. |
-| Games in progress | Redis | A game survives an update of the server and deletes itself afterwards. |
 | Permanent data | SQLite, hosted once online | Free at this size. The server keeps nothing on its own disk, so an update has no outage. |
 | AI | OpenAI, behind the `Rival` interface | Changing the model touches one folder. |
 | Login | Better Auth, last | Google, GitHub, email link, and guests who sign in later. |
@@ -41,23 +39,18 @@ graph TD
 
 `web` and `server` never import each other. Lint enforces it, along with the borders that exist today.
 
-### Folders of the server
+### Folders of the server that are missing
 
 | Folder | Its job |
 |---|---|
-| `http` | Fastify, its routes and the error format |
-| `sockets` | Socket.IO: who is connected, and which game they watch |
-| `games` | Runs a game: load, apply the rules, save, publish. Also deadlines and the rival's turn. |
 | `rooms` | Friend rooms: codes, admin, start, rematch |
 | `ai` | `OpenAiRival`, its prompts and the evals |
 | `moderation` | Checks a text before it is delivered |
-| `data` | Redis and SQLite. The only folder that knows them. |
-| `players` | Who is asking: a guest or an account, and their limits |
 | `monitoring` | OpenTelemetry setup and the list of numbers we record |
 
-The other folders receive interfaces (`GameStore`, `RoomStore`, `Reports`, `Moderator`, `Rival`, `Clock`). One file, `main.ts`, picks the real pieces, as `App.tsx` does in the frontend.
+`games` also needs the deadlines of friend games, `data` needs SQLite, and `players` needs the accounts and the limits. As today, each folder receives interfaces (`RoomStore`, `Reports`, `Moderator`), and `main.ts` picks the real pieces.
 
-## What happens when you ask a question
+## What happens when you ask a friend a question
 
 ```mermaid
 sequenceDiagram
@@ -79,7 +72,7 @@ sequenceDiagram
   Server-->>Friend: their own view
 ```
 
-After each change the server sends each person their complete view again. It is a few KB, and it makes reconnecting simple: whoever comes back receives the current view.
+A game against the simple rival already works like this, without the moderation and the second person.
 
 ## Sides
 
@@ -89,7 +82,7 @@ Inside the state, the admin or the only person is always `player`, and the frien
 
 ## Messages
 
-This is the overview. The exact data of each message is in [`packages/core/src/protocol`](../packages/core/src/protocol/index.ts): `http.ts` for the requests, `sockets.ts` for the socket messages and `errors.ts` for the errors.
+This is the overview. What isn't for a game against the simple rival doesn't work yet. The exact data of each message is in [`packages/core/src/protocol`](../packages/core/src/protocol/index.ts): `http.ts` for the requests, `sockets.ts` for the socket messages and `errors.ts` for the errors.
 
 | HTTP request | What it does |
 |---|---|
@@ -117,7 +110,7 @@ The server replies to each socket message: it went well, or the code of an error
 
 `game` and `room` include the time of the server. The browser uses it for countdowns, because its own clock can be wrong.
 
-Each person has one live connection. A new one replaces the old one, which receives `closed`. It stays open between games: after `POST /api/games`, the browser sends `watch` with the new game.
+The connection stays open between games: after `POST /api/games`, the browser sends `watch` with the new game.
 
 A rematch with a friend is a socket message because the friend has to see it and agree. Against the AI nobody has to agree, so it is a new game, with the same checks of limits and budget.
 
@@ -156,16 +149,15 @@ There is no mute and nobody is banned.
 
 ### Redis: only what is happening now
 
+Games against a rival are there already. Still missing:
+
 | What | Deleted |
 |---|---|
-| A game: state, chat, version | AI: 24 hours after the last action. Friends: when the room closes. |
+| A game with a friend | When the room closes |
 | A room: code, people, settings | When it closes |
-| The next deadline of each game | When it is applied |
-| Who has which game open | With the game |
+| The next deadline of each friend game, in the list of pending work | When it is applied |
 
-- **Two changes at once.** Each save says which version it started from. If another one came first, the server loads the game again and repeats the action.
-- **Deadlines** live in one ordered list in Redis, and the server looks at it every second. No timer is lost when the server restarts.
-- **Updates.** The old server stops accepting actions and closes its connections. The browsers reconnect to the new one, which finds the games in Redis. Each saved game has the number of its format. If a new version can't read it, that game ends without a winner and doesn't use a daily game.
+If a new version of the server can't read a saved game, that game ends without a winner. It must not use a daily game.
 
 ### SQLite: only what must last
 
@@ -219,14 +211,12 @@ Logs, traces and numbers never have messages, nicknames, room codes, cookies, em
 
 ## Run it on a computer
 
-The [README](../README.md#everything-with-docker) explains it. Still missing: a local Grafana, optional and off by default.
+The [README](../README.md#everything-with-docker) explains it. Still missing: a screen that uses the server, and a local Grafana, optional and off by default.
 
 ## Tests
 
 | What | How |
 |---|---|
-| Rules and rooms | Unit tests, without network or data |
-| Server | The real server with a real Redis and real Socket.IO clients, against the simple rival |
-| Updates | Two servers share one Redis; one stops in the middle of a game |
+| Rooms | Unit tests, without network or data. Then two people against the real server, as in the [tests that exist](architecture.md#tests). |
 | AI | A fake OpenAI for failures and odd replies. The real one only in the evals. |
-| Leaks | Everything a person receives is searched for the other person's character |
+| Leaks | Everything a friend receives is searched for the other person's character, as the tests of the simple rival already do |
