@@ -23,7 +23,7 @@ export const serializers = {
   },
 };
 
-function logFailure(error: Error, request: FastifyRequest) {
+export function logFailure(error: Error, request: FastifyRequest) {
   request.log.error({ route: routeOf(request), err: error }, "The server failed");
 }
 
@@ -41,9 +41,6 @@ export class PrivateLogs extends LogController {
     );
   }
 
-  override defaultErrorLog(error: Error, request: FastifyRequest, reply: FastifyReply) {
-    if (reply.statusCode >= 500) logFailure(error, request);
-  }
   override writeHeadError = logFailure;
   override replyAlreadySent = logFailure;
   override headersAlreadySent = logFailure;

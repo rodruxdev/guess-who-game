@@ -1,0 +1,39 @@
+import { createHash, randomBytes } from "node:crypto";
+
+export interface Person {
+  readonly id: string;
+}
+
+/** Knows who sends a request from its `Cookie` header. */
+export interface Players {
+  /** Null for someone new. */
+  recognize(cookies: string | undefined): Person | null;
+  /** The same person, or a new one, with the `Set-Cookie` that makes the browser remember them. */
+  enter(cookies: string | undefined, isHttps: boolean): { person: Person; setCookie: string };
+}
+
+const SECRET_BYTES = 32;
+/** The cookie "guest", only with a value that `randomBytes` could give: 32 bytes are 43 characters. */
+const GUEST = /(?:^|;) *guest=([\w-]{43}) *(?:;|$)/;
+/** In seconds: 30 days. Each new game starts it again. */
+const MAX_AGE = 30 * 24 * 60 * 60;
+
+const secretIn = (cookies = "") => GUEST.exec(cookies)?.[1];
+
+/** The rest of the server and Redis only have this, so nobody can enter with what they see there. */
+const personWith = (secret: string): Person => ({
+  id: createHash("sha256").update(secret).digest("base64url"),
+});
+
+/** People without an account. Whoever has the secret of the cookie is that person. */
+export const createGuests = (): Players => ({
+  recognize(cookies) {
+    const secret = secretIn(cookies);
+    return secret === undefined ? null : personWith(secret);
+  },
+  enter(cookies, isHttps) {
+    const secret = secretIn(cookies) ?? randomBytes(SECRET_BYTES).toString("base64url");
+    const setCookie = `guest=${secret}; Max-Age=${MAX_AGE}; Path=/; HttpOnly; SameSite=Lax${isHttps ? "; Secure" : ""}`;
+    return { person: personWith(secret), setCookie };
+  },
+});

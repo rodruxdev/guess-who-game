@@ -107,13 +107,25 @@ const USE_INDEX =
   "Import the folder itself, such as '../data' or '@whox-that/core/game', and export what you need from its index.";
 const SERVER_ENTRIES = ["[^./][^/]*"];
 const ONLY_IN_DATA = { regex: "^@?redis(/|$)", message: "Only data knows Redis: export what you need from its index." };
+const ONLY_IN_SOCKETS = {
+  regex: "^socket\\.io(/|$)",
+  message: "Only sockets knows Socket.IO: export what you need from its index.",
+};
 const ONLY_IN_AI = { regex: "^openai(/|$)", message: "Only ai knows OpenAI: export what you need from its index." };
+/** Each library belongs to one folder of the server. */
+const LIBRARIES = [ONLY_IN_DATA, ONLY_IN_SOCKETS, ONLY_IN_AI];
+const GAMES_ALONE =
+  "The games only import the core and node: modules. Describe what you need in an interface, and pass it from main.ts.";
 const READ_IN_CONFIG = "Read the environment in config.ts, and receive the value as a parameter.";
 const serverBorder = (folder, others, allowed = SERVER_ENTRIES) =>
   border(`apps/server/${folder}`, allowed, USE_INDEX, (helpers) => [
     ...fromCore([...CORE_FOLDERS, ...helpers], USE_INDEX),
     ...others,
   ]);
+const gamesBorder = border("apps/server/src/games", [], GAMES_ALONE, (helpers) => [
+  { regex: `^(?!\\.|node:|@whox-that/core/${helpers.length > 0 ? "|vitest$" : ""})`, message: GAMES_ALONE },
+  ...fromCore([...CORE_FOLDERS, ...helpers], USE_INDEX),
+]);
 
 const borders = [
   { files: ["packages/core/**/*.{ts,tsx}"], rules: { ...restrict(CORE_RULES), ...noBrowser() } },
@@ -156,21 +168,22 @@ const borders = [
   { files: ["apps/web/src/session/savedGame.ts"], rules: noBrowser("localStorage") },
 
   { files: ["apps/server/**/*.ts"], languageOptions: { globals: globals.node } },
-  { files: ["apps/server/**/*.ts"], rules: restrict([...fromCore(CORE_FOLDERS, USE_INDEX), ONLY_IN_DATA, ONLY_IN_AI]) },
+  { files: ["apps/server/**/*.ts"], rules: restrict([...fromCore(CORE_FOLDERS, USE_INDEX), ...LIBRARIES]) },
   {
     files: ["apps/server/src/*.ts"],
     rules: restrict([
       { regex: `^\\./(?!(${SERVER_ENTRIES.join("|")})$)`, message: USE_INDEX },
       ...fromCore(CORE_FOLDERS, USE_INDEX),
-      ONLY_IN_DATA,
-      ONLY_IN_AI,
+      ...LIBRARIES,
     ]),
   },
-  serverBorder("src/*", [ONLY_IN_DATA, ONLY_IN_AI]),
-  serverBorder("src/data", [ONLY_IN_AI]),
-  serverBorder("src/ai", [ONLY_IN_DATA]),
+  serverBorder("src/*", LIBRARIES),
+  serverBorder("src/data", [ONLY_IN_SOCKETS, ONLY_IN_AI]),
+  serverBorder("src/sockets", [ONLY_IN_DATA, ONLY_IN_AI]),
+  serverBorder("src/ai", [ONLY_IN_DATA, ONLY_IN_SOCKETS]),
+  gamesBorder,
   // Of the server, the evals only know the AI.
-  serverBorder("evals", [ONLY_IN_DATA, ONLY_IN_AI], ["src/ai"]),
+  serverBorder("evals", LIBRARIES, ["src/ai"]),
   {
     files: ["apps/server/src/**/*.ts"],
     ignores: ["apps/server/src/{main,config}.ts"],
