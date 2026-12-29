@@ -24,7 +24,8 @@
     "coverage": "vitest run --coverage",
     "test:server": "node scripts/test-server.js",
     "test:e2e": "node scripts/e2e.js",
-    "test:e2e:ci": "node scripts/ci-only.js && playwright test --config=apps/web --forbid-only --trace=retain-on-failure --reporter=list,html"
+    "test:e2e:ci": "node scripts/ci-only.js && playwright test --config=apps/web --forbid-only --trace=retain-on-failure --reporter=list,html",
+    "evals": "vite build apps/server --ssr evals/main.ts --outDir evals/dist --logLevel warn && node --env-file-if-exists=.env apps/server/evals/dist/main.js"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
