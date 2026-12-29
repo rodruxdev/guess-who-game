@@ -5,17 +5,28 @@
 # the containers start where Docker can't limit the processor, as in some rootless installations.
 name: whox-that
 
+# They can't write on their disk, get more permissions or start many processes.
+x-locked: &locked
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 100
+
 services:
   web:
+    <<: *locked
     build:
       context: .
       dockerfile: apps/web/Dockerfile
     ports:
       - "127.0.0.1:${WEB_PORT:-8080}:8080"
+    # For the temporary files of nginx.
+    tmpfs: /tmp
     mem_limit: 64m
     cpu_quota: 50000
 
   server:
+    <<: *locked
     build:
       context: .
       dockerfile: apps/server/Dockerfile
@@ -32,7 +43,9 @@ services:
     cpu_quota: 100000
 
   redis:
+    <<: *locked
     image: redis:8.12-alpine
+    user: redis
     # Nothing is saved on the disk.
     command: redis-server --save "" --appendonly no --maxmemory 64mb
     tmpfs: /data

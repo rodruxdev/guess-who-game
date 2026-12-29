@@ -150,7 +150,7 @@ Every change follows the same path: **action, rules, new state, new snapshot, ne
 
 **Logs** are JSON lines in the standard output, one for each request: method, route, status and time. The route is the pattern, such as `/api/rooms/:code`, because the code of a room is private. An error only shows its type, its code and where it happened. Its text could repeat what a person wrote. `/health` has a line only when it fails.
 
-**Images.** `apps/server/Dockerfile` has Node, `dist/main.js` and the packages it needs, and runs without administrator rights. `apps/web/Dockerfile` serves the built web app with nginx. `compose.yaml` starts both with Redis.
+**Images.** The one of the server has Node, `dist/main.js` and the packages it needs. It has no shell and no npm, and runs without administrator rights. `apps/web/Dockerfile` serves the built web app with nginx. `compose.yaml` starts both with Redis. The three containers can't write on their disk or get more permissions.
 
 ## Patterns
 
