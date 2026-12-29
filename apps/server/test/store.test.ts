@@ -60,7 +60,7 @@ it("goes on after a text with half an emoji", async () => {
 
 it("gives each work to one server, in order of time, until its lease ends", async () => {
   const ids = await Promise.all([1, 2, 3].map(() => one.games.start(randomUUID(), { language: "en" })));
-  const [first, second, third] = ids.map((gameId) => ({ type: "end", gameId }) as const);
+  const [first, second, third] = ids.map((id) => ({ type: "end", id }) as const);
   // Long before the work of the other tests.
   await one.store.moveWork(second!, 20);
   await one.store.moveWork(first!, 10);
@@ -76,14 +76,32 @@ it("gives each work to one server, in order of time, until its lease ends", asyn
 });
 
 it("forgets the work of a game that is gone, and doesn't create work by moving it", async () => {
-  const gone = { type: "end", gameId: await one.games.start(randomUUID(), { language: "en" }) } as const;
-  await redisCli("DEL", `game:${gone.gameId}`);
+  const gone = { type: "end", id: await one.games.start(randomUUID(), { language: "en" }) } as const;
+  await redisCli("DEL", `game:${gone.id}`);
   await one.store.moveWork(gone, 10);
 
   expect(await one.store.takeWork(30, 40)).toEqual([]);
 
+  expect(await redisCli("ZSCORE", "work:game", `end:${gone.id}`)).toBe("");
   await one.store.moveWork(gone, 10);
   expect(await one.store.takeWork(30, 40)).toEqual([]);
+});
+
+it("saves a new game only if its person is still where they were", async () => {
+  const ana = randomUUID();
+  const first = await one.games.start(ana, { language: "en" });
+  const place = { type: "game", id: first } as const;
+  expect(await two.store.placeOf(ana)).toEqual(place);
+  const another = { ...(await one.store.load(first))!, id: randomUUID() };
+  const plan = { deleteAt: Date.now() + HOUR, work: {} };
+
+  expect(await two.store.create(another, null, plan)).toBe(false);
+  expect(await two.store.create(another, { ...place, type: "room" }, plan)).toBe(false);
+  expect(await two.store.load(another.id)).toBeNull();
+  expect(await two.store.placeOf(ana)).toEqual(place);
+
+  expect(await two.store.create(another, place, plan)).toBe(true);
+  expect(await one.store.placeOf(ana)).toEqual({ type: "game", id: another.id });
 });
 
 it("deletes the game and its person a little after 24 hours from the last action", async () => {
@@ -105,9 +123,9 @@ it("says that it hears the others again after losing only that connection", asyn
   const redis = createRedis(REDIS_URL);
   const heard: string[] = [];
   let timesBack = 0;
-  redis.announcements.listen({
-    gameChanged: (id) => heard.push(id),
-    newConnection: () => undefined,
+  redis.announcements(log).listen({
+    changed: ({ type, id }) => heard.push(`${type}:${id}`),
+    connected: () => undefined,
     isBack: () => timesBack++,
   });
   redis.connect(log);
@@ -118,27 +136,74 @@ it("says that it hears the others again after losing only that connection", asyn
 
   await until(() => expect(timesBack).toBe(3));
   const id = await startedGame(one.games, randomUUID(), "player");
-  await until(() => expect(heard.filter((changed) => changed === id)).toHaveLength(1));
+  await until(() => expect(heard.filter((name) => name === `game:${id}`)).toHaveLength(1));
   await redis.close();
 });
+
+it("tells every server when a connection arrived, by the clock of Redis", async () => {
+  const redis = createRedis(REDIS_URL);
+  const announcements = redis.announcements(log);
+  const heard: object[] = [];
+  let timesBack = 0;
+  announcements.listen({
+    changed: () => undefined,
+    connected: (arrival) => heard.push(arrival),
+    isBack: () => timesBack++,
+  });
+  redis.connect(log);
+  await until(() => expect(timesBack).toBe(2));
+
+  const [first, second] = await Promise.all([announcements.now(), announcements.now()]);
+  const arrival = { personId: randomUUID(), connectionId: "socket", at: second };
+  await announcements.connected(arrival);
+
+  expect(first).toBeLessThanOrEqual(second);
+  await until(() => expect(heard).toContainEqual(arrival));
+  await redis.close();
+});
+
+it("says that Redis refused the announcements, and tries again after a pause", async () => {
+  const user = ["ACL", "SETUSER", "deaf"];
+  await redisCli(...user, "on", ">SECRET", "~*", "+@all", "resetchannels");
+  const redis = createRedis(REDIS_URL.replace("//", "//deaf:SECRET@"));
+  const refusals: object[] = [];
+  let timesBack = 0;
+  redis
+    .announcements({ info: () => undefined, error: (details) => void refusals.push(details) })
+    .listen({ changed: () => undefined, connected: () => undefined, isBack: () => timesBack++ });
+  redis.connect(log);
+
+  await until(() => expect(refusals).toEqual([{ reason: "NOPERM" }]));
+  // Only the connection for the commands.
+  expect(timesBack).toBe(1);
+  await redisCli(...user, "allchannels");
+  await until(() => expect(timesBack).toBe(2));
+
+  await redis.close();
+  await redisCli("ACL", "DELUSER", "deaf");
+}, 15_000);
 
 it.each([
   ["another format", (text: string) => text.replace(/"format":\d+/, '"format":999')],
   ["something that isn't a game", () => "SECRET"],
-])("ends a game saved with %s: it is deleted, and the log has only a code", async (_what, change) => {
+])("leaves alone what was saved as %s, as if it didn't exist, and the log has only a code", async (_what, change) => {
   const ana = randomUUID();
   const id = await one.games.start(ana, { language: "en" });
   const saved = await redisCli("GET", `game:${id}`);
   expect(saved).toMatch(/^1 \{"format":\d+,/);
-  await redisCli("SET", `game:${id}`, change(saved));
+  const unreadable = change(saved);
+  await redisCli("SET", `game:${id}`, unreadable, "KEEPTTL");
   logs.length = 0;
 
   expect(await two.games.watch(ana, id)).toEqual({ ok: false, error: { code: "game_not_found" } });
 
   expect(logs).toEqual([{ reason: "game_not_readable" }]);
-  expect(await redisCli("EXISTS", `game:${id}`)).toBe("0");
   expect(await one.games.unfinishedGameOf(ana)).toBeNull();
-  await one.games.start(ana, { language: "en" });
+  // The person can still play another one.
+  const next = await one.games.start(ana, { language: "en" });
+  expect(await one.games.unfinishedGameOf(ana)).toBe(next);
+  expect(await redisCli("GET", `game:${id}`)).toBe(unreadable);
+  expect(Number(await redisCli("PTTL", `game:${id}`))).toBeGreaterThan(0);
 });
 
 it("never has the secret of a person", async () => {

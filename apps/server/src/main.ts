@@ -42,7 +42,7 @@ const sockets = createSockets({
   server: app.server,
   games,
   players,
-  announcements: redis.announcements,
+  announcements: redis.announcements(app.log),
   log: app.log,
 });
 

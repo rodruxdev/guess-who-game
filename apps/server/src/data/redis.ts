@@ -16,6 +16,6 @@ export function createRedis(url: string) {
     /** Waits for the commands that have no answer yet. */
     close: () => Promise.all(both.map(({ client }) => client.close())),
     gameStore: (log: Log) => createGameStore(commands.client, log),
-    announcements: createAnnouncements(commands.client, listening.client),
+    announcements: (log: Log) => createAnnouncements(commands.client, listening.client, log),
   };
 }

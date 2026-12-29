@@ -8,8 +8,6 @@ import {
   type PlayerAction,
   type Rejection,
   RESUME_HOURS,
-  summarize,
-  viewFor,
 } from "@whox-that/core/game";
 import type { GameMessage, Reply } from "@whox-that/core/protocol";
 import type { Rival } from "@whox-that/core/rival";
@@ -18,17 +16,15 @@ import { createCards } from "./cards";
 import { Draft } from "./draft";
 import { currentState, type Game, wakeRival } from "./game";
 import type { Log } from "./log";
+import { lookForWork } from "./pendingWork";
 import { createRivalWork, LEASE_MS } from "./rivalWork";
-import type { GameStore, Plan, Work } from "./store";
-import { wait } from "./wait";
+import { messagesFor, summaryOf, viewOf } from "./sides";
+import type { GameStore, GameWork, Plan, Work } from "./store";
 
 /** Later than this without an action, the person loses. */
 const RESUME_MS = RESUME_HOURS * 60 * 60_000;
 /** Then the game stays a little more, so that a person who is still there sees the end. */
 const LAST_LOOK_MS = 10 * 60_000;
-
-/** How often a server looks at the list of pending work. */
-const LOOK_MS = 1_000;
 
 /** How many times a change starts again because another one came first. */
 const MAX_TRIES = 5;
@@ -61,7 +57,7 @@ export function createGames({ store, rival, adapter, now, random, log }: GamesOp
   let looking = Promise.resolve();
 
   /** `previous` is null for a new game. */
-  function planFor(game: Game, previous: Game | null): Plan {
+  function planFor(game: Game, previous: Game | null): Plan<GameWork> {
     const endsAt = game.lastActionAt + RESUME_MS;
     const end = game.state.phase === "ended" ? null : endsAt;
     const deleteAt = endsAt + LAST_LOOK_MS;
@@ -130,7 +126,7 @@ export function createGames({ store, rival, adapter, now, random, log }: GamesOp
   }
 
   function messageOf(game: Game): GameMessage {
-    const view = viewFor(currentState(game, now()), "player");
+    const view = viewOf(currentState(game, now()), "player");
     return {
       id: game.id,
       version: game.version,
@@ -138,45 +134,28 @@ export function createGames({ store, rival, adapter, now, random, log }: GamesOp
       language: game.language,
       characters: cards.withPictures(game.characters),
       view,
-      messages: game.messages,
+      messages: messagesFor(game, "player"),
       rival: { type: "simple" },
       // Nobody waits for its check after the end.
       rivalTyping: game.rivalSince !== null && view.phase !== "ended",
-      summary: summarize(game.state, game.mismatches ?? []),
+      summary: summaryOf(game.state, "player", game.mismatches ?? []),
     };
   }
 
-  async function doWork({ type, gameId }: Work): Promise<void> {
+  async function doWork({ type, id }: Work<GameWork>): Promise<void> {
     if (type === "end") {
       const isOver = (game: Game) => now() >= game.lastActionAt + RESUME_MS;
-      await change(gameId, (game) => (isOver(game) ? abandon(game) : game));
+      await change(id, (game) => (isOver(game) ? abandon(game) : game));
     } else {
-      const game = await store.load(gameId);
+      const game = await store.load(id);
       if (game) await rivalWork.start(game);
-    }
-  }
-
-  async function lookForWork(): Promise<void> {
-    let hasFailed = false;
-    for (;;) {
-      await wait(LOOK_MS, stopping.signal);
-      if (stopping.signal.aborted) return;
-      try {
-        const taken = await store.takeWork(now(), now() + LEASE_MS);
-        await Promise.all(taken.map(doWork));
-        hasFailed = false;
-      } catch (err) {
-        // Without the store, it fails each second.
-        if (!hasFailed) log.error({ err }, "The pending work can't be done");
-        hasFailed = true;
-      }
     }
   }
 
   return {
     /** Looks for pending work until `stop`, also of servers that have stopped. */
     run() {
-      looking = lookForWork();
+      looking = lookForWork({ store, doWork, leaseMs: LEASE_MS, now, log, signal: stopping.signal });
     },
 
     /** Takes no more work, and leaves the unfinished one for another server. */
@@ -188,16 +167,17 @@ export function createGames({ store, rival, adapter, now, random, log }: GamesOp
     /** Starts a game and returns its id. The unfinished one of this person ends as a loss. */
     async start(personId: string, { language, previousGameId }: NewGame): Promise<string> {
       for (let tries = 0; tries < MAX_TRIES; tries++) {
-        const lastId = await store.lastGameOf(personId);
-        if (lastId !== null) await change(lastId, abandon);
+        const place = await store.placeOf(personId);
+        if (place?.type === "game") await change(place.id, abandon);
         const game = await deal(personId, language, await loadOwn(personId, previousGameId));
-        if (await store.create(game, lastId, planFor(game, null))) return game.id;
+        if (await store.create(game, place, planFor(game, null))) return game.id;
       }
       throw new Error("Other games of this person always came first");
     },
 
     async unfinishedGameOf(personId: string): Promise<string | null> {
-      const game = await loadOwn(personId, await store.lastGameOf(personId));
+      const place = await store.placeOf(personId);
+      const game = place?.type === "game" ? await loadOwn(personId, place.id) : null;
       return game && game.state.phase !== "ended" ? game.id : null;
     },
 

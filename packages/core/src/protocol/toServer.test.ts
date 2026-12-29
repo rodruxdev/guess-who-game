@@ -112,6 +112,6 @@ it("the types are the ones of the rules, in the shape that Socket.IO expects", (
   expectTypeOf<ToBrowser>().toEqualTypeOf<{
     game: (message: GameMessage) => void;
     room: (message: RoomMessage) => void;
-    closed: (message: { reason: "opened_elsewhere" | "room_closed" }) => void;
+    closed: (message: { reason: "opened_elsewhere" | "room_closed" | "lost" }) => void;
   }>();
 });

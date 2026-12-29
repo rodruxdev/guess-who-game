@@ -122,7 +122,7 @@ describe("24 hours without an action", () => {
     const store = new MemoryStore();
     const { games } = newGames({ store });
     const id = await startedGame(games, ANA, "player");
-    await store.moveWork({ type: "end", gameId: id }, Date.now());
+    await store.moveWork({ type: "end", id }, Date.now());
     games.run();
 
     await vi.advanceTimersByTimeAsync(2_000);

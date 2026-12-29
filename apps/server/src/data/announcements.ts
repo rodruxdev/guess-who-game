@@ -1,31 +1,48 @@
+import { ErrorReply } from "redis";
 import type { Announcements } from "../sockets";
-import type { Client } from "./connection";
+import { type Client, type Log, reasonOf } from "./connection";
+import { named } from "./names";
 
 /** Every server hears what any of them says here. Redis doesn't keep it for who isn't listening. */
-export const GAMES_CHANNEL = "games";
+export const CHANGES_CHANNEL = "changes";
 const CONNECTIONS_CHANNEL = "connections";
 
-export const createAnnouncements = (commands: Client, listening: Client): Announcements => ({
-  async newConnection(personId, connectionId) {
-    await commands.publish(CONNECTIONS_CHANNEL, `${personId} ${connectionId}`);
+const TRY_AGAIN_MS = 5_000;
+
+export const createAnnouncements = (commands: Client, listening: Client, log: Log): Announcements => ({
+  async now() {
+    const [seconds, microseconds] = await commands.time();
+    return Number(seconds) * 1_000_000 + Number(microseconds);
   },
 
-  listen({ gameChanged, newConnection, isBack }) {
+  async connected({ personId, connectionId, at }) {
+    await commands.publish(CONNECTIONS_CHANNEL, `${personId} ${connectionId} ${at}`);
+  },
+
+  listen({ changed, connected, isBack }) {
+    const onChange = (name: string) => changed(named(name));
     const onConnection = (message: string) => {
-      const [personId = "", connectionId = ""] = message.split(" ");
-      newConnection(personId, connectionId);
+      const [personId = "", connectionId = "", at] = message.split(" ");
+      connected({ personId, connectionId, at: Number(at) });
     };
+    let isRefused = false;
     // Subscribing again changes nothing, unless the connection was replaced by a new one.
-    const subscribe = async () => {
-      await listening.subscribe(GAMES_CHANNEL, gameChanged);
-      await listening.subscribe(CONNECTIONS_CHANNEL, onConnection);
+    async function subscribe(): Promise<void> {
+      try {
+        await listening.subscribe(CHANGES_CHANNEL, onChange);
+        await listening.subscribe(CONNECTIONS_CHANNEL, onConnection);
+      } catch (error) {
+        // Without an answer, the connection was lost again, so there will be another "ready".
+        if (!(error instanceof ErrorReply)) return;
+        if (!isRefused) log.error({ reason: reasonOf(error) }, "Redis refused the announcements");
+        isRefused = true;
+        setTimeout(() => void subscribe(), TRY_AGAIN_MS);
+        return;
+      }
+      isRefused = false;
       isBack();
-    };
-    listening.on("ready", () => {
-      subscribe().catch(() => {
-        // The connection was lost again, so there will be another "ready".
-      });
-    });
+    }
+    listening.on("ready", () => void subscribe());
     commands.on("ready", isBack);
   },
 });

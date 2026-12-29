@@ -39,7 +39,7 @@ describe("a rival that fails", () => {
       rivalTyping: false,
       view: { phase: "answering", history: [{ text: ASK.text, answers: [] }] },
     });
-    expect(logs).toEqual(Array(3).fill({ reason, message: "The rival failed" }));
+    expect(logs).toEqual(Array(3).fill({ gameId: id, reason, message: "The rival failed" }));
   });
 
   it("goes on if a later try works, and makes a pause before each one", async () => {

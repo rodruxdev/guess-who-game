@@ -215,7 +215,7 @@ describe("the room", () => {
 
 describe("the end of what a person watches", () => {
   it("says why, and nothing else", () => {
-    for (const reason of ["opened_elsewhere", "room_closed"]) {
+    for (const reason of ["opened_elsewhere", "room_closed", "lost"]) {
       expect(closedSchema.parse({ reason })).toEqual({ reason });
     }
     expect(closedSchema.safeParse({}).success).toBe(false);

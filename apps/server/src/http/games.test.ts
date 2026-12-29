@@ -133,7 +133,7 @@ describe("an error", () => {
 
   it("inside the server is only a code, and the logs say where it happened", async () => {
     const { lines, post, store } = start();
-    store.lastGameOf = () => Promise.reject(new Error("SECRET"));
+    store.placeOf = () => Promise.reject(new Error("SECRET"));
 
     expectError(await post(NEW), 500, "server_error");
 

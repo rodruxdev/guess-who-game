@@ -1,19 +1,10 @@
-import {
-  type Action,
-  applyAction,
-  type GameEvent,
-  mentions,
-  type PlayerAction,
-  type Side,
-} from "@whox-that/core/game";
-import type { ChatMessage } from "@whox-that/core/protocol";
+import { type Action, mentions, type PlayerAction, type Side } from "@whox-that/core/game";
 import type { RivalMove, RivalReply } from "@whox-that/core/rival";
 import type { Game, Pending } from "./game";
-
-type WithoutId<Message> = Message extends unknown ? Omit<Message, "id"> : never;
+import { addMessage, apply, say, showAction } from "./match";
 
 /**
- * Collects several changes to a game. Any step the rules reject throws, and as
+ * Collects several changes to a game against the rival. Any step the rules reject throws, and as
  * nothing is shared, the original game stays as it was.
  */
 export class Draft {
@@ -30,17 +21,15 @@ export class Draft {
   }
 
   do(side: Side, action: Action): this {
-    const result = applyAction(this.game.state, side, action, { now: this.now });
-    if (!result.ok) throw new Error(`Rejected: ${result.rejection.code}`);
-    this.game = { ...this.game, state: result.state };
-    result.events.forEach((event) => this.announce(event));
+    this.game = apply(this.game, side, action, this.now);
+    // Whatever waited for the rival no longer matters. After the end it has another job.
+    if (this.game.state.phase === "ended") this.game = { ...this.game, pending: null, rivalSince: null };
     return this;
   }
 
   /** What the person did, with its line in the chat. */
   act(action: PlayerAction, endsTheGame: boolean): this {
-    this.game = { ...this.game, lastActionAt: this.now };
-    this.showPlayer(action);
+    this.game = showAction({ ...this.game, lastActionAt: this.now }, "player", action);
     const isMessage = action.type === "ask" || action.type === "answer" || action.type === "requestBetter";
     // The rival decides first whether a message is valid, unless it used up the limit.
     return isMessage && !endsTheGame ? this.hold(action) : this.do("player", action);
@@ -54,7 +43,7 @@ export class Draft {
     const { sides, names } = this.game.state;
     const own = sides.rival.secret;
     if (own === null || mentions(text, names[own] ?? [])) throw new Error("Names the character");
-    this.say("rival", text);
+    this.say(text);
     return this.do("rival", type === "dontKnow" ? { type } : { type, text });
   }
 
@@ -66,7 +55,7 @@ export class Draft {
     }
     this.acceptPending();
     if (move.type === "guess") return this.do("rival", move);
-    if (move.type !== "cards") return this.say("rival", move.text).do("rival", move);
+    if (move.type !== "cards") return this.say(move.text).do("rival", move);
 
     if (this.game.state.phase === "reviewing") this.do("rival", { type: "accept" });
     this.moveRivalCards(move.lower, move.raise);
@@ -95,17 +84,8 @@ export class Draft {
     });
     if (lowered + raised === 0) return;
     const upCount = this.game.state.sides.rival.down.filter((isDown) => !isDown).length;
-    this.push({ role: "system", key: "event.rivalMovedCards", params: { lowered, raised, upCount } });
-  }
-
-  private showPlayer(action: PlayerAction): void {
-    if (action.type === "dontKnow") this.push({ role: "player", key: "chat.dontKnow", params: {} });
-    else if (action.type === "ask" || action.type === "answer") this.say("player", action.text);
-    else if (action.type === "requestBetter" || action.type === "askToClarify") {
-      const { text = "" } = action;
-      if (text.trim() !== "") this.say("player", text);
-      else this.push({ role: "player", key: `chat.${action.type}`, params: {} });
-    }
+    const params = { lowered, raised, upCount };
+    this.game = addMessage(this.game, { role: "system", key: "event.rivalMovedCards", params });
   }
 
   private hold(pending: Pending | null): this {
@@ -128,39 +108,15 @@ export class Draft {
   private refusePending(): this {
     if (!this.takePending()) throw new Error("There is no message to refuse");
     const last = this.game.messages.findLastIndex(({ role }) => role === "player");
-    this.game = {
-      ...this.game,
-      messages: this.game.messages.map((message, index) =>
-        index === last && "status" in message ? { ...message, status: "invalid" } : message,
-      ),
-    };
-    this.push({ role: "rival", key: "chat.invalidMessage", params: {} });
+    const messages = this.game.messages.map((message, index) =>
+      index === last && "status" in message ? { ...message, status: "invalid" as const } : message,
+    );
+    this.game = addMessage({ ...this.game, messages }, { role: "rival", key: "chat.invalidMessage", params: {} });
     return this.do("player", { type: "invalidMessage" });
   }
 
-  private say(role: Side, text: string): this {
-    this.push({ role, text, status: "sent" });
+  private say(text: string): this {
+    this.game = say(this.game, "rival", text);
     return this;
-  }
-
-  private push(message: WithoutId<ChatMessage>): void {
-    const { messages } = this.game;
-    this.game = { ...this.game, messages: [...messages, { ...message, id: `m${messages.length + 1}` }] };
-  }
-
-  private announce(event: GameEvent): void {
-    if (event.type === "turnStarted") {
-      const { side, turnNumber } = event;
-      this.push({ role: "system", key: "event.turnStarted", params: { side, turnNumber } });
-    } else if (event.type === "guessed") {
-      const { side, correct } = event;
-      const character = this.game.characters.find(({ id }) => id === event.character)?.name ?? "";
-      this.push({ role: "system", key: "event.guessed", params: { side, character, correct } });
-    } else if (event.type === "ended") {
-      const { winner, reason } = event.result;
-      this.push({ role: "system", key: "event.ended", params: { winner: winner ?? "none", reason } });
-      // Whatever waited for the rival no longer matters. After the end it has another job.
-      this.game = { ...this.game, pending: null, rivalSince: null };
-    }
   }
 }

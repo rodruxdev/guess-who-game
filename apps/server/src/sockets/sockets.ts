@@ -2,10 +2,10 @@ import type { Server as HttpServer } from "node:http";
 import { type Reply, type ToBrowser, type ToServer, toServerSchemas } from "@whox-that/core/protocol";
 import { Server, type Socket } from "socket.io";
 import type { z } from "zod";
-import type { Games } from "../games";
+import type { Games, Place } from "../games";
 import { isSameHost } from "../http";
 import type { Players } from "../players";
-import type { Announcements } from "./announcements";
+import type { Announcements, Arrival } from "./announcements";
 
 /** More than enough for any message. A bigger one cuts the connection. */
 const MAX_MESSAGE_BYTES = 16 * 1024;
@@ -22,10 +22,10 @@ export interface SocketsOptions {
 interface Connection {
   readonly socket: Socket<ToServer, ToBrowser>;
   readonly personId: string;
-  /** Every server knows about it, so the next one of this person replaces it. */
-  isAnnounced: boolean;
-  /** The game that the person watches. */
-  gameId: string | null;
+  /** Null until the shared clock answers. */
+  arrival: Arrival | null;
+  /** What the person watches. */
+  place: Place | null;
   /** The work for its messages, one after another, because the order of the actions matters. */
   answered: Promise<void>;
 }
@@ -35,6 +35,10 @@ const failed = (code: Exclude<Extract<Reply, { ok: false }>["error"]["code"], "r
   error: { code },
 });
 
+/** For two of them, always true in only one direction. */
+const isOlder = (one: Arrival, other: Arrival) =>
+  one.at === other.at ? one.connectionId < other.connectionId : one.at < other.at;
+
 /** The browser may send anything, also without a function that receives the reply. */
 function parts(sent: readonly unknown[]) {
   const last = sent.at(-1);
@@ -42,7 +46,7 @@ function parts(sent: readonly unknown[]) {
   return { data: sent[0], reply };
 }
 
-/** Socket.IO on the same port as the app. It keeps who is connected here, and which game they watch. */
+/** Socket.IO on the same port as the app. It keeps who is connected here, and what they watch. */
 export function createSockets({ server, games, players, announcements, log }: SocketsOptions) {
   const connections = new Set<Connection>();
   let isClosing = false;
@@ -55,16 +59,33 @@ export function createSockets({ server, games, players, announcements, log }: So
       decide(null, !isClosing && isSameHost(headers) && players.recognize(headers.cookie) !== null),
   });
 
-  async function sendGame({ socket, personId, gameId }: Connection): Promise<void> {
-    if (gameId === null) return;
+  async function sendPlace(connection: Connection): Promise<void> {
+    const { socket, personId, place } = connection;
+    if (place === null) return;
     try {
-      const message = await games.messageFor(personId, gameId);
+      const message = await games.messageFor(personId, place.id);
       if (message) socket.emit("game", message);
+      else if (connection.place === place) {
+        connection.place = null;
+        socket.emit("closed", { reason: "lost" });
+      }
     } catch (err) {
       // When Redis comes back, every connection receives its game again.
       log.error({ err }, "A game wasn't sent");
     }
   }
+
+  /** Then every server closes the older connections of this person. Fails if they can't be told now. */
+  async function announce(connection: Connection): Promise<void> {
+    const at = await announcements.now();
+    connection.arrival = { personId: connection.personId, connectionId: connection.socket.id, at };
+    await announcements.connected(connection.arrival);
+  }
+
+  const announceAgain = (arrival: Arrival) =>
+    announcements.connected(arrival).catch(() => {
+      // Redis was lost again, so this is repeated when it comes back.
+    });
 
   function receive(connection: Connection): void {
     const { socket, personId } = connection;
@@ -92,15 +113,15 @@ export function createSockets({ server, games, players, announcements, log }: So
     }
 
     const inGame = (handle: (gameId: string) => Reply | Promise<Reply>) =>
-      connection.gameId === null ? failed("not_watching") : handle(connection.gameId);
+      connection.place === null ? failed("not_watching") : handle(connection.place.id);
 
     on("watch", toServerSchemas.watch, async (place) => {
       if ("roomCode" in place) return failed("room_not_found");
       const reply = await games.watch(personId, place.gameId);
       if (!reply.ok) return reply;
       // Before loading the game, so that no change is missed.
-      connection.gameId = place.gameId;
-      await sendGame(connection);
+      connection.place = { type: "game", id: place.gameId };
+      await sendPlace(connection);
       return reply;
     });
     on("act", toServerSchemas.act, ({ action }) => inGame((id) => games.act(personId, id, action)));
@@ -120,8 +141,8 @@ export function createSockets({ server, games, players, announcements, log }: So
     const connection: Connection = {
       socket,
       personId: person.id,
-      isAnnounced: false,
-      gameId: null,
+      arrival: null,
+      place: null,
       answered: Promise.resolve(),
     };
     connections.add(connection);
@@ -129,32 +150,36 @@ export function createSockets({ server, games, players, announcements, log }: So
     // Without this, Socket.IO writes the text of the error in the console. It cuts the connection by itself.
     socket.on("error", () => undefined);
     receive(connection);
-    announcements.newConnection(person.id, socket.id).catch(() => {
+    announce(connection).catch(() => {
       // Nothing works without Redis. The browser tries again by itself.
       socket.conn.close();
     });
   });
 
   announcements.listen({
-    gameChanged(gameId) {
-      for (const connection of connections) if (connection.gameId === gameId) void sendGame(connection);
-    },
-    newConnection(personId, connectionId) {
+    changed({ type, id }) {
       for (const connection of connections) {
-        if (connection.personId !== personId) continue;
-        // One that isn't announced yet is newer, and its turn to replace the others comes later.
-        if (connection.socket.id === connectionId) connection.isAnnounced = true;
-        else if (connection.isAnnounced) {
-          connection.socket.emit("closed", { reason: "opened_elsewhere" });
-          connection.socket.disconnect(true);
+        if (connection.place?.type === type && connection.place.id === id) void sendPlace(connection);
+      }
+    },
+    connected(other) {
+      for (const { socket, arrival } of connections) {
+        // One without an arrival is newer, and its own announcement comes later.
+        if (arrival?.personId !== other.personId || arrival.connectionId === other.connectionId) continue;
+        if (isOlder(arrival, other)) {
+          socket.emit("closed", { reason: "opened_elsewhere" });
+          socket.disconnect(true);
+        } else {
+          // The server of the older one may have missed this one.
+          void announceAgain(arrival);
         }
       }
     },
     isBack() {
       for (const connection of connections) {
-        // Its announcement may be one of the lost ones.
-        connection.isAnnounced = true;
-        void sendGame(connection);
+        // The others may have missed it. They answer with a newer one, if this server missed that.
+        if (connection.arrival) void announceAgain(connection.arrival);
+        void sendPlace(connection);
       }
     },
   });

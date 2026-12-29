@@ -6,13 +6,13 @@ import { CAST, createSeededRandom, groupsTruth, understandQuestion } from "@whox
 import { expect, vi } from "vitest";
 import type { Game } from "./game";
 import { createGames, type Games, type GamesOptions } from "./games";
-import type { GameStore, Plan, Work } from "./store";
+import type { GameStore, GameWork, Place, Plan, Work } from "./store";
 
 /** Keeps the games as text, as Redis does. */
 export class MemoryStore implements GameStore {
   private readonly games = new Map<string, { text: string; deleteAt: number }>();
-  private readonly lastGames = new Map<string, string>();
-  /** When each work is due, by "type:gameId". */
+  private readonly places = new Map<string, Place>();
+  /** When each work is due, by "type:id". */
   readonly work = new Map<string, number>();
   /** Runs before each save, for a test that needs something to happen in between. */
   beforeSave: () => Promise<unknown> = () => Promise.resolve();
@@ -22,7 +22,7 @@ export class MemoryStore implements GameStore {
     return saved && saved.deleteAt > Date.now() ? (JSON.parse(saved.text) as Game) : null;
   }
 
-  private write(game: Game, { deleteAt, work }: Plan) {
+  private write(game: Game, { deleteAt, work }: Plan<GameWork>) {
     this.games.set(game.id, { text: JSON.stringify(game), deleteAt });
     for (const [type, due] of Object.entries(work)) {
       if (due === null) this.work.delete(`${type}:${game.id}`);
@@ -32,16 +32,16 @@ export class MemoryStore implements GameStore {
 
   load = (id: string) => Promise.resolve(this.read(id));
 
-  lastGameOf = (personId: string) => Promise.resolve(this.lastGames.get(personId) ?? null);
+  placeOf = (personId: string) => Promise.resolve(this.places.get(personId) ?? null);
 
-  create = (game: Game, previousId: string | null, plan: Plan) => {
-    if ((this.lastGames.get(game.personId) ?? null) !== previousId) return Promise.resolve(false);
-    this.lastGames.set(game.personId, game.id);
+  create = (game: Game, previous: Place | null, plan: Plan<GameWork>) => {
+    if (this.places.get(game.personId)?.id !== previous?.id) return Promise.resolve(false);
+    this.places.set(game.personId, { type: "game", id: game.id });
     this.write(game, plan);
     return Promise.resolve(true);
   };
 
-  save = async (game: Game, plan: Plan) => {
+  save = async (game: Game, plan: Plan<GameWork>) => {
     await this.beforeSave();
     if (this.read(game.id)?.version !== game.version - 1) return false;
     this.write(game, plan);
@@ -53,14 +53,14 @@ export class MemoryStore implements GameStore {
     due.forEach((name) => this.work.set(name, until));
     return Promise.resolve(
       due.map((name) => {
-        const [type, gameId] = name.split(":") as [Work["type"], string];
-        return { type, gameId };
+        const [type, id] = name.split(":") as [GameWork, string];
+        return { type, id };
       }),
     );
   };
 
-  moveWork = ({ type, gameId }: Work, due: number) => {
-    if (this.work.has(`${type}:${gameId}`)) this.work.set(`${type}:${gameId}`, due);
+  moveWork = ({ type, id }: Work<GameWork>, due: number) => {
+    if (this.work.has(`${type}:${id}`)) this.work.set(`${type}:${id}`, due);
     return Promise.resolve();
   };
 }

@@ -9,7 +9,7 @@ export interface Log {
 const CHECK_MS = 5_000;
 
 /** Only the code. The rest of the text may repeat what the server sent, such as the password. */
-function reasonOf(error: Error & { code?: string }) {
+export function reasonOf(error: Error & { code?: string }) {
   if (error instanceof ErrorReply) return error.message.split(" ", 1)[0];
   return error.code ?? error.constructor.name;
 }
