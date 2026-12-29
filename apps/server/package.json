@@ -9,6 +9,7 @@
   "dependencies": {
     "@whox-that/core": "*",
     "fastify": "^5.12.10",
+    "openai": "^7.81.0",
     "redis": "^5.12.5",
     "zod": "^4.6.7"
   },

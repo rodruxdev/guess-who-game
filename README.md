@@ -78,6 +78,7 @@ The server reads these variables. All of them are optional.
 | `npm run test:server` | Builds the server and tests it with a real Redis. It needs Docker. |
 | `npm run test:e2e` | Builds the game and plays it in a real browser, with limits so the computer stays usable |
 | `npm run test:e2e:ci` | The same without limits; it only runs in CI |
+| `npm run evals` | Measures how well the AI plays, with the real OpenAI. It costs money, so only the owner runs it. |
 | `npm run deploy` | Publishes `apps/web/dist` to GitHub Pages; build first |
 
 The browser tests in `apps/web/e2e` play on the real 3D board against the real rival, and check accessibility. Before the first run, install their browser. The variable keeps the browsers that other projects use:
@@ -90,6 +91,27 @@ GitHub Actions runs lint, type check, tests, server tests and build only when yo
 New commits and merges don't start them. To run one again, remove its label and add it back.
 
 [`CLAUDE.md`](CLAUDE.md) has the agreements for working on this project.
+
+### Measure the AI
+
+`npm run evals` asks the AI the questions of `apps/server/evals/questions.json` and plays some games against the scripted rival. It needs an OpenAI key in a file `.env` at the root, which Git ignores:
+
+```sh
+OPENAI_API_KEY=sk-...
+```
+
+It shows an estimate of the cost before the first call, and stops before it goes over the limit. Options go after `--`, as in `npm run evals -- --level facts --only questions`:
+
+| Option | What it does | Default |
+|---|---|---|
+| `--level` | What the AI knows: `names`, or `facts` to add our 12 facts of each character | `names` |
+| `--only` | `questions` or `games` | both |
+| `--language` | `es`, `pt` or `en` | all |
+| `--type` | One type of question, such as `looks` or `trick` | all |
+| `--games` | How many games | `6` |
+| `--limit-usd` | The most it can spend, in dollars | `0.50` |
+
+The summary goes to the screen, and everything else to a file in `apps/server/evals/results`, which Git also ignores. To improve the AI, change `apps/server/src/ai/prompts.ts` and its `PROMPT_VERSION`, and compare two runs.
 
 ## Change it
 
