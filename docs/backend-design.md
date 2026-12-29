@@ -1,6 +1,6 @@
 # Backend design
 
-**Status:** agreed on 2026-12-28. So far, only `apps/web` and today's part of `packages/core` exist. When a part is built, its description moves to [architecture.md](architecture.md). This file disappears at the end.
+**Status:** agreed on 2026-12-28, and being built in the order of the tasks. When a part is built, its description moves to [architecture.md](architecture.md). This file disappears at the end.
 
 The server runs every game. It keeps both hidden characters, checks every action and sends each person only what they may see. The rules are the ones the frontend already uses.
 
@@ -22,7 +22,7 @@ The [brief](release-1-brief.md) says what the game does. The [task document](../
 
 ## Packages
 
-One repository with npm workspaces. `apps/server` and `protocol` don't exist yet.
+One repository with npm workspaces.
 
 ```mermaid
 graph TD
@@ -35,7 +35,7 @@ graph TD
 
 | Package | What it has |
 |---|---|
-| `packages/core` | Today's `game`, `characters`, `rival` and `shared`, plus `protocol`: every message between browser and server, as zod schemas |
+| `packages/core` | `game`, `characters`, `rival` and `shared`, plus `protocol`: every message between browser and server, as zod schemas |
 | `apps/web` | Today's `app`, `scene`, `i18n` and `session`. It keeps working without a server until the integration. |
 | `apps/server` | Everything below |
 
@@ -87,7 +87,7 @@ Inside the state, the admin or the only person is always `player`, and the frien
 
 ## Messages
 
-These are the messages the browser will use. Task T2 writes their exact schemas in `packages/core/src/protocol`, with one list of error codes.
+This is the overview. The exact data of each message is in [`packages/core/src/protocol`](../packages/core/src/protocol/index.ts): `http.ts` for the requests, `sockets.ts` for the socket messages and `errors.ts` for the errors.
 
 | HTTP request | What it does |
 |---|---|
@@ -101,16 +101,21 @@ These are the messages the browser will use. Task T2 writes their exact schemas 
 | Socket message | Direction | What it does |
 |---|---|---|
 | `watch` | to the server | Enters your game or room, and receives everything again after a reconnection |
-| `act` | to the server | One player action. The answer is accepted, rejected or "this may be offensive". |
+| `act` | to the server | One player action, such as a question or a lowered card |
 | `start` | to the server | The admin starts the game |
-| `leave` | to the server | Gives up, or leaves the room before the start |
+| `leave` | to the server | Gives up. When nobody is playing, leaves the room. |
 | `report` | to the server | Leaves and reports in a friend game. Reports one answer in an AI game. |
 | `rematch` | to the server | Asks your friend for another game. When both ask, the room goes back to choosing. |
 | `rivalChoice` | to the server | After the AI fails: continue with the simple rival, or try again |
 | `game` | to the browser | Your complete view, the chat, the deadline and the state of the rival |
 | `room` | to the browser | Who is here, who has chosen, who the admin is |
+| `closed` | to the browser | The room closed, or you opened the game in another place |
 
-Each person has one live connection. A new one replaces the old one. It stays open between games: after `POST /api/games`, the browser sends `watch` with the new game.
+The server replies to each socket message: it went well, or the code of an error.
+
+`game` and `room` include the time of the server. The browser uses it for countdowns, because its own clock can be wrong.
+
+Each person has one live connection. A new one replaces the old one, which receives `closed`. It stays open between games: after `POST /api/games`, the browser sends `watch` with the new game.
 
 A rematch with a friend is a socket message because the friend has to see it and agree. Against the AI nobody has to agree, so it is a new game, with the same checks of limits and budget.
 

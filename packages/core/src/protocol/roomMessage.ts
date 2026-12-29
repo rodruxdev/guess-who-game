@@ -1,0 +1,29 @@
+import { z } from "zod";
+import { idSchema, nameSchema, roomCodeSchema, roomSettingsSchema, sentAtSchema } from "./fields";
+import { sideSchema } from "./view";
+
+const personSchema = z.strictObject({
+  name: nameSchema,
+  connected: z.boolean(),
+  /** Their character, never which one. */
+  hasChosen: z.boolean(),
+  wantsRematch: z.boolean(),
+});
+
+/** A friend room. The server sends it again after each change. */
+export const roomMessageSchema = z.strictObject({
+  code: roomCodeSchema,
+  sentAt: sentAtSchema,
+  settings: roomSettingsSchema,
+  state: z.enum(["waiting", "choosing", "playing", "ended"]),
+  /** Null while the room waits for a friend. */
+  gameId: idSchema.nullable(),
+  player: personSchema,
+  /** Null when there is nobody else. */
+  rival: personSchema.nullable(),
+  admin: sideSchema,
+  /** When the friend becomes the admin. Null unless the admin is away. */
+  adminChangeAt: z.number().nullable(),
+});
+
+export type RoomMessage = z.infer<typeof roomMessageSchema>;

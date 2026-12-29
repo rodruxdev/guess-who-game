@@ -55,7 +55,9 @@ function openTab() {
     close: unmount,
     plays: () => waitFor(() => expect(tab.getByText("The game")).toBeInTheDocument()),
     isBlocked: async () => {
-      expect(await tab.findByRole("heading", { name: "The game is open in another tab" })).toHaveFocus();
+      const heading = await tab.findByRole("heading", { name: "The game is open in another tab" });
+      // The page moves the focus just after it draws the message.
+      await waitFor(() => expect(heading).toHaveFocus());
       expect(tab.queryByText("The game")).toBeNull();
     },
     playHere: () => userEvent.click(tab.getByRole("button", { name: "Play here" })),
