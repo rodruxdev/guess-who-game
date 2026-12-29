@@ -69,7 +69,7 @@ Tasks of the same step touch different folders and run at the same time, except 
 ### Step 1: base
 
 - [x] T1 | S2, S27 | worker | Move the code into `packages/core` and `apps/web`, with the same behavior, commands, borders and CI | PR 25
-- [ ] T2 | S1, S5, S9-S14, S18, S20, S21 | worker | `packages/core/src/protocol`: schemas of every message, and one list of error codes | in progress, branch `feat/26-protocol`
+- [x] T2 | S1, S5, S9-S14, S18, S20, S21 | worker | `packages/core/src/protocol`: schemas of every message, and one list of error codes | PR 26
 - [ ] T3 | S1, S3, S8, S28 | worker | `apps/server` with `/health`, its build and image, and `compose.yaml` with web, server and Redis | in progress, branch `feat/27-server`
 
 ### Step 2: core
@@ -132,3 +132,4 @@ Tasks of the same step touch different folders and run at the same time, except 
 - L16 (2026-12-28). The user merged T1 (pull request 25) without adding the CI labels, so GitHub hasn't run the checks on the new structure yet. New instruction: "You can fix things. I want you to start doing all the work until you finish a task. You divided the tasks earlier. I don't want to be that much in the loop". So each task is finished, checked and reviewed before the user hears about it. They only decide on merges and real product questions.
 - L17. The unstable test: reproduced in 2 of 80 tries. The focus always arrived, just after the test looked for it. The test now waits for it, and so does the one for "You win".
 - L18 (2026-12-28). Changes to the plan of T2 and T3, decided by the agent. The interfaces between folders of the server leave T2: each one is written when its step starts, next to the code that uses it. Tests that need Redis have their own command, so `npm test` still works without Docker. T2 and T3 run at the same time, each in its own worktree and with its own pull request. Only the branch of T2 changes this document.
+- L19 (2026-12-28). T2 evidence: 87 tests of the messages, 784 in total, and lint, typecheck and build pass. The worker broke 11 rules one at a time, and a test or the type check caught each one. Decided afterwards by the agent: `game` and `room` have the server's time, because a browser can have a wrong clock; `closed` tells why a connection ended; there is no "your friend is typing", because nobody asked for it. T4 has to update `protocol/view.ts` when it adds reasons to end or fields to the view; the type check fails until it does.

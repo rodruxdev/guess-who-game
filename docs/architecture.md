@@ -13,7 +13,7 @@ One repository with two private npm packages. `npm ci` links them to each other.
 
 | Package | What it has |
 |---|---|
-| `packages/core` | The rules, the characters and the rival. It works without a browser, so a server can use it too. |
+| `packages/core` | The rules, the characters, the rival and the messages between the browser and the server. It works without a browser, so a server can use it too. |
 | `apps/web` | The web app: screens, board, texts and session, with its browser tests |
 
 `apps/web` imports the core by its name, such as `@whox-that/core/game`. The list `exports` in `packages/core/package.json` has everything that others can import.
@@ -34,6 +34,7 @@ graph TD
     session["session<br/>runs one game"]
   end
   subgraph core["packages/core"]
+    protocol["protocol<br/>messages with the server"]
     rival["rival<br/>the opponent"]
     characters["characters<br/>who is on the cards"]
     game["game<br/>rules"]
@@ -52,6 +53,8 @@ graph TD
   session --> characters
   rival --> game
   rival --> characters
+  protocol --> game
+  protocol --> characters
   app -- "limits and types" --> game
 ```
 
@@ -62,6 +65,7 @@ In `packages/core/src`:
 | `game` | Rules: turns, answers, guesses, endings. Plain TypeScript; its only package is zod. | `applyAction.ts` |
 | `characters` | One common character format, the draw of 24, and the adapter for the current API. | `character.ts`, `adapter.ts` |
 | `rival` | What any opponent must do (`Rival`), and the scripted one. | `rival.ts` |
+| `protocol` | Every message between the browser and the server. Nothing uses it yet. | `sockets.ts`, `http.ts` |
 | `shared` | What several folders use: the list of languages and how to compare words. | `index.ts` |
 
 In `apps/web/src`:
@@ -147,6 +151,10 @@ The session keeps the state outside React and exposes `subscribe` and `getSnapsh
 **Validation at the borders** (zod).
 Data from outside is checked before use: the API, the rival's replies, the saved game and what the player sends. Player actions are checked inside the rules (`applyPlayerAction`).
 
+**One description of every message** (`protocol`).
+The browser and the server will talk in two ways. With HTTP, the browser asks for something and gets one reply. A socket is a connection that stays open, so the server can also send a message when nobody asked, such as when the rival moves a card.
+Each message has a zod schema, and its TypeScript type comes from it, so both sides use the same one. A message with an unknown field is refused. So is a game that shows the rival's character before the end. The server will check everything it receives, and its tests will check everything it sends.
+
 **Safe failures** (`session/types.ts`).
 Every failure becomes a short code, such as `rival_timeout`. The code goes to one reporter in `App.tsx`, and never includes names, messages or the hidden character. If the rival takes more than 20 seconds, the player gets a retry button. If the app crashes, they get a page with a reload button.
 
@@ -168,7 +176,7 @@ The 3D code loads after the first screen. Without WebGL, the same props go to a 
 
 | Where | What it checks |
 |---|---|
-| `packages/core/src` | The rules, the characters and the rival. They run in Node, without a browser. |
+| `packages/core/src` | The rules, the characters, the rival and the messages. They run in Node, without a browser. |
 | `apps/web/src/session` | How a game runs, is saved and is resumed. They also run in Node. |
 | `apps/web/src` | The texts and the calculations of the board, in a simulated browser. |
 | `apps/web/src/app/*.test.tsx` | The screens and dialogs, with the flat board. |

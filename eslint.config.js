@@ -68,7 +68,7 @@ const noBrowser = (except) => ({
 
 /* packages/core */
 
-const CORE_FOLDERS = ["shared", "game", "characters", "rival"];
+const CORE_FOLDERS = ["shared", "game", "characters", "rival", "protocol"];
 const CORE_RULES = [
   {
     regex: "^@whox-that/|^\\..*/apps/",
@@ -109,6 +109,11 @@ const borders = [
     "rival",
     ["game", "characters", "shared"],
     "The rival only imports '../game', '../characters' and '../shared': do the rest where it is used.",
+  ),
+  coreBorder(
+    "protocol",
+    ["game", "characters", "shared"],
+    "The messages only import '../game', '../characters' and '../shared': do the rest where they are used.",
   ),
 
   { files: ["apps/web/**/*.{ts,tsx}"], rules: restrict(fromCore(CORE_FOLDERS, USE_ENTRIES)) },

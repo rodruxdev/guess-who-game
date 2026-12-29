@@ -8,6 +8,7 @@
     "./characters": "./src/characters/index.ts",
     "./rival": "./src/rival/index.ts",
     "./rival/testing": "./src/rival/testing.ts",
+    "./protocol": "./src/protocol/index.ts",
     "./shared": "./src/shared/index.ts"
   },
   "dependencies": {
