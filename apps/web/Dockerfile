@@ -10,7 +10,7 @@ COPY packages/core packages/core
 COPY apps/web apps/web
 RUN npx vite build apps/web
 
-FROM nginxinc/nginx-unprivileged:1.30.6-alpine
+FROM nginx/nginx-unprivileged:1.30-alpine
 COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/apps/web/dist /usr/share/nginx/html/guess-who-game
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --start-interval=500ms \
