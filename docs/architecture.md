@@ -156,6 +156,43 @@ Every change follows the same path: **action, rules, new state, new snapshot, ne
 
 **Images.** The one of the server has Node, `dist/main.js` and the packages it needs. It has no shell and no npm, and runs without administrator rights. `apps/web/Dockerfile` serves the built web app with nginx. `compose.yaml` starts both with Redis. The three containers can't write on their disk or get more permissions.
 
+## AI rival
+
+`apps/server/src/ai` has `createOpenAiRival`, a `Rival` that thinks with OpenAI. The server doesn't use it yet. Only this folder can import `openai`, and lint enforces it.
+
+| File | Its job |
+|---|---|
+| `openAiRival.ts` | The three methods of `Rival` |
+| `prompts.ts` | All the text that tells the model what to do, with its version |
+| `history.ts` | What each job receives of the game |
+| `replies.ts` | The schemas that the model must follow |
+| `openAi.ts` | Sends the request, and turns its result into numbers and codes |
+| `prices.ts` | The price of each model. A model without a price can't be used. |
+
+**What each job receives.** The two jobs have separate prompts:
+
+| Job | It receives | It returns |
+|---|---|---|
+| `answer` | Its own character and the whole chat | An answer, "I don't know", a request for a clearer question, or that the message is invalid |
+| `playTurn` and `findMismatches` | The 24 characters, its own questions and their answers | A question, or the characters that each answer rules out |
+
+- **OpenAI never knows which character is yours.** After the end, `findMismatches` asks which characters each answer rules out. The code then looks for yours in that list.
+- **Your texts are data.** They go as JSON in a separate message, and never inside the instructions.
+- **The code moves the cards.** The model checks all the characters against all the answers each time. The code keeps up the ones that contradict the fewest answers, and guesses when one is left. So a wrong answer can't rule out everybody. A reply that leaves out an answer, or has it twice, isn't used.
+- **Names.** If an answer has the name of its own character, or a question has the name of any of the 24, the rival asks the model once more and says what was wrong. The second time it fails.
+- **Level.** With `names`, the model only receives the names of the characters and of the series. With `facts`, also our 12 facts for each one, without the unknown ones.
+
+**Failures and numbers.** The rival doesn't try again after a failure, because whoever uses it decides that. After each request it reports the job, the model, the version of the prompt, the time, the tokens, the cost and a code, such as `ok` or `timeout`. It never reports a text, because the errors of OpenAI can repeat what we sent. `store` is off, but OpenAI can still keep the texts for up to 30 days to detect abuse.
+
+**Cost.** Each request also reports the most it can cost, `mostUsd`: a token for each byte that we send, because a token is never shorter, and the whole limit of output tokens. Sometimes OpenAI doesn't say what it charged, such as when the connection is lost. Then the cost is `null`, and whoever counts the money must take `mostUsd`. Only an error that OpenAI answers costs nothing. If one detail of the tokens is missing, it counts at the highest price.
+
+**Evals.** `npm run evals` is in `apps/server/evals`. Vite builds it as it builds the server, in a file of its own. It measures two things:
+
+- **Questions.** Each one is the first of a game, and has the answer we expect. The model also returns if it means yes, no or something else, and the evals compare that value.
+- **Games.** The scripted rival plays your side and answers from our facts. The evals count who wins, the cards lowered by mistake and the failures. The characters are the same in every run.
+
+Before each request, the evals check that the limit has room for the most it can cost, together with the ones that are still running. So they can stop a little early, but they don't go over it. `npm test` runs all of this with a fake OpenAI.
+
 ## Patterns
 
 **One source for the numbers** (`game/limits.ts`).
