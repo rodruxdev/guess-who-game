@@ -114,9 +114,10 @@ export function started(
       return first;
     });
     if (game.state.firstTurn !== "player") continue;
-    return game
+    game
       .do("player", { type: "choose", character: secrets.player })
       .do("rival", { type: "choose", character: secrets.rival });
+    return game.state.mode === "ai" ? game : game.do("player", { type: "start" });
   }
   throw new Error("The first random draw should decide the first turn");
 }

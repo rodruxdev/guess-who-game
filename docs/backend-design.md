@@ -85,6 +85,8 @@ After each change the server sends each person their complete view again. It is 
 
 Inside the state, the admin or the only person is always `player`, and the friend or the AI is `rival`. Before sending anything, the server turns the sides around for the second person. So in every browser, `player` is still the person looking at the screen.
 
+`game` exports `turnViewAround` and `turnSummaryAround` for this. `otherSide` is for everything else that has a side, such as the chat and the admin.
+
 ## Messages
 
 This is the overview. The exact data of each message is in [`packages/core/src/protocol`](../packages/core/src/protocol/index.ts): `http.ts` for the requests, `sockets.ts` for the socket messages and `errors.ts` for the errors.
@@ -136,6 +138,7 @@ stateDiagram-v2
 - If the admin is gone for 2 minutes before the start, the friend becomes the admin.
 - **Call mode** is chosen when creating the room. It has no chat, no turns and no timer. Both can move their cards and guess at any time. A wrong guess is shown to both and has no other effect.
 - In a friend game you can give up at any time. It counts as a loss.
+- The rules don't know who the admin is. The server checks it, and then sends them the action `start`. For a report, it sends `report`. The rules refuse both if a person sends them as a move.
 
 ## Offensive messages
 

@@ -162,10 +162,10 @@ Every change follows the same path: **action, rules, new state, new snapshot, ne
 The rules, the saved game, the rival and the texts all take the limits of the game from there.
 
 **State machine with a reducer** (`game/applyAction.ts`).
-The game is always in one phase: choosing, asking, answering, reviewing, lowering or ended. `applyAction` receives the state and an action, and returns either a new state or a rejection. It is like a `useReducer`, but outside React, so it can be tested without a screen.
+The game is always in one phase: choosing, asking, answering, reviewing, lowering or ended. Call mode has no turns, so a single phase, calling, replaces the four in the middle. An AI game starts by itself once both sides have chosen. A game between people waits for the action `start`. `applyAction` receives the state and an action, and returns either a new state or a rejection. It is like a `useReducer`, but outside React, so it can be tested without a screen.
 
 **View projection** (`game/view.ts`).
-The full state includes both hidden characters. Nobody receives it. `viewFor(state, side)` builds what one side may see, field by field. Tests search the views for leaks. The saved game is the exception: it stays in the browser with the whole state, so a curious player could find the character there.
+The full state includes both hidden characters. Nobody receives it. `viewFor(state, side)` builds what one side may see, field by field. Tests search the views for leaks. In a game between people, the second person is `rival` in the state but `player` on their own screen, so `game/sides.ts` turns their view and their summary around. The saved game is the exception: it stays in the browser with the whole state, so a curious player could find the character there.
 
 **Ports and adapters** (`characters/adapter.ts`, `rival/rival.ts`).
 The game depends on an interface, not on a specific API or AI. A series of characters is a `CharacterSetAdapter`, and an opponent is a `Rival`. The app has one of each.

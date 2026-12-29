@@ -223,6 +223,7 @@ export const en = {
       drawUnknownRival: "The rival answered \"I don't know\" {{times}} times.",
       drawNoCards: "The rival didn't lower any cards for {{turns}} of its turns in a row.",
       drawMessages: "The chat reached its limit of {{count}} messages.",
+      reported: "One player left the game and reported the other, so nobody wins.",
     },
   },
 };

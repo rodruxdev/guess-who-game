@@ -16,7 +16,7 @@ export const MAX_REQUESTS = 2;
 /** Requests for a clearer question in one turn. */
 export const MAX_CLARIFICATIONS = 2;
 
-/** "I don't know" answers of one side in the whole game: from here it may surrender... */
+/** "I don't know" answers of one side in the whole game: in AI games, from here it may surrender... */
 export const SURRENDER_FROM = 5;
 /** ...and here the game is a draw. */
 export const UNKNOWN_DRAW = 10;
