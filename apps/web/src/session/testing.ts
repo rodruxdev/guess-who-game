@@ -1,7 +1,9 @@
-import type { Character, CharacterSetAdapter } from "@whox-that/core/characters";
-import type { PlayerAction } from "@whox-that/core/game";
+import { type Character, type CharacterSetAdapter, namesFor } from "@whox-that/core/characters";
+import { createGame, type PlayerAction, viewFor } from "@whox-that/core/game";
+import type { GameMessage, RoomMessage } from "@whox-that/core/protocol";
 import { createScriptedRival, type Rival } from "@whox-that/core/rival";
 import { CAST, createSeededRandom, groupsTruth, understandQuestion } from "@whox-that/core/rival/testing";
+import type { SocketLike } from "./connection";
 import {
   createGameSession,
   type GameSession,
@@ -180,3 +182,110 @@ export async function playFullGame(session: GameSession, random: () => number) {
   }
   throw new Error("The game didn't finish");
 }
+
+interface Sent {
+  readonly name: string;
+  readonly data: unknown;
+  readonly answer: (reply: unknown) => void;
+  readonly fail: () => void;
+}
+
+/** A socket without a network, which behaves as the one of Socket.IO. The test is the server. */
+export class FakeSocket implements SocketLike {
+  connected = false;
+  active = false;
+  /** How many times it was told to connect. */
+  attempts = 0;
+  /** Everything that the page has sent. */
+  readonly sent: Sent[] = [];
+  private readonly listeners = new Map<string, (sent: unknown) => void>();
+
+  connect(): void {
+    this.attempts++;
+    this.active = true;
+  }
+
+  disconnect(): void {
+    this.active = false;
+    this.lose();
+  }
+
+  on(name: string, listener: (sent: unknown) => void): void {
+    this.listeners.set(name, listener);
+  }
+
+  timeout(ms: number) {
+    return {
+      emitWithAck: (name: string, data: unknown) =>
+        new Promise<unknown>((resolve, reject) => {
+          const timer = setTimeout(() => fail(), ms);
+          const answer = (reply: unknown) => {
+            clearTimeout(timer);
+            resolve(reply);
+          };
+          const fail = () => {
+            clearTimeout(timer);
+            reject(new Error("No reply"));
+          };
+          this.sent.push({ name, data, answer, fail });
+        }),
+    };
+  }
+
+  open(): void {
+    this.connected = true;
+    this.receive("connect");
+  }
+
+  /** While it is `active`, Socket.IO connects again by itself: the test calls `open`. */
+  lose(): void {
+    if (!this.connected) return;
+    this.connected = false;
+    this.receive("disconnect");
+    this.sent.forEach(({ fail }) => fail());
+  }
+
+  receive(name: string, message?: unknown): void {
+    this.listeners.get(name)?.(message);
+  }
+
+  /** To the last message of the page. */
+  reply(reply: unknown): void {
+    this.sent.at(-1)!.answer(reply);
+  }
+}
+
+export const gameMessage = (changes: Partial<GameMessage> = {}): GameMessage => {
+  const cast = { characters: CAST.map(({ id }) => id), names: namesFor(CAST) };
+  return {
+    id: "game-1",
+    version: 1,
+    sentAt: 0,
+    language: "en",
+    characters: CAST,
+    view: viewFor(createGame({ ...cast, mode: "ai", aiSide: "rival" }, () => 0), "player"),
+    messages: [],
+    rival: { type: "simple" },
+    rivalTyping: false,
+    hasAiAnswers: false,
+    summary: null,
+    ...changes,
+  };
+};
+
+const PERSON = { name: null, connected: true, hasChosen: false, wantsRematch: false };
+
+export const roomMessage = (changes: Partial<RoomMessage> = {}): RoomMessage => ({
+  code: "AB2XYZ",
+  version: 1,
+  sentAt: 0,
+  settings: { language: "en", timerMinutes: null, callMode: false },
+  state: "choosing",
+  gameId: "game-1",
+  player: PERSON,
+  rival: { ...PERSON, name: "Ana" },
+  admin: "player",
+  adminChangeAt: null,
+  closesAt: null,
+  ...changes,
+});

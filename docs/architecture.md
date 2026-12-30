@@ -66,7 +66,7 @@ In `packages/core/src`:
 | `game` | Rules: turns, answers, guesses, endings. Plain TypeScript; its only package is zod. | `applyAction.ts` |
 | `characters` | One common character format, the draw of 24, and the adapter for the current API. | `character.ts`, `adapter.ts` |
 | `rival` | What any opponent must do (`Rival`), and the scripted one. | `rival.ts` |
-| `protocol` | Every message between the browser and the server. Only the server uses it for now. | `sockets.ts`, `http.ts` |
+| `protocol` | Every message between the browser and the server. The screens don't use it yet. | `sockets.ts`, `http.ts` |
 | `shared` | What several folders use: the list of languages and how to compare words. | `index.ts` |
 
 In `apps/web/src`:
@@ -87,6 +87,7 @@ There are no circular imports. `scene` doesn't import any other folder, and `gam
 - An app imports the core with a path instead of its name.
 - The core or `session` uses the browser. The only exception is where the session saves the game.
 - In the server, a folder that isn't `data` imports `redis`, `drizzle-orm` or `@libsql/client`, one that isn't `sockets` imports `socket.io`, or one that isn't `players` imports `better-auth` or `nodemailer`. `data` can import only the adapter of Better Auth for Drizzle.
+- In the web app, a folder that isn't `session` imports `socket.io-client`.
 - `records`, `games` or `rooms` of the server import more than the core and parts of Node. `records` can also use zod, `games` can import `records`, and `rooms` can import the other two.
 - In the server, a file that isn't `main.ts` or `config.ts` uses `process.env`.
 
@@ -108,10 +109,14 @@ Inside `session` and `app`, these files hold the main jobs:
 | `session/gameSession.ts` | The life of a game: start, resume, save and leave |
 | `session/rivalTurn.ts` | Everything the rival does, including trying again |
 | `session/nextCards.ts` | Draws the next cards, with their pictures |
+| `session/requests.ts` | Every HTTP request to the server. Not used by the screens yet. |
+| `session/connection.ts` | The socket: watches a game or a room, and sends the actions. Not used by the screens yet. |
 | `app/GameScreen.tsx` | Connects the session with the screen |
 | `app/stepActions.ts` | Which buttons each step offers, for every screen size |
 | `app/useGameFocus.ts` | Where the keyboard focus goes |
 | `app/OneTab.tsx` | Lets only one tab of the browser play |
+
+`requests.ts` and `connection.ts` check everything that arrives, and never throw an error: they give a code. `unreachable` is the only code that the server doesn't have, for when nobody answers. `connection.ts` is the only file that knows Socket.IO. It asks for the place again after each new connection, ignores old messages and the ones of another place, and works out the time of the server for the countdowns.
 
 ## What happens when you ask a question
 
@@ -777,7 +782,7 @@ The 3D code loads after the first screen. Without WebGL, the same props go to a 
 | Where | What it checks |
 |---|---|
 | `packages/core/src` | The rules, the characters, the rival and the messages. They run in Node, without a browser. |
-| `apps/web/src/session` | How a game runs, is saved and is resumed. They also run in Node. |
+| `apps/web/src/session` | How a game runs, is saved and is resumed. Also the HTTP requests and the socket, without a network. They run in Node. |
 | `apps/web/src` | The texts and the calculations of the board, in a simulated browser. |
 | `apps/web/src/app/*.test.tsx` | The screens and dialogs, with the flat board. |
 | `apps/server/src` | How the server runs a game and a room, with a store in memory and a clock that the test moves. Also the routes, the sockets, the cookies, the accounts with fake emails and a fake GitHub, the logs, the records, the monitoring and stopping. Without Redis, but with a real SQLite in a temporary folder. |

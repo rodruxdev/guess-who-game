@@ -1,5 +1,6 @@
 import type { Character } from "@whox-that/core/characters";
 import type { GameSummary, GameView, PlayerAction, Rejection } from "@whox-that/core/game";
+import type { ToBrowser, ToServer } from "@whox-that/core/protocol";
 import type { RivalFailure } from "@whox-that/core/rival";
 import type { Language } from "@whox-that/core/shared";
 
@@ -51,8 +52,12 @@ export interface ErrorReport {
     /** The browser refused, or the save was damaged and is now deleted. */
     | "save_not_read"
     | "save_not_written"
+    /** The server sent something that this page can't read, so they have different versions. */
+    | "message_not_read"
     /** The screens stopped working. */
     | "app_crashed";
+  /** Only with `message_not_read`: its name, or the name of the message that it replies to. */
+  readonly message?: keyof ToBrowser | keyof ToServer;
 }
 
 /** Immutable: the same object until something changes. */

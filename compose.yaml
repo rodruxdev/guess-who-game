@@ -23,6 +23,10 @@ services:
       - "127.0.0.1:${WEB_PORT:-8080}:8080"
     # For the temporary files of nginx.
     tmpfs: /tmp
+    # nginx passes the requests of the game to it, and looks for its address only when it starts.
+    depends_on:
+      server:
+        condition: service_healthy
     mem_limit: 64m
     cpu_quota: 50000
 
@@ -34,6 +38,8 @@ services:
     environment:
       REDIS_URL: redis://redis:6379
       DATABASE_URL: file:/data/whox-that.db
+      # The nginx of `web` is in front.
+      PROXIES: "1"
       # The one of scripts/development.js. It isn't secret: a server on the internet needs its own.
       REPORTS_KEY: ${REPORTS_KEY:-bm90LXNlY3JldC1vbmx5LWZvci1kZXZlbG9wbWVudCE=}
       # Docker also looks for all the others in the file .env.

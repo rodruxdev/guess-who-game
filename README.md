@@ -40,7 +40,7 @@ Open the address that Vite prints. It ends in `/guess-who-game/`. The names are 
 docker compose up --build
 ```
 
-This starts the web app at <http://localhost:8080/guess-who-game/>, the server at <http://localhost:3000/health>, and Redis. The web app doesn't use the server yet. Ctrl+C stops them, and `docker compose down` removes them. Redis keeps nothing on the disk, so stopping it loses the games in progress.
+This starts the web app at <http://localhost:8080/guess-who-game/>, the server at <http://localhost:3000/health>, and Redis. The web app can reach the server, but its screens don't use it yet. Ctrl+C stops them, and `docker compose down` removes them. Redis keeps nothing on the disk, so stopping it loses the games in progress.
 
 The finished games and the reports are in SQLite, in a volume that stays after `docker compose down`. To delete it too, use `docker compose down --volumes`.
 
@@ -50,12 +50,15 @@ Each container has a limit of memory and of processor. The memory limit always w
 
 ### The server without Docker
 
-For daily work on the server, only Redis needs Docker. Use one terminal for each command:
+For daily work, only Redis needs Docker. Use one terminal for each command:
 
 ```sh
 docker compose up redis
 npm run dev:server
+npm run dev
 ```
+
+The last one is the web app. It passes to the server what the browser sends to `/api` and `/socket.io`, because the server only accepts a page of its own address. In Docker, nginx does the same.
 
 The server reads these variables, and the ones to [let people sign in](#let-people-sign-in). The last two have no default, and without them it doesn't start. For work on your computer, the commands of this page already give them: a file `apps/server/whox-that.db`, which Git ignores, and a key that isn't secret.
 

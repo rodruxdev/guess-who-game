@@ -1,0 +1,43 @@
+# Connect the web app with the server
+
+Objective: the screens use the server for every game: the simple rival, the AI and friends. Guide: `docs/frontend-integration.md`, steps 1 to 7. Design rules: `design/system.md`, "Light theme (04)".
+Delivery: stacked pull requests on top of #41. The owner merges, and adds the CI labels.
+Checks: the ones of `CLAUDE.md`. One heavy command and one browser at a time.
+
+## Specs
+
+Text in quotes is the owner's, from 2026-12-30.
+
+- F1. "Try to integrate everything that won't need something from me."
+- F2. "I'm not sure yet what type of login I'll use, I'll investigate a bit more." So step 8 stays out: no screen, text or request to sign in. The button "Sign in" keeps saying that accounts aren't ready.
+- F3. The guide decides what each screen shows, its texts and its errors. This document only adds what the guide leaves open.
+- F4. The browser never knows the character of the rival before the end, never applies the rules, and never uses its own clock for a deadline.
+- F5. `app` only talks to `session`. Only `session` knows HTTP and Socket.IO.
+- F6. Nothing that the person wrote is lost: a draft is deleted only after the server accepts it.
+- F7. The three languages, the keyboard, a screen reader, phones and reduced motion work as well as today.
+- F8. The game that is published in GitHub Pages stays as it is until there is hosting. Nobody runs `npm run deploy`.
+
+## Decisions
+
+- D1. Without the login, a guest without AI games reads: "You have no more games against the AI for now. The simple rival has no limit."
+- D2. On the home screen, the main button is "Play against the AI" while the person has AI games left. If not, it is "Play against the simple rival".
+- D3. The dialog about what happens with what you write comes with the AI, because from there OpenAI receives texts. With friends it gets its second part.
+- D4. The AI is tried with the fake OpenAI of the server tests. The real one waits for the owner's key.
+
+## Tasks
+
+Each one is a branch on top of the previous one.
+
+- [x] W1 | F5 | inline | Step 1: one address for the page and the server, in Vite, nginx and Docker | PR 42
+- [x] W2 | F4-F6 | worker | Step 2: `session/requests.ts` and `session/connection.ts`, with their tests. Nothing changes on the screens. | PR 42
+- [ ] W3 | F3-F7 | worker | Step 3: today's game against the simple rival, run by the server. The connection messages. The browser tests with the server and Redis. | after W2
+- [ ] W4 | F3, D1-D4 | worker | Step 4: choose the rival, the AI has stopped, no AI today, report an answer | after W3
+- [ ] W5 | F3-F7 | worker | Step 5: create, join, wait, choose and start, the friend is away, give up, rematch. One browser test with two people. | after W4
+- [ ] W6 | F3, F4 | worker | Step 6: timer and call mode | after W5
+- [ ] W7 | F3, D3 | worker | Step 7: the warning, the alert, leaving with a report | after W6
+- [ ] W8 | F1-F8 | inline | Every test, friend games on the real screens, `docs/architecture.md`, and the guide without what is built | after W7
+
+## Log
+
+- FL1 (2026-12-30). The owner asked for the integration without the login. The backend (28 to 41) is still in review, so these pull requests start from 41.
+- FL2 (2026-12-30). W1 evidence: through nginx in Docker and through Vite, the page, a new game, the cookie and the socket work, and a page of another site is refused. W2 evidence: lint, typecheck and 435 tests of the web app pass, and each of 41 rules that were broken on purpose made a test fail.
