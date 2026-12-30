@@ -99,6 +99,9 @@ describe("readConfig", () => {
     expect(messageFor({ ...address, OTEL_EXPORTER_OTLP_HEADERS: "Authorization=secret" })).toBe(
       "OTEL_EXPORTER_OTLP_ENDPOINT must start with https:, because the headers are a secret.",
     );
+    // It never leaves this computer.
+    const here = { OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:4318", OTEL_EXPORTER_OTLP_HEADERS: "Authorization=secret" };
+    expect(messageFor(here)).toBeUndefined();
   });
 
   it("takes an empty key of OpenAI as none", () => {
