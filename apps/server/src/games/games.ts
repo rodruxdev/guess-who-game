@@ -18,7 +18,7 @@ import { answerIn } from "./answers";
 import type { Cards } from "./cards";
 import { Draft } from "./draft";
 import { finishedGame } from "./finishedGame";
-import { currentState, type Game, hadAi, hasStopped, wakeRival } from "./game";
+import { currentState, type Game, hadAi, hasStarted, hasStopped, wakeRival } from "./game";
 import type { Log } from "./log";
 import { lookForWork } from "./pendingWork";
 import { createRivalWork, LEASE_MS } from "./rivalWork";
@@ -27,10 +27,14 @@ import type { GameStore, GameWork, Plan, Work } from "./store";
 
 /** Later than this without an action, the person loses. */
 const RESUME_MS = RESUME_HOURS * 60 * 60_000;
+/** The same before they choose a character. Anybody can create many of these games, and each one uses memory. */
+const CHOOSE_MS = 30 * 60_000;
 /** More time for a server to end it. If none does, Redis deletes it. */
 const LATE_MS = 10 * 60_000;
 /** After its end, a game stays for a rematch or a last look. */
 const ENDED_MS = 60 * 60_000;
+/** The same for a game that never started. It is enough for a browser that is looking at it. */
+const NEVER_STARTED_MS = 60_000;
 
 /** How many times a change starts again because another one came first. */
 const MAX_TRIES = 5;
@@ -77,6 +81,9 @@ const NOT_AVAILABLE: Reply = { ok: false, error: { code: "not_available" } };
 const PLAYING_AI = { type: "ai", hasStopped: false, isResting: false } as const;
 const rejected = (rejection: Rejection): Reply => ({ ok: false, error: { code: "rejected", rejection } });
 
+/** When it is a loss if the person doesn't come back. */
+const endOf = (game: Game): number => game.lastActionAt + (hasStarted(game) ? RESUME_MS : CHOOSE_MS);
+
 /** What is kept of a game against the simple rival or the AI, if it has just ended. */
 const finishedIn = (before: Game, after: Game, at: number) =>
   finishedGame(before, after, {
@@ -96,10 +103,8 @@ export function createGames(options: GamesOptions) {
 
   /** `previous` is null for a new game. */
   function planFor(game: Game, previous: Game | null): Plan<GameWork> {
-    const hasEnded = game.state.phase === "ended";
-    const endsAt = game.lastActionAt + RESUME_MS;
-    const end = hasEnded ? null : endsAt;
-    const deleteAt = hasEnded ? now() + ENDED_MS : endsAt + LATE_MS;
+    const end = game.state.phase === "ended" ? null : endOf(game);
+    const deleteAt = end === null ? now() + (hasStarted(game) ? ENDED_MS : NEVER_STARTED_MS) : end + LATE_MS;
     // While the rival thinks, its work may belong to another server.
     if (game.rivalSince === (previous?.rivalSince ?? null)) return { deleteAt, work: { end } };
     // This server starts it now.
@@ -141,7 +146,9 @@ export function createGames(options: GamesOptions) {
   /** The person left the game, or didn't come back in time. */
   function abandon(game: Game): Game | Reply {
     if (game.state.phase === "ended") return rejected({ code: "game_ended" });
-    return wakeRival(new Draft(game, now()).do("player", { type: "abandon" }).result, now());
+    const ended = new Draft(game, now()).do("player", { type: "abandon" }).result;
+    // Without answers to check, the rival has nothing to do.
+    return hasStarted(ended) ? wakeRival(ended, now()) : { ...ended, mismatches: [] };
   }
 
   async function loadOwn(personId: string, id: string | null | undefined): Promise<Game | null> {
@@ -198,8 +205,7 @@ export function createGames(options: GamesOptions) {
 
   async function doWork({ type, id }: Work<GameWork>): Promise<void> {
     if (type === "end") {
-      const isOver = (game: Game) => now() >= game.lastActionAt + RESUME_MS;
-      await change(id, (game) => (isOver(game) ? abandon(game) : game));
+      await change(id, (game) => (now() >= endOf(game) ? abandon(game) : game));
     } else {
       const game = await store.load(id);
       if (game) await rivalWork.start(game);

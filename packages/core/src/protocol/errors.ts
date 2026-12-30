@@ -13,8 +13,8 @@ export const ERROR_CODES = [
   /** The nickname may be offensive or has a link, so the person has to type another one. */
   "offensive_nickname",
   /**
-   * This person has no AI games left: an account until tomorrow, and a guest until they sign in. Also when the
-   * guests of their network have used all of today. The simple rival has no limit.
+   * This person has no AI games left: an account until tomorrow, and a guest until they sign in. Also when their
+   * network has used all of today. The simple rival has no limit.
    */
   "no_ai_games_left",
   /** The app has spent its AI budget of the day. The simple rival still plays. */
@@ -23,6 +23,8 @@ export const ERROR_CODES = [
   "not_available",
   /** This person, or everybody in their network, has started or joined too much in the last minutes. */
   "too_many_requests",
+  /** The server has no memory for a new game or room. The open ones go on. */
+  "server_full",
   /** Something broke in the server. */
   "server_error",
 
@@ -55,6 +57,7 @@ export const HTTP_STATUS = {
   ai_budget_spent: 503,
   not_available: 409,
   too_many_requests: 429,
+  server_full: 503,
   server_error: 500,
 } as const satisfies Partial<Record<ErrorCode, number>>;
 

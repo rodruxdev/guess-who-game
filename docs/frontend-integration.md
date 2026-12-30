@@ -209,7 +209,7 @@ Also build all that is in [The connection](#the-connection), except what is abou
 
 **Easy to get wrong:**
 
-- **The message `leave` loses the game.** Today `session.leave` only closes the screen, and `app/GameApp.tsx:56` calls it when the component goes away, also when another tab plays. In development, React does it once by itself at the start. There, and in "Leave", only disconnect the socket. The game waits 24 hours on the server.
+- **The message `leave` loses the game.** Today `session.leave` only closes the screen, and `app/GameApp.tsx:56` calls it when the component goes away, also when another tab plays. In development, React does it once by itself at the start. There, and in "Leave", only disconnect the socket. The game waits 24 hours on the server, or 30 minutes if the person hasn't chosen a character.
 - **A new game ends the former one as a loss**, also when a person joins a room. The dialog "Start a new game?" must say it.
 - **"Play again"** is `POST /api/games` with `previousGameId`, so the other side starts. Then `watch` the new game with the same connection.
 - **Two quick clicks on a card** send the same action twice. The second one gets `card_unchanged`: ignore it.
@@ -288,8 +288,8 @@ Everything about accounts is here, except their lines in [section 5](#5-every-er
 - **`GET /api/me`** says who they are. `signIn` has the ways that this server has, so show only those. `totals` is null for a guest, and also if the server can't read them now. `name` can be null in an account, because the link by email gives none.
 - **`aiGamesLeft`** is 1 for a guest, once, and 3 each day for an account. It is 0 for everybody if the server has no AI or has spent the money of the day. A new guest can also have 0, because all the guests of a network share 5 each day.
 - **After signing in or out, connect the socket again** and ask for `GET /api/me`. A connection keeps the person that it had at the start.
-- **What a guest was doing comes with them**, unless the account already had an unfinished game or a room. Then the account keeps its own. So look at `returnTo` again.
-- **The link by email** works once, for 10 minutes. It can be opened in another browser, and then that one is signed in, not this one. It has its own limit, with `too_many_requests`.
+- **What a guest was doing comes with them**, unless the account already had an unfinished game or a room. Then the account keeps its own. With a link by email, it only comes in the browser that asked for the link. If it doesn't come, it is there again after signing out. So look at `returnTo` again.
+- **The link by email** works once, for 10 minutes. It can be opened in another browser, and then that one is signed in, not this one, and no game comes with it. It has its own limit, with `too_many_requests`.
 - **If the server can't check who the person is**, it answers `server_error`. Don't show them as a guest.
 
 | Screen | Shows | Buttons |
@@ -310,7 +310,7 @@ How to read them:
 - `room.` and `game.` are the fields of the last message of that name, and `view.` is `game.view`. In them, `player` is always the person who looks at the screen.
 - **The friend** is `room.rival.name`, or the text "Guest" if it is null. Here the friend is called Ana.
 - **Every button that sends something** stays disabled until the reply, so nobody sends it twice.
-- **Errors** only names the special ones. Any request can also fail with `too_many_requests`, `server_error` or `unreachable`, and any socket message with `too_many_messages`, `server_error` or no reply. [Section 5](#5-every-error-code) has their texts.
+- **Errors** only names the special ones. Any request can also fail with `too_many_requests`, `server_error` or `unreachable`, a new game or room with `server_full`, and any socket message with `too_many_messages`, `server_error` or no reply. [Section 5](#5-every-error-code) has their texts.
 - Texts in quotes are proposals in English. `design/system.md` has the rules of the design: when a button can lose something, the safe one is orange and goes first.
 
 ### Home
@@ -464,10 +464,11 @@ The texts go in `i18n`, one for each language, with the same keys. The type chec
 | `room_not_found` | No open room has this code, or the person isn't in it | "There is no open room with this code. Check it with your friend." | Stays in the form, or goes home after `watch` |
 | `room_full` | The room already has two people | "This room is full." | Stays in the form |
 | `offensive_nickname` | The nickname may be offensive, or has a link | "Choose another nickname. This one may be offensive or has a link." | Next to the nickname |
-| `no_ai_games_left` | An account has used its games of today. A guest has used theirs, or the guests of their network have used all of today. | "You have no games left against the AI today. The simple rival has no limit." For a guest: "Sign in to play more games against the AI. The simple rival has no limit." | [No AI today](#no-ai-today) |
+| `no_ai_games_left` | An account has used its games of today. A guest has used theirs. Or the guests or the accounts of their network have used all of today. | "You have no games left against the AI today. The simple rival has no limit." For a guest: "Sign in to play more games against the AI. The simple rival has no limit." | [No AI today](#no-ai-today) |
 | `ai_budget_spent` | The app has spent the money of the day, in UTC | "The AI is resting until tomorrow. The simple rival still plays." | The same |
 | `not_available` | It depends on the message. In `POST /api/games`: this server has no AI. In the others: too early or too late. | "The AI isn't available now." In the others: "That isn't possible now." | Shows what the last message says |
 | `too_many_requests` | More than 30 new games, rooms and joins in 10 minutes, or 20 joins. A whole network has its own limit. | "Too many tries. Wait some minutes." | Keeps the form |
+| `server_full` | `POST /api/games` and `POST /api/rooms`, while Redis is almost full. The open games and rooms go on, and a friend can still join. | "There are too many games now. Wait some minutes." | Keeps the form |
 | `server_error` | Something broke in the server, such as Redis | "The server has a problem. Try again in a moment." | Keeps what was written |
 | `rejected` | The rules refuse the action | The table below | |
 | `may_be_offensive` | OpenAI says that the text may be offensive | [The warning](#the-warning-and-the-alert) | |

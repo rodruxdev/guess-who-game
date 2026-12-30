@@ -206,6 +206,8 @@ All of this is the same for a room, except the rival's turn.
 
 **The end of a game.** Starting another game ends the unfinished one as a loss, and so do 24 hours without an action. Redis deletes a game 1 hour after its end, which is enough for a rematch or a last look. If no server ended it, Redis deletes it 10 minutes after those 24 hours.
 
+A game where the person hasn't chosen a character ends after only 30 minutes, because anybody can create many of them. It isn't kept as a finished game, and Redis deletes it 1 minute after its end.
+
 **Another format.** During an update, the old and the new version of the server run at the same time. Each one only reads the games and rooms with its own number (`GAME_FORMAT` and `ROOM_FORMAT`). It leaves the others alone and answers as if they didn't exist, because the other version still needs them.
 
 **One connection for each person.** A new connection is announced to every server. The one that has the old connection sends it `closed` and cuts it. A connection keeps the person who opened it. So after signing in or out, the browser has to connect again.
@@ -245,8 +247,9 @@ sequenceDiagram
   Ana->>Server: POST /api/auth/sign-in/magic-link (her email)
   Server->>SQLite: a hash of a new token, for 10 minutes
   Server->>Email: a link with the token
+  Server-->>Ana: the cookie asked, for 10 minutes
   Email-->>Ana: the email
-  Ana->>Server: opens the link, with her guest cookie
+  Ana->>Server: opens the link, with her cookies guest and asked
   Server->>SQLite: delete the token, so it works once
   Server->>SQLite: find or create the account, and create a session
   Note over Server: her game goes to the account
@@ -268,15 +271,23 @@ sequenceDiagram
 
 **When SQLite fails**, that cookie still works. After it, the server answers `server_error`. It never takes the person for a guest, because then they would lose their game.
 
-**A link opened in another browser** signs in that browser, and not the one that asked for it. The game that comes along is the one of the browser that opens the link. The email says it.
+**A link opened in another browser** signs in that browser, and not the one that asked for it. No game comes along. The email says it.
 
 ### A guest who signs in
 
 The request that creates the session also has the guest cookie. So the server knows which guest they were, and gives their unfinished game or their room to the account. This is the **hand-over**. It is one script in Redis: the game changes its person, the account gets the place and the guest loses it. Their friend notices nothing.
 
+**Only the browser that asked can bring its game.** If not, somebody could send a friend a link to their own account. The friend opens it in the middle of a game, the game goes to that account, and its owner sees the character.
+
+- With a link, the cookie `asked` proves it. It has a signature of the last email that this browser asked a link for, made with the secret of the accounts. The server compares it with the email of the account in SQLite, and deletes it once it has been used.
+- Google and GitHub need nothing more, because the code only works in the browser that started.
+- Without that proof, the person is signed in, but their game or room stays with the guest. After signing out, they go on with it.
+
+**What else can happen:**
+
 - If the account already has a game or a room, it keeps its own. The one of the guest stays as if they had closed the page.
-- If the hand-over fails, the person is signed in anyway, and the log says it. `GET /api/me` tries again while the account has no game or room.
-- After signing out, the browser is the guest of before, without that game.
+- If the hand-over fails, such as without Redis, the person is signed in anyway, and the log says it. The game stays with the guest, so signing out gives it back. No later request tries again, because it couldn't know who asked for the link.
+- After signing out, the browser is the guest of before, without what went to the account.
 - The AI games of the account are new ones, whatever the guest had used.
 
 **The name.** In a room, a person without a nickname has the name of their account. It gets the same check as a nickname. If it may be offensive or doesn't fit, they enter without a name.
@@ -297,7 +308,7 @@ The browser also learns if the AI is resting: it can't play today, so asking it 
 
 **When it has stopped**, only the person can start it again, with `rivalChoice`. Moving cards or connecting again doesn't. They can also do nothing and come back within 24 hours, which start again with their choice. After the end there is nothing to choose. So if the last check of the answers fails, the game stays without it.
 
-**A game where the AI stops is free**: it no longer counts as one of the [AI games of the person](#ai-games-of-each-person), whatever they choose then.
+**A game where the AI stops is free**: it no longer counts as one of the [AI games of the person](#ai-games-of-each-person), whatever they choose then. There is one exception. If the last failure was that the AI named its character, the game still counts, because the person probably asked for it to play for free.
 
 **The simple rival takes over** with the same character and the same cards, until the end. It finds questions of the AI in the history, and it only understands the ones that it would write itself. For the others:
 
@@ -318,14 +329,33 @@ All the games together share a budget for each day, in UTC: `AI_DAILY_USD`. Ever
 |---|---|---|
 | Less than the budget | Yes | They go on |
 | From the budget | No: `ai_budget_spent` | They go on |
-| From twice the budget | No | The AI stops at once, and the person chooses |
+| From twice the budget | No | The AI stops after 3 tries in 4 seconds, and the person chooses |
 
 The second limit is there because many games can start before any of them costs anything. Each person also has [a limit of games](#ai-games-of-each-person).
 
-- **Before** a new game and before each try, the server asks Redis how much was spent. Without an answer it doesn't call OpenAI, and the turn waits for Redis.
-- **After** each call, it adds the cost, rounded up. If OpenAI didn't say it, such as when the call was cut, it adds the most that the call could cost. If Redis doesn't save it, the server adds it with the next one.
+Many games can call the AI at the same moment, and nobody knows the cost of a call until it ends. So each try **reserves** its money first:
 
-So what can go over the limit is what is running at that moment. Two things aren't counted: the calls of a server that dies before they end, and what Redis had if it loses its data. The monthly limit of the project in OpenAI is the last protection.
+```mermaid
+sequenceDiagram
+  participant Server as server
+  participant Redis
+  participant OpenAI
+
+  Server->>Redis: reserve the most that this try can cost
+  Note over Redis: only if the total stays under twice the budget
+  Redis-->>Server: done
+  Server->>OpenAI: 1 or 2 calls
+  OpenAI-->>Server: the answer, and its tokens
+  Server->>Redis: change the reserve for the real cost
+```
+
+- **The most that a try can cost** comes from `ai/openAi.ts`, with the real request. It has room for the second call, which only happens if the AI names a character.
+- **The real cost** is rounded up. If OpenAI didn't say it, such as when the call was cut, it is the most that the call could cost.
+- **The total is never too low.** If the server dies in the middle, or Redis doesn't save the real cost, the whole reserve stays as spent.
+- **The total of today has the reserves too.** So for some seconds it can be higher than the real cost, and a new game can get `ai_budget_spent` a little early.
+- **If Redis doesn't answer**, the server doesn't call OpenAI, and the turn waits.
+
+One thing isn't counted: what Redis had, if it loses its data. The monthly limit of the project in OpenAI is the last protection.
 
 ### AI games of each person
 
@@ -334,6 +364,7 @@ So what can go over the limit is what is running at that moment. Two things aren
 | A guest | 1, and no more until they sign in |
 | All the guests of a [network](#limits) together | 5 each day |
 | A person with an account | 3 each day |
+| All the accounts of a network together | 20 each day |
 
 A day is always a day in UTC. The simple rival has no limit.
 
@@ -354,7 +385,7 @@ sequenceDiagram
   Server->>Redis: count one less in those counters
 ```
 
-- **Counting** is one script in Redis. A game of a guest has two counters, their own and the one of their network, and it counts in both or in none. When two requests want the last game at the same moment, only one gets it. The other one gets `no_ai_games_left`, and the person stays where they were.
+- **Counting** is one script in Redis. A game has the counter of its person and the ones of their network, and it counts in all of them or in none. When two requests want the last game at the same moment, only one gets it. The other one gets `no_ai_games_left`, and the person stays where they were.
 - **Giving back** happens once, because only one server can save the version of the game without the names. It is also given back if the new game can't be saved. The name of a counter has its day, so a game of yesterday goes back to yesterday.
 - **If giving back fails**, the game goes on, but it stays counted. The log says it.
 - **Before starting**, `GET /api/me` says in `aiGamesLeft` how many are left. It is 0 if the server has no AI or no money for it. Asking doesn't count any, and the server decides again when a game starts.
@@ -446,13 +477,21 @@ When Redis comes back after a failure, each server tells the rooms again who is 
 | Joins, because the code is all that protects a room | 20 in 10 minutes for a person, 60 for a network | `too_many_requests` |
 | Links to sign in, because each one sends an email | 5 in 10 minutes for a person, 20 for a network, 3 for an email address | `too_many_requests` |
 | Trips to Google or GitHub | 20 in 10 minutes for a person, 60 for a network | `too_many_requests` |
-| New games against the AI | [1 for a guest, 3 each day for an account](#ai-games-of-each-person), 5 each day for the guests of a network | `no_ai_games_left` |
+| New games against the AI | [1 for a guest, 3 each day for an account](#ai-games-of-each-person). For a network, 5 each day for its guests and 20 for its accounts. | `no_ai_games_left` |
+| Open connections of a network in one server | 100 | The same answer as somebody without a cookie |
+| Time for a request to arrive complete | 30 seconds | The connection is cut |
 
 **The messages** are counted in the memory of each server (`sockets/rate.ts`). The limits of a person stay for 30 seconds after they leave, so connecting again doesn't reset them.
 
-**The requests** are counted in Redis (`http/limits.ts`), for all the servers together. Somebody without a cookie is a new person each time, so only the limit of the network stops them.
+**The requests** are counted in Redis (`http/limits.ts`), for all the servers together. Somebody without a cookie is a new person each time, so only the limit of the network stops them. When one of these limits refuses a new game, a room or a join, it counts in none of them.
 
-**A network** is an IPv4 address, or the first half of an IPv6 one, because a home has all the addresses that start with it. Redis never has the address, only a hash of it made with a key. It stays for 10 minutes, or for 2 days if a guest has played against the AI. The game of that guest has it too, in the name of its counter. Nobody can find the address from it without the key, which comes from `REPORTS_KEY`. The email addresses of the links are kept in the same way.
+**The open connections** are counted in the memory of each server (`sockets/openSockets.ts`).
+
+**A network** is an IPv4 address, or the first half of an IPv6 one (64 bits), because a home has all the addresses that start with it. But somebody can have thousands of those halves. So an IPv6 address also counts in a wider network, its first 48 bits, with 5 times the limit.
+
+Redis never has the address, only a hash of it made with a key. It stays for 10 minutes, or for 2 days if somebody has played against the AI. That game has it too, in the name of its counters. Nobody can find the address from it without the key, which comes from `REPORTS_KEY`. The email addresses of the links are kept in the same way. What comes after a `+` doesn't count, because `ana+1@example.com` is usually the inbox of `ana@example.com`.
+
+**When Redis is almost full.** A Redis without memory refuses every change, and then nobody could move in any game. So from 80% of its memory, new games and rooms get `server_full`, before anything is counted. The open ones go on: moves, joins, rematches and ends. Each server asks Redis every 5 seconds at most (`http/full.ts`), and the log says when it starts and when it ends. There is no check if Redis has no maximum or doesn't tell it.
 
 **Behind a proxy**, the address of the person comes in the header `x-forwarded-for`, where anybody can also write a false one. Each proxy adds one address at the end. So `PROXIES` says how many proxies are ours, and the server only believes that many. With 0, it ignores the header.
 
@@ -460,14 +499,14 @@ When Redis comes back after a failure, each server tells the rooms again who is 
 
 | Key | What it has | When it goes away |
 |---|---|---|
-| `game:<id>` | The version and a game against the rival | 1 hour after its end, or 24 hours and 10 minutes after the last action |
+| `game:<id>` | The version and a game against the rival | 1 hour after its end, or 24 hours and 10 minutes after the last action. If the person hasn't chosen a character, 1 minute and 40 minutes. |
 | `room:<code>` | The version and a room with its game | When the room closes, or 24 hours after the last change if no server is there to close it |
 | `place:<id>` | The last game or room where this person entered, by [their id](#who-is-asking) | With that game or room. If they left the room, up to 24 hours later. |
 | `work:game`, `work:room` | The pending work, in order of time | Each item when it is done, or when its game or room is gone |
 | `server:<id>` | Nothing. It only says that this server is running. | 45 seconds after the last time that the server renewed it |
 | `outbox` | Finished games and reports that SQLite doesn't have yet | Each one when SQLite has it. It has no time limit. |
-| `ai:spent:<day>` | What the AI has cost that day | 3 days after the last call |
-| `limit:ai:day:<day>:<id>`, `limit:ai:trials:<day>:<hash>` | The [AI games](#ai-games-of-each-person) of an account that day, and the ones of all the guests of a network | 2 days after the first one |
+| `ai:spent:<day>` | What the AI has cost that day, with [the reserves](#the-money-of-the-ai) | 3 days after the last call |
+| `limit:ai:day:<day>:<id>`, `limit:ai:trials:<day>:<hash>`, `limit:ai:accounts:<day>:<hash>` | The [AI games](#ai-games-of-each-person) of an account that day, and the ones of all the guests and all the accounts of a network | 2 days after the first one |
 | `limit:ai:trial:<id>` | The AI game of a guest | 30 days after it |
 | `limit:<what>:person:<id>`, `limit:<what>:network:<hash>`, `limit:link:email:<hash>` | How many times they have entered, joined or signed in | 10 minutes after the first one |
 
@@ -589,6 +628,7 @@ It answers two questions: does the server work well now, and what happened when 
 | Calls to Redis, SQLite, OpenAI and the rival | How many, and how long | The service and the operation, such as `gameStore.save`; for how many, also `ok` or `failed` |
 | Texts between friends | How many, by what OpenAI says | `fine`, `flagged` or `not_checked` |
 | Outbox | Entries that wait for SQLite | |
+| Redis | The used part of its memory, from 0 to 1 | |
 | Process | Memory, and the longest pause of each minute | |
 | The AI | Calls, tokens, dollars, and how much of today's money is spent. | The job, the model, and the result or the kind of token |
 
@@ -677,11 +717,12 @@ It exits with 1 only if something fails or takes more than 10 seconds.
 - **Your texts are data.** They go as JSON in a separate message, and never inside the instructions.
 - **The code moves the cards.** The model checks all the characters against all the answers each time. The code keeps up the ones that contradict the fewest answers, and guesses when one is left. So a wrong answer can't rule out everybody. A reply that leaves out an answer, or has it twice, isn't used.
 - **Names.** If an answer has the name of its own character, or a question has the name of any of the 24, the rival asks the model once more and says what was wrong. The second time it fails.
+- **Names in another form.** The person can ask the model to hide the name in its answer. So `findName`, in the core, also finds a name with its letters one by one, backwards, with an "s" at the end, without spaces, or with numbers, emojis or letters that look the same. It also knows other names, such as "Blue Spirit". It only reads what the AI writes: for a person, the rules look for the exact name. Names of three letters or fewer are close to everyday words, such as "Mai" and "mais", so fewer forms of them are found. No code can find a translation, a rhyme or other hints.
 - **Level.** With `names`, the model only receives the names of the characters and of the series. With `facts`, also our 12 facts for each one, without the unknown ones.
 
 **Failures and numbers.** The rival doesn't try again after a failure, because whoever uses it decides that: the server [tries 3 times](#games-against-the-ai). After each request it reports the job, the model, the version of the prompt, the time, the tokens, the cost and a code, such as `ok` or `timeout`. It never reports a text, because the errors of OpenAI can repeat what we sent. `store` is off, but OpenAI can still keep the texts for up to 30 days to detect abuse.
 
-**Cost.** Each request also reports the most it can cost, `mostUsd`: a token for each byte that we send, because a token is never shorter, and the whole limit of output tokens. Sometimes OpenAI doesn't say what it charged, such as when the connection is lost. Then the cost is `null`, and whoever counts the money must take `mostUsd`. Only an error that OpenAI answers, or a request that never reached it, costs nothing. If one detail of the tokens is missing, it counts at the highest price.
+**Cost.** Each request also reports the most it can cost, `mostUsd`: a token for each byte that we send, because a token is never shorter, and the whole limit of output tokens. Sometimes OpenAI doesn't say what it charged, such as when the connection is lost. Then the cost is `null`, and whoever counts the money must take `mostUsd`. Before the first request of a reply, the option `reserve` receives the most that each one can cost, so [the games](#the-money-of-the-ai) can keep that money. Only an error that OpenAI answers, or a request that never reached it, costs nothing. If one detail of the tokens is missing, it counts at the highest price.
 
 **Evals.** `npm run evals` is in `apps/server/evals`. Vite builds it as it builds the server, in a file of its own. It measures two things:
 
@@ -745,7 +786,7 @@ The 3D code loads after the first screen. Without WebGL, the same props go to a 
 | `apps/server/test/games.test.ts` | Complete games against built servers as real processes, with real sockets. Servers stop or die in the rival's turn, connections drop, and Redis goes away. The games that end are in SQLite, also when one server can't open it. |
 | `apps/server/test/ai.test.ts` | Games against the AI, with a small fake OpenAI on the same computer: it fails three times and the simple rival goes on until the end, that game doesn't count, there is no budget, a guest has no more games, and an answer is reported. |
 | `apps/server/test/rooms.test.ts` | Two friends in two of those servers: a complete game, call mode, refusals, lost connections, rematches, an encrypted report and what time does. The test doesn't wait for minutes. It moves the times of the saved room back, and the servers do the rest. |
-| `apps/server/test/accounts.test.ts` | With a small email server on the same computer: a guest starts a game, signs in with the link that arrives, and goes on in another browser and another server. |
+| `apps/server/test/accounts.test.ts` | With a small email server on the same computer: a guest starts a game, signs in with the link that arrives, and goes on in another browser and another server. A guest who opens the link of somebody else keeps the game. |
 | `apps/server/test/monitoring.test.ts` | Everything that a server sends to Grafana during complete games, and that nothing in it is private. Also a server that can't send it. |
 | `apps/server/test/server.test.ts` | How the process starts and ends, and a Redis that stops, hangs and returns. |
 | `apps/web/e2e` | Three tests in a real browser, with the built game, the 3D board and the real rival: a turn with the mouse, a phone with reload and a second tab, and a whole game with the keyboard. They also check accessibility. |

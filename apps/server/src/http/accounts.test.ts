@@ -1,4 +1,4 @@
-import { errorBodySchema, gamePlaceSchema, meSchema } from "@whox-that/core/protocol";
+import { errorBodySchema, gamePlaceSchema, meSchema, roomPlaceSchema } from "@whox-that/core/protocol";
 import type { InjectOptions } from "fastify";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Place } from "../games";
@@ -47,6 +47,11 @@ class Browser {
   async newGame() {
     return gamePlaceSchema.parse((await this.send("POST", "/api/games", { opponent: "simple", language: "en" })).json());
   }
+
+  async newRoom() {
+    const room = { language: "en", timerMinutes: null, callMode: false };
+    return roomPlaceSchema.parse((await this.send("POST", "/api/rooms", room)).json());
+  }
 }
 
 async function start(options: Parameters<typeof newAccounts>[0] = {}) {
@@ -62,7 +67,8 @@ async function start(options: Parameters<typeof newAccounts>[0] = {}) {
   const shared = { players: createPlayers(accounts), limits, networksKey: Buffer.alloc(32, "k") };
   addAccounts(app, { accounts, ...shared });
   const { ways: signIn } = accounts;
-  addGames(app, { games, rooms, places: whereabouts, signIn, totalsOf: archive.totalsOf, now: Date.now, ...shared });
+  const isFull = () => Promise.resolve(false);
+  addGames(app, { games, rooms, places: whereabouts, signIn, totalsOf: archive.totalsOf, isFull, now: Date.now, ...shared });
   /** The address of the last link, as a browser asks for it. */
   const lastLink = () => sent.at(-1)!.link.replace(PUBLIC_URL, "");
   return { app, lines, counts, sent, lastLink, newBrowser: (address?: string) => new Browser(app, address) };
@@ -78,9 +84,11 @@ describe("signing in by email", () => {
 
     expect((await home.askForLink()).statusCode).toBe(200);
     expect(sent).toMatchObject([{ email: EMAIL, language: "pt" }]);
+    const asked = home.cookies.get("asked")!;
     const back = await home.send("GET", lastLink());
 
     expect([back.statusCode, back.headers.location]).toEqual([302, `${PUBLIC_URL}/play`]);
+    expect(home.cookies.has("asked")).toBe(false);
     expect(await home.me()).toMatchObject({ type: "account", returnTo: game, signIn: ["email"], totals: { simple: { wins: 0 } } });
     await phone.askForLink();
     await phone.send("GET", lastLink());
@@ -89,7 +97,9 @@ describe("signing in by email", () => {
     const logs = lines.join("");
     expect(logs).toContain('"route":"/api/auth/*"');
     const tokens = sent.map(({ link }) => new URL(link).searchParams.get("token")!);
-    for (const secret of [EMAIL, "token=", ...tokens, ...home.cookies.values(), "203.0.113.1"]) expect(logs).not.toContain(secret);
+    for (const secret of [EMAIL, "token=", asked, ...tokens, ...home.cookies.values(), "203.0.113.1"]) {
+      expect(logs).not.toContain(secret);
+    }
   });
 
   it("changes nothing if the account already has a game", async () => {
@@ -110,19 +120,50 @@ describe("signing in by email", () => {
     expect(await phone.me()).toMatchObject({ type: "guest", returnTo: other, totals: null });
   });
 
-  it("brings the game later if it couldn't when they signed in", async () => {
+  it("leaves the game with the guest if it couldn't bring it, and signing out gives it back", async () => {
     const { lastLink, newBrowser } = await start({ handOver: () => Promise.reject(new Error("no")) });
-    const [home, phone] = [newBrowser(), newBrowser()];
+    const home = newBrowser();
     const game = await home.newGame();
-    for (const browser of [phone, home]) {
-      await browser.askForLink();
-      await browser.send("GET", lastLink());
-    }
+    await home.askForLink();
+    await home.send("GET", lastLink());
+    expect(await home.me()).toMatchObject({ type: "account", returnTo: null });
 
-    // Only the browser of that guest can bring it.
-    expect((await phone.me()).returnTo).toBeNull();
-    expect((await home.me()).returnTo).toEqual(game);
-    expect((await phone.me()).returnTo).toEqual(game);
+    await home.send("POST", "/api/auth/sign-out");
+
+    expect(await home.me()).toMatchObject({ type: "guest", returnTo: game });
+  });
+
+  it.each([
+    ["game", "nothing", undefined],
+    ["game", "a link to his own email", "ben@example.com"],
+    ["room", "nothing", undefined],
+    ["room", "a link to his own email", "ben@example.com"],
+  ] as const)("never takes the %s of a friend who opens the link of somebody else, and who had asked for %s", async (type, _what, own) => {
+    const { lines, lastLink, newBrowser } = await start();
+    const [eve, ben] = [newBrowser(), newBrowser("198.51.100.1")];
+    const place = type === "game" ? await ben.newGame() : await ben.newRoom();
+    if (own) await ben.askForLink(own);
+    const ownLink = own && lastLink();
+    const asked = ben.cookies.get("asked");
+    await eve.askForLink("eve@example.com");
+    const link = lastLink();
+
+    expect((await ben.send("GET", link)).headers.location).toBe(`${PUBLIC_URL}/play`);
+
+    expect(await ben.me()).toMatchObject({ type: "account", returnTo: null });
+    // No later request may take it either.
+    expect(await ben.me()).toMatchObject({ type: "account", returnTo: null });
+    await eve.askForLink("eve@example.com");
+    await eve.send("GET", lastLink());
+    expect(await eve.me()).toMatchObject({ type: "account", returnTo: null });
+    await ben.send("POST", "/api/auth/sign-out");
+    expect(await ben.me()).toMatchObject({ type: "guest", returnTo: place });
+    for (const secret of ["example.com", asked ?? "asked="]) expect(lines.join("")).not.toContain(secret);
+    if (!ownLink) return;
+    // His own link still works, and brings it.
+    await ben.send("GET", ownLink);
+    expect(await ben.me()).toMatchObject({ type: "account", returnTo: place });
+    expect((await eve.me()).returnTo).toBeNull();
   });
 
   it("ends when they sign out, and they are the guest of before", async () => {
@@ -143,9 +184,11 @@ describe("signing in by email", () => {
     const error = Object.assign(new Error("SECRET"), { code: "EAUTH" });
     const { lines, newBrowser } = await start({ sendLink: () => Promise.reject(error) });
 
-    const response = await newBrowser().askForLink();
+    const browser = newBrowser();
+    const response = await browser.askForLink();
 
     expect([response.statusCode, codeOf(response)]).toEqual([500, "server_error"]);
+    expect([...browser.cookies]).toEqual([]);
     expect(lines.join("")).toContain('"code":"EAUTH"');
     expect(lines.join("")).not.toMatch(/SECRET|example\.com/);
   });

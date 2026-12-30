@@ -183,6 +183,66 @@ describe("a call that fails", () => {
   });
 });
 
+describe("the reserve before a reply", () => {
+  const named = { reply: { type: "answer", meaning: "yes", text: `${"\ud83d".repeat(290)}Mira!` } };
+  const ended = play(state, ["rival", { type: "answer", text: "Yes" }], ["player", { type: "abandon" }]);
+
+  it("has the most of each request, also of the one after a reply with the name", async () => {
+    const reserved: (readonly number[])[] = [];
+    const { rival, calls, requests } = createFakeRival([() => says(named)], {
+      reserve(mostUsd) {
+        expect(requests).toEqual([]);
+        reserved.push(mostUsd);
+        return Promise.resolve();
+      },
+    });
+
+    await expect(rival.answer(contextFor(state))).rejects.toThrow("named_character");
+
+    // Two requests, and one reserve before both.
+    expect(calls).toHaveLength(2);
+    expect(reserved).toHaveLength(1);
+    const [first, second] = reserved[0]!;
+    expect(calls[0]?.mostUsd).toBe(first);
+    expect(calls[1]?.mostUsd).toBeLessThanOrEqual(second!);
+    expect(second!).toBeLessThan(2 * first!);
+  });
+
+  it("is only one request when no name is forbidden", async () => {
+    const reserve = vi.fn(() => Promise.resolve());
+    const asked = play(startedWith("rival", { player: BRAM.id, rival: MIRA.id }), ["rival", { type: "ask", text: QUESTION }], [
+      "player",
+      { type: "answer", text: "Yes" },
+    ]);
+    const over = play(asked, ["player", { type: "abandon" }]);
+    const { rival, calls } = createFakeRival([() => says({ reply: { type: "check", checks: [{ question: 1, doNotFit: [] }] } })], { reserve });
+
+    await rival.findMismatches(contextFor(over));
+
+    expect(reserve.mock.calls).toEqual([[[calls[0]?.mostUsd]]]);
+  });
+
+  it("isn't made without a request, such as when there is no answer to check", async () => {
+    const reserve = vi.fn(() => Promise.resolve());
+    const { rival, requests } = createFakeRival([() => says(good)], { reserve });
+
+    expect(await rival.findMismatches(contextFor(ended))).toEqual([]);
+
+    expect([reserve.mock.calls, requests]).toEqual([[], []]);
+  });
+
+  it("sends nothing if it fails, or if the caller stops meanwhile", async () => {
+    const refused = createFakeRival([() => says(good)], { reserve: () => Promise.reject(new Error("No money")) });
+    await expect(refused.rival.answer(contextFor(state))).rejects.toThrow("No money");
+
+    const caller = new AbortController();
+    const late = createFakeRival([() => says(good)], { reserve: () => Promise.resolve(caller.abort()) });
+    await expect(late.rival.answer({ ...contextFor(state), signal: caller.signal })).rejects.toThrow("aborted");
+
+    for (const { requests, calls } of [refused, late]) expect([requests, calls]).toEqual([[], []]);
+  });
+});
+
 describe("whoever uses the rival", () => {
   it("knows the most that a call can cost before it, and can stop it", async () => {
     const named = { reply: { type: "answer", meaning: "yes", text: "Mira!" } };

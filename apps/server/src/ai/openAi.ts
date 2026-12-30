@@ -1,4 +1,4 @@
-import { mentions } from "@whox-that/core/game";
+import { findName } from "@whox-that/core/characters";
 import type { Rival } from "@whox-that/core/rival";
 import OpenAI, { APIConnectionTimeoutError, APIError, APIUserAbortError } from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
@@ -48,6 +48,8 @@ export interface ConnectionOptions {
   readonly model: string;
   /** Before each request, with its `mostUsd`. If it throws, the request isn't sent. */
   readonly beforeCall?: (mostUsd: number) => void;
+  /** Before the requests of one reply, with the most that each one can cost. If it fails, nothing is sent. */
+  readonly reserve?: (mostUsd: readonly number[]) => Promise<void>;
   readonly onCall: (call: AiCall) => void;
   readonly fetch?: typeof fetch;
 }
@@ -137,8 +139,9 @@ function read<T extends Reply>(response: Response, { schema, forbidden }: Questi
   if (isRefusal || incomplete_details) return { result: "refused" };
   if (status !== "completed") return { result: "server_error" };
   const { reply } = schema.parse(JSON.parse(output_text));
-  const name = forbidden.find((name) => mentions(reply.text ?? "", [name]));
-  return name === undefined ? { result: "ok", reply } : { result: "named_character", said: output_text, name };
+  const name = findName(reply.text ?? "", forbidden);
+  // Written again, because the model could add spaces without end, and this goes back to it.
+  return name === undefined ? { result: "ok", reply } : { result: "named_character", said: JSON.stringify({ reply }), name };
 }
 
 function readOrFail<T extends Reply>(response: Response, question: Question<T>): Outcome<T> {
@@ -149,28 +152,47 @@ function readOrFail<T extends Reply>(response: Response, question: Question<T>):
   }
 }
 
+/** What OpenAI receives for a question. */
+const requestFor = (model: string, { schema }: Question<Reply>, input: ResponseInput) =>
+  ({
+    model,
+    input,
+    text: { format: zodTextFormat(schema, "reply") },
+    // The least that still thinks. The default would be "medium".
+    reasoning: { effort: "low" },
+    max_output_tokens: MAX_OUTPUT_TOKENS,
+    store: false,
+  }) as const;
+
+/** The same question once more, after a reply with a name. */
+const again = (input: ResponseInput, said: string, name: string): ResponseInput => [
+  ...input,
+  { role: "assistant", content: said },
+  { role: "developer", content: withoutName(name) },
+];
+
 /** All that the rival asks goes through here. */
-export function connect({ apiKey, baseURL, model, beforeCall, onCall, fetch }: ConnectionOptions) {
+export function connect({ apiKey, baseURL, model, beforeCall, reserve, onCall, fetch }: ConnectionOptions) {
   const prices = pricesOf(model);
   // Its logs can have the texts of the game, and whoever uses the rival decides when to try again.
   const client = new OpenAI({ apiKey, baseURL, fetch, logLevel: "off", maxRetries: 0, timeout: TIMEOUT_MS });
 
   /** A token has at least one byte, so the request can't have more tokens than bytes. */
-  function mostCostOf(request: object) {
-    const input = Buffer.byteLength(JSON.stringify(request));
+  function mostCostOf(request: object, moreTokens = 0) {
+    const input = Buffer.byteLength(JSON.stringify(request)) + moreTokens;
     return costOf(prices, { input, cached: 0, cacheWrites: input, output: MAX_OUTPUT_TOKENS });
   }
 
+  /** The most that each request of a question can cost. The second one repeats what the model said in the first one. */
+  function mostCostsOf(question: Question<Reply>, input: ResponseInput): readonly number[] {
+    const first = mostCostOf(requestFor(model, question, input));
+    if (question.forbidden.length === 0) return [first];
+    const longest = question.forbidden.reduce((one, other) => (Buffer.byteLength(other) > Buffer.byteLength(one) ? other : one));
+    return [first, mostCostOf(requestFor(model, question, again(input, "", longest)), MAX_OUTPUT_TOKENS)];
+  }
+
   async function send<T extends Reply>(question: Question<T>, input: ResponseInput) {
-    const request = {
-      model,
-      input,
-      text: { format: zodTextFormat(question.schema, "reply") },
-      // The least that still thinks. The default would be "medium".
-      reasoning: { effort: "low" },
-      max_output_tokens: MAX_OUTPUT_TOKENS,
-      store: false,
-    } as const;
+    const request = requestFor(model, question, input);
     const mostUsd = mostCostOf(request);
     beforeCall?.(mostUsd);
 
@@ -202,13 +224,14 @@ export function connect({ apiKey, baseURL, model, beforeCall, onCall, fetch }: C
       { role: "developer", content: question.prompt },
       { role: "user", content: JSON.stringify(question.game) },
     ];
+    if (reserve) {
+      await reserve(mostCostsOf(question, input));
+      // The caller could stop meanwhile.
+      if (question.signal.aborted) throw new Error("aborted");
+    }
     let outcome = await send(question, input);
     if (outcome.result === "named_character") {
-      outcome = await send(question, [
-        ...input,
-        { role: "assistant", content: outcome.said },
-        { role: "developer", content: withoutName(outcome.name) },
-      ]);
+      outcome = await send(question, again(input, outcome.said, outcome.name));
     }
     if (outcome.result !== "ok") throw new Error(outcome.result);
     return outcome.reply;

@@ -87,6 +87,17 @@ describe("the numbers", () => {
     expect(valueOf("whox.event_loop.delay")).toBeGreaterThanOrEqual(0);
   });
 
+  it("of the memory of Redis are sent only if it tells it", async () => {
+    for (const [told, sent] of [[0.25, 0.25], [null, undefined]] as const) {
+      const { monitor, valueOf } = newMonitor();
+      monitor.observe({ connections: () => 7, outbox: () => Promise.resolve(0), redisMemory: () => Promise.resolve(told) });
+      await monitor.stop();
+
+      expect(valueOf("whox.redis.memory_used")).toBe(sent);
+      expect(valueOf("whox.connections")).toBe(7);
+    }
+  });
+
   it("don't wait for a reading that never ends", async () => {
     vi.useFakeTimers();
     const { monitor, valueOf } = newMonitor();

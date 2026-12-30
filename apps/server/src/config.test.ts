@@ -93,6 +93,27 @@ describe("readConfig", () => {
     expect(messageFor({ REPORTS_KEY, PUBLIC_URL: "https://game.example" })).toMatch(/^REPORTS_KEY must be a new one/);
   });
 
+  it("refuses the key for development in production, unless PUBLIC_URL is this computer", () => {
+    const REPORTS_KEY = Buffer.from("not-secret-only-for-development!").toString("base64");
+    const message =
+      "REPORTS_KEY must be a new one on the internet, because everybody can read the one for development. " +
+      "On your computer, write PUBLIC_URL, such as http://localhost:3000.";
+    const inProduction = { REPORTS_KEY, NODE_ENV: "production" };
+    expect(messageFor(inProduction)).toBe(message);
+    // As compose.yaml and other tools give one that isn't there.
+    expect(messageFor({ ...inProduction, PUBLIC_URL: " " })).toBe(message);
+    expect(messageFor({ ...inProduction, PUBLIC_URL: "https://game.example" })).toBe(message);
+    for (const PUBLIC_URL of ["http://localhost:3000", "http://127.0.0.1:3000"]) {
+      expect(messageFor({ ...inProduction, PUBLIC_URL })).toBeUndefined();
+    }
+
+    expect(messageFor({ NODE_ENV: "production" })).toBeUndefined();
+    expect(messageFor({ REPORTS_KEY })).toBeUndefined();
+    expect(messageFor({ REPORTS_KEY, NODE_ENV: "development" })).toBeUndefined();
+    // A wrong address has its own message.
+    expect(messageFor({ ...inProduction, PUBLIC_URL: "secret" })).toMatch(/^PUBLIC_URL [^\n]*$/);
+  });
+
   it("doesn't send the secret of the monitoring without encryption", () => {
     const address = { OTEL_EXPORTER_OTLP_ENDPOINT: "http://otlp.example" };
     expect(messageFor(address)).toBeUndefined();

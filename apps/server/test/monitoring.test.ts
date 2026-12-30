@@ -56,7 +56,7 @@ async function sendWrongThings(server: Server) {
 const NUMBERS = [
   ...["whox.requests", "whox.request.duration", "whox.connections"],
   ...["whox.games.started", "whox.games.finished", "whox.rooms.created", "whox.rooms.joined", "whox.saves.lost"],
-  ...["whox.calls", "whox.call.duration", "whox.texts", "whox.outbox.entries"],
+  ...["whox.calls", "whox.call.duration", "whox.texts", "whox.outbox.entries", "whox.redis.memory_used"],
   ...["whox.memory", "whox.event_loop.delay"],
 ];
 

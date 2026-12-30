@@ -19,6 +19,15 @@ async function start() {
   return { app, port, address: `http://127.0.0.1:${port}`, isOpen, finish: (answer: string) => finish(answer) };
 }
 
+it("a request has 30 seconds to arrive complete, with its body", async () => {
+  const { app } = await start();
+
+  // Node changes one time for the other if the first one is longer.
+  expect([app.server.headersTimeout, app.server.requestTimeout]).toEqual([30_000, 30_000]);
+
+  await app.close();
+});
+
 describe("closing the app", () => {
   afterEach(() => {
     vi.useRealTimers();

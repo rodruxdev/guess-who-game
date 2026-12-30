@@ -1,6 +1,9 @@
+import { once } from "node:events";
+import { connect as connectTo } from "node:net";
 import type { Reply } from "@whox-that/core/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { newRooms } from "../rooms/testing";
+import { createOpenSockets } from "./openSockets";
 import { createPersonRates, createRate, type Rate } from "./rate";
 import { connect, newPerson, newServer, NOT_WATCHING, OK, refused } from "./testing";
 
@@ -56,6 +59,68 @@ describe("the limits of a person", () => {
     people.leave("ana");
     vi.advanceTimersByTime(30_000);
     expect(people.enter("ana").guess()).toBe(true);
+  });
+});
+
+describe("the open connections of a network", () => {
+  /** Opens a socket from an address, without a library, and gives all that the server says first. */
+  async function open({ address }: { address: string }, from: string, cookie = newPerson().cookie) {
+    const { port, host } = new URL(address);
+    const socket = connectTo(Number(port), "127.0.0.1");
+    const head = ["GET /socket.io/?EIO=4&transport=websocket HTTP/1.1", `Host: ${host}`, `Cookie: ${cookie}`];
+    const upgrade = ["Connection: Upgrade", "Upgrade: websocket", "Sec-WebSocket-Version: 13"];
+    const key = "Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==";
+    socket.write([...head, ...upgrade, key, `X-Forwarded-For: ${from}`, "", ""].join("\r\n"));
+    const [said] = (await once(socket, "data")) as [Buffer];
+    return { socket, answer: said.toString(), isOpen: said.toString().startsWith("HTTP/1.1 101") };
+  }
+  const openAll = (server: { address: string }, times: number, from: (index: number) => string) =>
+    Promise.all(Array.from({ length: times }, (_, index) => open(server, from(index))));
+
+  it("are 100 at most, also at the same moment, and each one that closes leaves its place", async () => {
+    const server = await newServer({ proxies: 1 });
+    const all = await openAll(server, 105, () => "203.0.113.1");
+    const entered = all.filter(({ isOpen }) => isOpen);
+    expect(entered).toHaveLength(100);
+
+    // As somebody unknown.
+    const refused = all.find(({ isOpen }) => !isOpen)!;
+    const unknown = await open(server, "203.0.113.2", "nothing=1");
+    expect(refused.answer).toBe(unknown.answer);
+    expect((await open(server, "203.0.113.2")).isOpen).toBe(true);
+
+    // Some close by themselves, and others are cut.
+    entered[0]!.socket.end();
+    entered[1]!.socket.destroy();
+    const enters = async () => {
+      const { isOpen } = await open(server, "203.0.113.1");
+      expect(isOpen).toBe(true);
+    };
+    await vi.waitFor(enters);
+    await vi.waitFor(enters);
+    expect((await open(server, "203.0.113.1")).isOpen).toBe(false);
+    // Only once, and without the address.
+    expect(server.logs).toEqual([{ message: expect.stringMatching(/^[^\d]*PROXIES[^\d]*$/) as string }]);
+  });
+
+  it("don't count who was refused for another reason", async () => {
+    const server = await newServer({ proxies: 1 });
+    for (let index = 0; index < 110; index++) expect((await open(server, "203.0.113.1", "nothing=1")).isOpen).toBe(false);
+
+    expect((await open(server, "203.0.113.1")).isOpen).toBe(true);
+  });
+
+  it("are 500 at most in a home with many networks of 64 bits", () => {
+    const taken = createOpenSockets();
+    const enter = (index: number) => taken.take(`2001:db8:1:${index.toString(16)}::1`);
+    const releases = Array.from({ length: 500 }, (_, index) => enter(index));
+
+    expect(releases).not.toContain(null);
+    expect(enter(500)).toBeNull();
+    expect(taken.take("2001:db8:2::1")).not.toBeNull();
+    releases[0]!();
+    expect(enter(500)).not.toBeNull();
+    expect(enter(501)).toBeNull();
   });
 });
 

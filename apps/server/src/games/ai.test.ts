@@ -244,6 +244,39 @@ describe("a game that counts as one of the person", () => {
     expect(giveBack).toHaveBeenCalledOnce();
   });
 
+  /** What goes wrong in each try, with the result of its last call. */
+  const failsWith = (...results: readonly string[]): NewAi => {
+    let tries = 0;
+    return ({ onCall }) => ({
+      ...instantRival(),
+      answer() {
+        onCall({ ...CALL, result: "named_character" });
+        onCall({ ...CALL, result: results[tries++]! });
+        return breaks();
+      },
+    });
+  };
+
+  it.each([
+    ["isn't given back when the AI ends by naming its character, because they can ask for it", ["timeout", "timeout", "named_character"], 0],
+    ["is given back when it ends in another way", ["named_character", "named_character", "timeout"], 1],
+  ])("%s", async (_what, results, times) => {
+    const giveBack = vi.fn(() => Promise.resolve());
+    const { games, store, logs } = start({ ai: failsWith(...results), giveBack });
+    const id = await startedGame(games, ANA, "player", "ai", COUNTED_IN);
+    await games.act(ANA, id, ASK);
+    await allTries();
+
+    expect(await seen(games, ANA, id)).toMatchObject({ rival: STOPPED });
+    expect(logs).toHaveLength(3);
+    expect(giveBack).toHaveBeenCalledTimes(times);
+    expect((await store.load(id))!.countedIn).toEqual(times === 0 ? COUNTED_IN : []);
+    expect(await games.chooseRival(ANA, id, "simple")).toEqual(OK);
+    await allTries();
+    expect(await games.leave(ANA, id)).toEqual(OK);
+    expect(giveBack).toHaveBeenCalledTimes(times);
+  });
+
   it("is given back once when two servers see that the AI has stopped", async () => {
     const giveBack = vi.fn(() => Promise.resolve());
     const { games: first, store } = start({ ai: null, giveBack });
@@ -298,15 +331,17 @@ describe("a game that counts as one of the person", () => {
 
 describe("the calls of a turn that isn't used", () => {
   /** An AI that answers nothing until it is stopped, as OpenAI when we cut the connection. */
-  const slow: NewAi = (onCall) => ({
+  const slow: NewAi = ({ reserve, onCall }) => ({
     ...instantRival(),
-    answer: ({ signal }) =>
-      new Promise((_resolve, reject) => {
+    async answer({ signal }) {
+      await reserve([CALL.mostUsd]);
+      return new Promise((_resolve, reject) => {
         signal.addEventListener("abort", () => {
           onCall({ ...CALL, tokens: null, costUsd: null, result: "aborted" });
           reject(new Error(allNames));
         });
-      }),
+      });
+    },
   });
 
   it("are counted once when the person leaves", async () => {
@@ -341,15 +376,17 @@ describe("the calls of a turn that isn't used", () => {
 
   it("are counted when they end after another server has played", async () => {
     let answerLate = () => {};
-    const late: NewAi = (onCall) => ({
+    const late: NewAi = ({ reserve, onCall }) => ({
       ...instantRival(),
-      answer: () =>
-        new Promise((resolve) => {
+      async answer() {
+        await reserve([CALL.mostUsd]);
+        return new Promise((resolve) => {
           answerLate = () => {
             onCall(CALL);
             resolve({ type: "answer", text: "From the first" });
           };
-        }),
+        });
+      },
     });
     const { games: dead, store, budget } = start({ ai: late });
     const answer = () => Promise.resolve({ type: "answer", text: "From the second" });
@@ -361,6 +398,8 @@ describe("the calls of a turn that isn't used", () => {
     vi.clearAllTimers();
     alive.run();
     await vi.advanceTimersByTimeAsync(27_000);
+    // The one of the second server, and the reserve of the first one.
+    expect(budget.total).toBe(250_000 + 500_000);
 
     answerLate();
     await vi.advanceTimersByTimeAsync(0);
@@ -374,12 +413,18 @@ describe("the calls of a turn that isn't used", () => {
 });
 
 describe("the budget of the day", () => {
-  const aiLimits = { newGames: 100, calls: 200 };
+  /** A try costs a quarter of a dollar, and reserves a half. */
+  const aiLimits = { newGames: 1_000_000, calls: 2_000_000 };
 
   it("lets new games have the AI until its limit", async () => {
     const { games, budget } = start({ ai: aiLike(instantRival()), aiLimits });
 
-    for (const [total, why] of [[0, null], [99, null], [100, "ai_budget_spent"], [500, "ai_budget_spent"]] as const) {
+    for (const [total, why] of [
+      [0, null],
+      [999_999, null],
+      [1_000_000, "ai_budget_spent"],
+      [5_000_000, "ai_budget_spent"],
+    ] as const) {
       budget.total = total;
       expect(await games.whyNoAi()).toBe(why);
     }
@@ -389,33 +434,79 @@ describe("the budget of the day", () => {
     expect(await start({ ai: null }).games.whyNoAi()).toBe("not_available");
   });
 
-  it("lets the games that have started go on until twice the limit, and then the AI stops at once", async () => {
+  it("lets the games that have started go on until twice the limit, and then the AI stops", async () => {
     const { games, store, budget, logs } = start({ ai: aiLike(instantRival()), aiLimits });
     const id = await startedGame(games, ANA, "player", "ai");
-    budget.total = 199;
+    // Exactly the money of one more try.
+    budget.total = 1_500_000;
     await games.act(ANA, id, ASK);
     await vi.advanceTimersByTimeAsync(0);
     expect(await seen(games, ANA, id)).toMatchObject({ rival: PLAYING, view: { phase: "reviewing" } });
+    expect(budget.total).toBe(1_750_000);
 
     expect(await games.act(ANA, id, { type: "endTurn" })).toEqual(OK);
-    await vi.advanceTimersByTimeAsync(0);
+    await allTries();
 
     expect(await seen(games, ANA, id)).toMatchObject({ rival: RESTING, rivalTyping: false, view: { phase: "asking" } });
-    expect((await store.load(id))!.ai).toMatchObject({ calls: 1 });
+    expect((await store.load(id))!.ai).toMatchObject({ calls: 1, cost: 250_000 });
+    expect(budget.total).toBe(1_750_000);
     expect(logs).toEqual([{ gameId: id, reason: "ai_budget_spent", message: "The AI can't play" }]);
 
-    // The next day, one call already spends too much, so the AI doesn't check the answers after the end.
-    budget.total = 0;
+    // The next day, one more call leaves too little, so the AI doesn't check the answers after the end.
+    budget.total = 1_500_000;
     expect(await games.chooseRival(ANA, id, "tryAgain")).toEqual(OK);
     await vi.advanceTimersByTimeAsync(0);
     expect((await seen(games, ANA, id)).view.history).toHaveLength(2);
     expect(await games.leave(ANA, id)).toEqual(OK);
-    await vi.advanceTimersByTimeAsync(0);
+    await allTries();
     expect(await store.load(id)).toMatchObject({ mismatches: [], ai: { calls: 2 } });
   });
 
+  it("never goes over that, however many games ask at the same moment", async () => {
+    let answerAll = () => {};
+    const isTime = new Promise<void>((resolve) => (answerAll = resolve));
+    const answer = vi.fn(() => isTime.then(() => ({ type: "answer", text: "Yes" })));
+    const { games, budget, store } = start({ ai: aiLike({ ...instantRival(), answer }), aiLimits });
+    const people = Array.from({ length: 20 }, (_, index) => `person-${index}`);
+    const ids = await Promise.all(people.map((person) => startedGame(games, person, "player", "ai")));
+    budget.total = 0;
+    budget.highest = 0;
+
+    await Promise.all(ids.map((id, index) => games.act(people[index]!, id, ASK)));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(answer).toHaveBeenCalledTimes(4);
+    expect(budget.total).toBe(aiLimits.calls);
+    // So no new game starts meanwhile.
+    expect(await games.whyNoAi()).toBe("ai_budget_spent");
+    answerAll();
+    await allTries();
+
+    expect(budget.highest).toBe(aiLimits.calls);
+    const saved = await Promise.all(ids.map((id) => store.load(id)));
+    // The numbers of a game have what it cost, and not its reserve.
+    const costs = saved.flatMap((game) => game!.ai?.cost ?? []);
+    expect(new Set(costs)).toEqual(new Set([250_000]));
+    expect(budget.total).toBe(costs.length * 250_000);
+    // Some of the others play later, with what the first ones give back.
+    expect(costs.length).toBeGreaterThan(4);
+    expect(saved.filter((game) => game!.rival.type === "ai" && game!.rival.hasStopped)).toHaveLength(20 - costs.length);
+  });
+
+  it("keeps the reserve of a server that dies", async () => {
+    const { games: dead, budget } = start({ ai: aiLike({ ...instantRival(), answer: () => new Promise(() => undefined) }) });
+    const id = await startedGame(dead, ANA, "player", "ai");
+    const before = budget.total;
+    await dead.act(ANA, id, ASK);
+    await vi.advanceTimersByTimeAsync(0);
+
+    vi.clearAllTimers();
+    await vi.advanceTimersByTimeAsync(HOUR);
+
+    expect(budget.total).toBe(before + 500_000);
+  });
+
   it("is checked again before each try", async () => {
-    const { store, answer, id } = await stoppedGame({ aiLimits: { newGames: 1, calls: 500_000 } });
+    const { store, answer, id } = await stoppedGame({ aiLimits: { newGames: 1, calls: 999_999 } });
 
     expect(answer).toHaveBeenCalledOnce();
     expect(await store.load(id)).toMatchObject({ rival: RESTING, ai: { calls: 1 } });
@@ -426,30 +517,37 @@ describe("the budget of the day", () => {
     const { games, budget, logs } = start({ ai: aiLike({ ...instantRival(), answer }) });
     games.run();
     const id = await startedGame(games, ANA, "player", "ai");
-    const { spent } = budget;
-    budget.spent = () => Promise.reject(new Error("no"));
+    const { reserve } = budget;
+    budget.reserve = () => Promise.reject(new Error("no"));
     await games.act(ANA, id, ASK);
     await allTries();
     expect(answer).not.toHaveBeenCalled();
     expect(await seen(games, ANA, id)).toMatchObject({ rivalTyping: true, rival: PLAYING });
     expect(logs).toMatchObject([{ gameId: id, message: "The rival's turn wasn't saved" }]);
 
-    budget.spent = spent;
+    budget.reserve = reserve;
     await vi.advanceTimersByTimeAsync(26_000);
 
     expect(await seen(games, ANA, id)).toMatchObject({ rivalTyping: false, view: { phase: "reviewing" } });
     await games.stop();
   });
 
-  it("doesn't stop a game when a cost can't be saved, and the log says it", async () => {
-    const { games, budget, logs } = start({ ai: aiLike(instantRival()) });
+  it("stays high when a cost can't be saved, and the log says it, but the game goes on", async () => {
+    const { games, store, budget, logs } = start({ ai: aiLike(instantRival()) });
     const id = await startedGame(games, ANA, "player", "ai");
-    budget.spend = () => Promise.reject(new Error("no"));
+    budget.total = 0;
+    const reserve = vi.spyOn(budget, "reserve").mockImplementation((most) => {
+      budget.total += most;
+      return Promise.resolve({ settle: () => Promise.reject(new Error("no")) });
+    });
 
     await games.act(ANA, id, ASK);
     await vi.advanceTimersByTimeAsync(0);
 
     expect(await seen(games, ANA, id)).toMatchObject({ view: { phase: "reviewing" } });
+    expect(reserve.mock.calls).toEqual([[500_000, 2_000_000_000]]);
+    expect(budget.total).toBe(500_000);
+    expect((await store.load(id))!.ai).toMatchObject({ calls: 1, cost: 250_000 });
     expect(logs).toMatchObject([{ message: "The cost of a call wasn't saved" }]);
   });
 });
