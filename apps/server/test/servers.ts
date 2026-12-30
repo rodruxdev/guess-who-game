@@ -62,10 +62,11 @@ export async function freePort() {
   return port;
 }
 
+/** As if it were behind a proxy, so each person of a test can come from their own address. It has no key of OpenAI. */
 export async function startServer(environment: Record<string, string> = {}): Promise<Server> {
   const port = await freePort();
   const server = spawn(process.execPath, ["--import", WITHOUT_INTERNET, MAIN], {
-    env: { PORT: String(port), REDIS_URL, DATABASE_URL, REPORTS_KEY, ...environment },
+    env: { PORT: String(port), REDIS_URL, DATABASE_URL, REPORTS_KEY, PROXIES: "1", ...environment },
   });
   const output = { logs: "", errors: "" };
   server.stdout.on("data", (text: Buffer) => (output.logs += text.toString()));

@@ -53,7 +53,7 @@ export function newRedis(tick = 1) {
 type FakeRedis = ReturnType<typeof newRedis>;
 
 /** Rooms that tell every server each change, as Redis does. */
-export function announcedRooms({ say }: FakeRedis) {
+export function announcedRooms({ say }: FakeRedis, options: Parameters<typeof newRooms>[0] = {}) {
   const store = new MemoryRoomStore();
   const { save, remove } = store;
   store.save = async (room, ...others) => {
@@ -66,7 +66,7 @@ export function announcedRooms({ say }: FakeRedis) {
     if (isRemoved) say(({ closed }) => closed({ type: "room", id: room.code }));
     return isRemoved;
   };
-  return { store, rooms: newRooms({ store }).rooms };
+  return { store, rooms: newRooms({ ...options, store }).rooms };
 }
 
 let servers = 0;
@@ -75,6 +75,7 @@ export async function newServer({
   redis = newRedis(),
   games = newGames().games,
   rooms = newRooms().rooms,
+  now = Date.now,
 } = {}) {
   const server = createServer().listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -83,7 +84,7 @@ export async function newServer({
   const log = { error: (details: object) => void logs.push(details) };
   const serverId = `server-${++servers}`;
   const { announcements } = link;
-  const sockets = createSockets({ server, serverId, games, rooms, players, announcements, log });
+  const sockets = createSockets({ server, serverId, games, rooms, players, announcements, now, log });
   ends.push(() => server.close(), () => sockets.close());
   const address = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   return { ...link, logs, address, serverId, stop: () => sockets.close() };

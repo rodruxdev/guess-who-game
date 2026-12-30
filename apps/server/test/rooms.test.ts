@@ -128,7 +128,10 @@ describe.concurrent("a game with a friend, each one in another server", { timeou
 
     expectSameGame(friends);
     const { messages, summary, view } = ana.game;
-    expect(messages).toContainEqual(expect.objectContaining({ role: view.firstTurn, text: "Is it female?" }));
+    // Without a key of OpenAI, no text has a mark.
+    expect(messages).toContainEqual(
+      expect.objectContaining({ role: view.firstTurn, text: "Is it female?", status: "sent" }),
+    );
     expect(summary?.secrets).toEqual({ player: view.own.secret, rival: ben.game.view.own.secret });
     for (const friend of [ana, ben]) {
       expectNoLeak(friend.games);
@@ -210,6 +213,45 @@ describe.concurrent("a room refuses", { timeout: 20_000 }, () => {
     await ana.act({ type: "setCard", position: 0, down: true });
     await bothSee(version, friends);
     expect(ana.game.version).toBe(version + 1);
+  });
+});
+
+describe.concurrent("a server refuses", { timeout: 20_000 }, () => {
+  it("a link in a text or in a nickname, also without OpenAI, and nothing changes", async () => {
+    const friends = await playing();
+    const { ana, ben } = friends;
+    const { version } = ana.game;
+    const asker = [ana, ben].find(({ game }) => game.view.toAct === "player")!;
+    const question = { action: { type: "ask", text: "Is it in example.com?" }, sendAnyway: true };
+
+    expect(await send(asker.socket, "act", question)).toEqual(refused("link_not_allowed"));
+    const eve = new Browser("eve.example.com");
+    expect(await eve.cantJoin(two, await new Browser().newRoom(one))).toEqual({ status: 422, code: "offensive_nickname" });
+
+    await asker.act({ type: "ask", text: "Is it very tall?" });
+    await bothSee(version, friends);
+    expect(ana.game.version).toBe(version + 1);
+    for (const { output } of [one, two]) {
+      expect(output.logs).toContain("There is no OPENAI_API_KEY");
+      expect(output.logs).not.toContain("example.com");
+    }
+  });
+
+  it("a person who tries many codes, in all the servers together, and Redis doesn't learn their address", async () => {
+    const eve = new Browser("Nosy Eve");
+    await eve.newGame(one);
+    for (let times = 0; times < 10; times++) {
+      for (const server of [one, two]) {
+        expect(await eve.cantJoin(server, "ZZZZZZ")).toEqual({ status: 404, code: "room_not_found" });
+      }
+    }
+
+    expect(await eve.cantJoin(one, "ZZZZZZ")).toEqual({ status: 429, code: "too_many_requests" });
+
+    expect((await new Browser().cantJoin(one, "ZZZZZZ")).status).toBe(404);
+    const keys = await redisCli("KEYS", "limit:*");
+    expect(keys).toContain("limit:join:network:");
+    for (const address of [eve.network, "127.0.0.1"]) expect(keys).not.toContain(address);
   });
 });
 

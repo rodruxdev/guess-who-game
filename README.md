@@ -63,6 +63,8 @@ The server reads these variables. The last two have no default, and without them
 | `HOST` | The address where it listens | `127.0.0.1` |
 | `REDIS_URL` | Where Redis is | `redis://127.0.0.1:6379` |
 | `LOG_LEVEL` | How much it logs: `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent` | `info` |
+| `OPENAI_API_KEY` | A secret. With it, OpenAI checks if the messages between friends and their nicknames may be offensive, for free. `docker compose up` also takes it from the file `.env`. | Nobody checks them |
+| `PROXIES` | How many proxies of ours are in front of the server, from 0 to 9. Some [limits](docs/architecture.md#limits) need the address of each person, and a proxy hides it. With a wrong number, everybody shares those limits, or anybody can avoid them. | `0` |
 | `DATABASE_URL` | Where SQLite is. A file, such as `file:/data/whox-that.db`, or a hosted database, such as `libsql://database.example?authToken=...`. An address with `https:` also works. The token is a secret. | |
 | `REPORTS_KEY` | A secret that encrypts the reports: 32 bytes in base64. `openssl rand -base64 32` makes one. If you lose it, nobody can read the reports that it encrypted. | |
 

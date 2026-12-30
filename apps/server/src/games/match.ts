@@ -35,13 +35,22 @@ export function apply<M extends Match>(match: M, side: Side, action: Action, now
   return result.events.reduce(announce, { ...match, state: result.state });
 }
 
-/** Adds to the chat what a person said, with text or with a button. */
-export function showAction<M extends Match>(match: M, side: Side, action: PlayerAction): M {
-  if (action.type === "dontKnow") return addMessage(match, { role: side, key: "chat.dontKnow", params: {} });
-  if (action.type === "ask" || action.type === "answer") return say(match, side, action.text);
-  if (action.type === "requestBetter" || action.type === "askToClarify") {
-    const { text = "" } = action;
-    if (text.trim() !== "") return say(match, side, text);
+/** What a person wrote in an action. Null if they wrote nothing. */
+export function textOf(action: PlayerAction): string | null {
+  const { text = "" } = "text" in action ? action : {};
+  return text.trim() === "" ? null : text;
+}
+
+/** Adds to the chat what a person said, with text or with a button. The status is only for a text. */
+export function showAction<M extends Match>(
+  match: M,
+  side: Side,
+  action: PlayerAction,
+  status: "sent" | "may_be_offensive" = "sent",
+): M {
+  const text = textOf(action);
+  if (text !== null) return addMessage(match, { role: side, text, status });
+  if (action.type === "dontKnow" || action.type === "requestBetter" || action.type === "askToClarify") {
     return addMessage(match, { role: side, key: `chat.${action.type}`, params: {} });
   }
   return match;

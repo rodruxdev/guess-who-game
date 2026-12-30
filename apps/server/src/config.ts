@@ -48,6 +48,13 @@ const environmentSchema = z.object({
     .string(KEY_MESSAGE)
     .regex(/^[A-Za-z0-9+/]{43}=$/, KEY_MESSAGE)
     .transform((text) => Buffer.from(text, "base64")),
+  // compose.yaml gives an empty one when there is none.
+  OPENAI_API_KEY: z
+    .string()
+    .trim()
+    .default("")
+    .transform((key) => key || null),
+  PROXIES: z.string().regex(/^\d$/, "must be a number from 0 to 9").transform(Number).default(0),
 });
 
 /** Fails with the names of the wrong variables. Never with their values, because some are secrets. */
@@ -56,7 +63,7 @@ export function readConfig(environment: Record<string, string | undefined>) {
   if (!result.success) {
     throw new Error(result.error.issues.map(({ path, message }) => `${path.join(".")} ${message}.`).join("\n"));
   }
-  const { PORT, HOST, REDIS_URL, LOG_LEVEL, DATABASE_URL, REPORTS_KEY } = result.data;
+  const { PORT, HOST, REDIS_URL, LOG_LEVEL, DATABASE_URL, REPORTS_KEY, OPENAI_API_KEY, PROXIES } = result.data;
   return {
     port: PORT,
     host: HOST,
@@ -64,5 +71,7 @@ export function readConfig(environment: Record<string, string | undefined>) {
     logLevel: LOG_LEVEL,
     databaseUrl: DATABASE_URL,
     reportsKey: REPORTS_KEY,
+    openAiKey: OPENAI_API_KEY,
+    proxies: PROXIES,
   };
 }

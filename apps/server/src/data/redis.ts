@@ -1,6 +1,7 @@
 import { createAnnouncements } from "./announcements";
 import { createConnection, type Log } from "./connection";
 import { createGameStore } from "./gameStore";
+import { createLimits } from "./limits";
 import { createOutbox } from "./outbox";
 import { createRoomStore } from "./roomStore";
 import { createServers } from "./servers";
@@ -26,6 +27,7 @@ export function createRedis(url: string) {
     gameStore: (log: Log) => createGameStore(commands.client, log),
     roomStore: (log: Log) => createRoomStore(commands.client, log),
     outbox: createOutbox(commands.client),
+    limits: createLimits(commands.client),
     announcements: (log: Log) => createAnnouncements(commands.client, listening.client, log),
   };
 }

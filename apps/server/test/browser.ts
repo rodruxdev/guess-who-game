@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto";
 import type { PlayerAction } from "@whox-that/core/game";
 import {
   errorBodySchema,
@@ -52,6 +53,8 @@ const people: Browser[] = [];
 /** A person with a browser. Keeps everything that arrives, for `endAll`. */
 export class Browser {
   cookie = "";
+  /** The address of their home. With only one for all the tests, they would go over its limits. */
+  readonly network = ["10", ...Array.from({ length: 3 }, () => randomInt(256))].join(".");
   readonly games: GameMessage[] = [];
   readonly rooms: RoomMessage[] = [];
   readonly closed: string[] = [];
@@ -84,19 +87,24 @@ export class Browser {
     // A shorter one, such as "No", is part of other words.
     const texts = [...this.texts].filter((text) => text.length > 3);
     const names = this.games.flatMap(({ characters }) => characters.map(({ name }) => name));
-    const own = [this.cookie.split("=")[1], this.nickname].filter((value) => value !== undefined);
+    const own = [this.network, this.cookie.split("=")[1], this.nickname].filter((value) => value !== undefined);
     return [...own, ...this.codes, ...texts, ...names];
   }
 
+  /** With what the proxy adds. */
+  private get headers() {
+    return { cookie: this.cookie, "x-forwarded-for": this.network };
+  }
+
   async me(server: Address) {
-    const response = await fetch(`${server.address}/api/me`, { headers: { cookie: this.cookie } });
+    const response = await fetch(`${server.address}/api/me`, { headers: this.headers });
     return meSchema.parse(await response.json());
   }
 
   private async post({ address }: Address, path: string, body: object) {
     const response = await fetch(`${address}${path}`, {
       method: "POST",
-      headers: { "content-type": "application/json", cookie: this.cookie, origin: address },
+      headers: { ...this.headers, "content-type": "application/json", origin: address },
       body: JSON.stringify(body),
     });
     this.cookie = response.headers.get("set-cookie")?.split(";", 1)[0] ?? this.cookie;
@@ -135,7 +143,7 @@ export class Browser {
   }
 
   async connect(server: Address): Promise<Socket> {
-    const socket = openSocket(server, { extraHeaders: { cookie: this.cookie, origin: server.address } });
+    const socket = openSocket(server, { extraHeaders: { ...this.headers, origin: server.address } });
     socket.onAny((name: keyof typeof toBrowserSchemas, message: unknown) => {
       const { success, error } = toBrowserSchemas[name]?.safeParse(message) ?? {};
       if (!success) this.wrong.push(`${name}: ${error?.message}`);

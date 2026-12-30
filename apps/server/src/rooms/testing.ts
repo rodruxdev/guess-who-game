@@ -39,12 +39,16 @@ const REPORTS_KEY = Buffer.alloc(32, 1);
 export const contentOf = ({ id, text }: Report): ReportContent =>
   reportContentSchema.parse(JSON.parse(decrypt(REPORTS_KEY, id, text)));
 
-/** The part of a server that runs rooms, with everything it logs and delivers. Every server is alive. */
+/**
+ * The part of a server that runs rooms, with everything it logs and delivers. Every server is alive, and no text
+ * is offensive.
+ */
 export function newRooms({ random, ...options }: Partial<RoomsOptions> = {}) {
   const { logs, delivered, parts } = newParts(random);
   const rooms = createRooms({
     store: new MemoryRoomStore(),
     newCode,
+    mayBeOffensive: () => Promise.resolve(false),
     aliveAmong: (servers) => Promise.resolve(new Set(servers)),
     newReport: createReporter(REPORTS_KEY),
     ...parts,

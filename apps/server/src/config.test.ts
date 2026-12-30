@@ -22,6 +22,8 @@ describe("readConfig", () => {
       logLevel: "info",
       databaseUrl: "file:test.db",
       reportsKey: Buffer.alloc(32, "k"),
+      openAiKey: null,
+      proxies: 0,
     });
     expect(() => readConfig({})).toThrow(
       "DATABASE_URL must be an address, such as file:whox-that.db or libsql://database.example.\n" +
@@ -37,6 +39,8 @@ describe("readConfig", () => {
       LOG_LEVEL: "warn",
       DATABASE_URL: "libsql://database.example?authToken=secret",
       REPORTS_KEY,
+      OPENAI_API_KEY: "sk-secret",
+      PROXIES: "2",
       HOME: "/home/someone",
     };
 
@@ -47,7 +51,13 @@ describe("readConfig", () => {
       logLevel: "warn",
       databaseUrl: "libsql://database.example?authToken=secret",
       reportsKey: Buffer.alloc(32, "k"),
+      openAiKey: "sk-secret",
+      proxies: 2,
     });
+  });
+
+  it("takes an empty key of OpenAI as none", () => {
+    for (const key of ["", " "]) expect(readConfig({ ...REQUIRED, OPENAI_API_KEY: key }).openAiKey).toBeNull();
   });
 
   it.each(["file:/data/whox-that.db", "file:///data/whox%20that.db", "https://database.example?authToken=secret"])(
@@ -74,6 +84,10 @@ describe("readConfig", () => {
       "secret",
       "LOG_LEVEL must be one of these: fatal, error, warn, info, debug, trace, silent.",
     ],
+    ["PROXIES", "", "PROXIES must be a number from 0 to 9."],
+    ["PROXIES", "-1", "PROXIES must be a number from 0 to 9."],
+    ["PROXIES", "10", "PROXIES must be a number from 0 to 9."],
+    ["PROXIES", "secret", "PROXIES must be a number from 0 to 9."],
   ])("names %s when it is %j, and never its value", (name, value, message) => {
     expect(messageFor({ [name]: value })).toBe(message);
   });

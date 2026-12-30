@@ -1,7 +1,8 @@
-import { randomInt } from "node:crypto";
+import { hkdfSync, randomInt } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { createAvatarAdapter } from "@whox-that/core/characters";
 import { createScriptedRival } from "@whox-that/core/rival";
+import { createModerator } from "./ai";
 import { readConfig } from "./config";
 import { createArchive, createRedis } from "./data";
 import { createCards, createGames } from "./games";
@@ -32,7 +33,7 @@ const TABLES = fileURLToPath(new URL("../migrations", import.meta.url));
 const config = configOrExit();
 const redis = createRedis(config.redisUrl);
 const archive = createArchive({ url: config.databaseUrl, tables: TABLES });
-const app = createApp({ logLevel: config.logLevel, parts: { redis: redis.ping } });
+const app = createApp({ logLevel: config.logLevel, proxies: config.proxies, parts: { redis: redis.ping } });
 const players = createGuests();
 const recorder = createRecorder({ outbox: redis.outbox, archive, now: Date.now, log: app.log });
 const shared = {
@@ -42,6 +43,8 @@ const shared = {
   log: app.log,
 };
 const { deliver } = recorder;
+const { openAiKey } = config;
+if (!openAiKey) app.log.warn("There is no OPENAI_API_KEY, so nobody checks if a message is offensive");
 const cards = createCards({ adapter: createAvatarAdapter(), ...shared });
 const games = createGames({
   store: redis.gameStore(app.log),
@@ -54,12 +57,20 @@ const rooms = createRooms({
   store: redis.roomStore(app.log),
   cards,
   newCode,
+  mayBeOffensive: openAiKey ? createModerator({ apiKey: openAiKey, log: app.log }) : () => Promise.resolve(false),
   aliveAmong: redis.aliveAmong,
   deliver,
   newReport: createReporter(config.reportsKey),
   ...shared,
 });
-addGames(app, { games, rooms, players });
+addGames(app, {
+  games,
+  rooms,
+  players,
+  limits: redis.limits,
+  // Another key from the same secret, so one never tells anything about the other.
+  networksKey: Buffer.from(hkdfSync("sha256", config.reportsKey, "", "networks", 32)),
+});
 const sockets = createSockets({
   server: app.server,
   serverId: redis.serverId,
@@ -67,6 +78,8 @@ const sockets = createSockets({
   rooms,
   players,
   announcements: redis.announcements(app.log),
+  // Unlike the date, nobody can move it back, and then a person would wait for too long.
+  now: () => performance.now(),
   log: app.log,
 });
 
