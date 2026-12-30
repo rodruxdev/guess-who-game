@@ -8,6 +8,7 @@ interface Refused {
   readonly gameId: string;
   readonly version: number;
   readonly refusal: Refusal;
+  readonly isCard: boolean;
 }
 
 /** Sends what the person does in this game, and keeps why the last one was refused. */
@@ -22,9 +23,11 @@ export function useActions(session: GameSession, game: GameMessage | null) {
     }
     const reply = await send();
     if (!isCard) setSending(false);
+    // This card worked, so the problem of another one is over.
+    if (isCard && reply.ok) setRefused((last) => (last?.isCard ? null : last));
     const now = session.getSnapshot().game;
     if (!reply.ok && now && refusalKey(reply.error) !== null) {
-      setRefused({ gameId: now.id, version: now.version, refusal: reply.error });
+      setRefused({ gameId: now.id, version: now.version, refusal: reply.error, isCard });
     }
     return reply;
   }

@@ -144,13 +144,16 @@ describe("a new game", () => {
   });
 
   it("may have started without an answer, so it asks what there is to go back to", async () => {
-    const { newGame, getSnapshot } = await atHome();
+    const { newGame, resume, getSnapshot } = await atHome();
     void newGame("simple", "en");
     http.sent.at(-1)!.fail();
     await settle();
     expect(getSnapshot()).toMatchObject({ entering: { status: "refused", code: "unreachable" }, me: null });
     await answer(guest(GAME));
     expect(getSnapshot().me).toMatchObject({ value: { returnTo: GAME } });
+    // Or the old error would appear again at the end of this game.
+    resume();
+    expect(getSnapshot().entering).toEqual({ status: "no" });
   });
 
   it("after another one says which, and uses the same connection", async () => {
