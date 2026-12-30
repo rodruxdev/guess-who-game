@@ -5,11 +5,17 @@ import { createSaved } from "./saved";
 const peopleOf = ({ people }: Room) => Object.values(people).flatMap((person) => (person ? [person.personId] : []));
 
 export function createRoomStore(redis: Client, log: Log): RoomStore {
-  const { create, save, moveWorkOf, remove, ...others } = createSaved<Room, "room">({ redis, log, type: "room", format: ROOM_FORMAT });
+  const { create, save, handOver, moveWorkOf, remove, ...others } = createSaved<Room, "room">({
+    redis,
+    log,
+    type: "room",
+    format: ROOM_FORMAT,
+  });
   return {
     ...others,
     create: (room, personId, previous, plan) => create(room.code, room, personId, previous, plan),
     save: (room, plan, entering) => save(room.code, room, peopleOf(room), plan, entering),
+    handOver: (room, plan, change) => handOver(room.code, room, peopleOf(room), plan, change),
     lookLater: (room, due) => moveWorkOf(room.code, room, "room", due),
     remove: (room) => remove(room.code, room, peopleOf(room), ["room"]),
   };

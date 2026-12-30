@@ -5,7 +5,7 @@ import { type GameMessage, replySchema, type RoomMessage, toBrowserSchemas } fro
 import { io, type Socket } from "socket.io-client";
 import { afterEach } from "vitest";
 import { newGames } from "../games/testing";
-import { createGuests } from "../players";
+import { createPlayers, enterAsGuest } from "../players";
 import { MemoryRoomStore, newRooms } from "../rooms/testing";
 import type { Announcements, Listener } from "./announcements";
 import { createSockets } from "./index";
@@ -14,8 +14,6 @@ import type { SocketsOptions } from "./sockets";
 export const OK = { ok: true };
 export const refused = (code: string) => ({ ok: false, error: { code } });
 export const NOT_WATCHING = refused("not_watching");
-
-const players = createGuests();
 
 const ends: (() => unknown)[] = [];
 afterEach(async () => {
@@ -56,9 +54,14 @@ type FakeRedis = ReturnType<typeof newRedis>;
 /** Rooms that tell every server each change, as Redis does. */
 export function announcedRooms({ say }: FakeRedis, options: Parameters<typeof newRooms>[0] = {}) {
   const store = new MemoryRoomStore();
-  const { save, remove } = store;
+  const { save, handOver, remove } = store;
   store.save = async (room, ...others) => {
     const isSaved = await save(room, ...others);
+    if (isSaved) say(({ changed }) => changed({ type: "room", id: room.code }));
+    return isSaved;
+  };
+  store.handOver = async (room, ...others) => {
+    const isSaved = await handOver(room, ...others);
     if (isSaved) say(({ changed }) => changed({ type: "room", id: room.code }));
     return isSaved;
   };
@@ -77,8 +80,9 @@ export async function newServer({
   games = newGames().games,
   rooms = newRooms().rooms,
   now = Date.now,
+  players = createPlayers(null),
   measure,
-}: Partial<Pick<SocketsOptions, "games" | "rooms" | "now" | "measure">> & { redis?: FakeRedis } = {}) {
+}: Partial<Pick<SocketsOptions, "games" | "rooms" | "now" | "players" | "measure">> & { redis?: FakeRedis } = {}) {
   const server = createServer().listen(0, "127.0.0.1");
   await once(server, "listening");
   const link = redis.link();
@@ -93,7 +97,7 @@ export async function newServer({
 }
 
 export function newPerson() {
-  const { person, setCookie } = players.enter(undefined, false);
+  const { person, setCookie } = enterAsGuest(undefined, false);
   return { id: person.id, cookie: setCookie.split(";", 1)[0]! };
 }
 

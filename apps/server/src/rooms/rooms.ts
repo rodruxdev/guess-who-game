@@ -11,6 +11,7 @@ import {
   createRoom,
   type Deal,
   disconnect,
+  handOver,
   join,
   leave,
   nextDue,
@@ -73,8 +74,14 @@ const planFor = (room: Room, at: number): Plan<"room"> => ({
   work: { room: nextDue(room, at) },
 });
 
+/** While a game ends, its two people are still in the room. */
 const finishedIn = (before: Room, after: Room, at: number) =>
-  finishedGame(before.game, after.game, { rival: "friend", language: after.settings.language, endedAt: at });
+  finishedGame(before.game, after.game, {
+    rival: "friend",
+    language: after.settings.language,
+    endedAt: at,
+    people: { player: after.people.player?.personId, rival: after.people.rival?.personId },
+  });
 
 /** Runs the friend rooms and their games. Who asks has already been recognized. */
 export function createRooms(options: RoomsOptions) {
@@ -209,6 +216,32 @@ export function createRooms(options: RoomsOptions) {
       return room && sideOf(room, personId) ? room.code : null;
     },
 
+    /**
+     * Gives the place of a guest in their room to their account, if the account `isFree`: without a game or a
+     * room of its own. If not, everything stays as it was. The connection of the guest still counts.
+     */
+    async handOver(from: string, to: string, isFree: () => Promise<boolean>): Promise<void> {
+      for (let tries = 0; tries < MAX_TRIES; tries++) {
+        const place = await store.placeOf(from);
+        const room = place?.type === "room" ? await store.load(place.id) : null;
+        const side = room && sideOf(room, from);
+        if (!side) return;
+        // Before asking if they are free, so if they enter another place meanwhile, the store refuses this.
+        const previous = await store.placeOf(to);
+        if (!(await isFree())) return;
+        const at = now();
+        const settled = settle(room, at, () => true);
+        if (settled === "closed") return;
+        const next = handOver(settled, side, to);
+        if (next === settled) return;
+        // A game that ends now because of the time ended before they signed in.
+        const entries = finishedIn(room, settled, at);
+        const saved = { ...next, version: room.version + 1 };
+        if (await store.handOver(saved, { ...planFor(next, at), entries }, { from, to, previous })) return deliver(entries);
+      }
+      throw new Error("Other changes always came first");
+    },
+
     /** Everything that this person may see. Null if they aren't in such a room. */
     async messagesFor(personId: string, code: string): Promise<RoomMessages | null> {
       const room = await store.load(code);
@@ -222,8 +255,9 @@ export function createRooms(options: RoomsOptions) {
     watch: (personId: string, code: string, connection: string) =>
       changeOwn(personId, code, (room, side, at) => connect(room, side, connection, at)),
 
-    connectionClosed: (personId: string, code: string, connection: string) =>
-      changeOwn(personId, code, (room, side, at) => disconnect(room, side, connection, at)),
+    /** Without the person, because they may have signed in after they connected, and then they are another one. */
+    connectionClosed: (code: string, connection: string) =>
+      change(code, (room, at) => disconnect(room, connection, at)),
 
     /**
      * Its text is checked once, before the change, because that can take 2 seconds. With `sendAnyway`, a text

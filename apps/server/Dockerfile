@@ -14,7 +14,8 @@ RUN npx vite build apps/server
 RUN mkdir /data
 
 FROM manifests AS packages
-RUN npm ci --ignore-scripts --omit=dev --workspace=@whox-that/server
+# Better Auth accepts many tools that we only use for development, such as Vitest. The last option leaves them out.
+RUN npm ci --ignore-scripts --omit=dev --workspace=@whox-that/server --legacy-peer-deps
 
 # Only Node and what it needs. Without a shell or npm, an attacker who got in would have no tools.
 FROM gcr.io/distroless/nodejs24-debian13:nonroot

@@ -1,4 +1,4 @@
-import type { Place, Plan, Work } from "../games";
+import type { HandOver, Place, Plan, Work } from "../games";
 import { CHANGES_CHANNEL, CLOSINGS_CHANNEL } from "./announcements";
 import type { Client, Log } from "./connection";
 import { named, nameOf } from "./names";
@@ -21,7 +21,7 @@ const MAX_WORK = 100;
  *   ARGV   1  the name of its place
  *          2  what must still be true
  *
- * Both that save, CREATE and SAVE, also receive:
+ * The three that save, CREATE, SAVE and HAND_OVER, also receive:
  *
  *   ARGV   3  the text of the value
  *          4  when it is deleted
@@ -60,6 +60,20 @@ if not saved or string.match(saved, "^%d+") ~= ARGV[2] then return 0 end`;
 const SAVE = `
 ${CHECK_VERSION}
 ${WRITE}
+redis.call("PUBLISH", "${CHANGES_CHANNEL}", ARGV[1])
+return 1`;
+
+/**
+ * KEYS[4] is the guest and KEYS[5] is their account, which is also who enters. ARGV[2] is the version of the
+ * saved value, a space, and the place where the account was, or nothing.
+ */
+const HAND_OVER = `
+local version, previous = string.match(ARGV[2], "^(%d+) (.*)$")
+local saved = redis.call("GET", KEYS[1])
+if not saved or string.match(saved, "^%d+") ~= version then return 0 end
+if redis.call("GET", KEYS[4]) ~= ARGV[1] or (redis.call("GET", KEYS[5]) or "") ~= previous then return 0 end
+${WRITE}
+redis.call("DEL", KEYS[4])
 redis.call("PUBLISH", "${CHANGES_CHANNEL}", ARGV[1])
 return 1`;
 
@@ -141,7 +155,7 @@ export function createSaved<Value extends { readonly version: number }, WorkType
     return isDone === 1;
   }
 
-  /** What both scripts that save receive from ARGV[3]. */
+  /** What the scripts that save receive from ARGV[3]. */
   function toWrite(
     id: string,
     value: Value,
@@ -207,6 +221,25 @@ export function createSaved<Value extends { readonly version: number }, WorkType
      */
     save: (id: string, value: Value, people: readonly string[], plan: Plan<WorkType>, entering?: string) =>
       run(SAVE, id, people, String(value.version - 1), toWrite(id, value, plan, entering)),
+
+    /**
+     * The same as `save`, for a value where an account has replaced a guest. Also false if the value isn't the
+     * place of the guest now, or if the account isn't in `previous`.
+     */
+    handOver: (
+      id: string,
+      value: Value,
+      people: readonly string[],
+      plan: Plan<WorkType>,
+      { from, to, previous }: HandOver,
+    ) =>
+      run(
+        HAND_OVER,
+        id,
+        [from, to, ...people.filter((personId) => personId !== to)],
+        `${value.version - 1} ${previous ? nameOf(previous) : ""}`,
+        toWrite(id, value, plan, to),
+      ),
 
     /** Deletes it with all its work, and announces it. False if the saved one isn't this version. */
     remove: (id: string, { version }: Value, people: readonly string[], work: readonly WorkType[]) =>

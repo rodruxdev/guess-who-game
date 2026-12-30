@@ -115,12 +115,19 @@ const ONLY_IN_SOCKETS = {
   message: "Only sockets knows Socket.IO: export what you need from its index.",
 };
 const ONLY_IN_AI = { regex: "^openai(/|$)", message: "Only ai knows OpenAI: export what you need from its index." };
+const PLAYERS_MESSAGE = "Only players knows Better Auth and sends emails: export what you need from its index.";
+const ONLY_IN_PLAYERS = { regex: "^(better-auth|@better-auth|nodemailer)(/|$)", message: PLAYERS_MESSAGE };
+/** The data gives it the database through this adapter. */
+const ONLY_THE_ADAPTER = {
+  regex: "^(better-auth(?!/adapters/drizzle$)|@better-auth|nodemailer)(/|$)",
+  message: PLAYERS_MESSAGE,
+};
 const ONLY_IN_MONITORING = {
   regex: "^@opentelemetry/",
   message: "Only monitoring knows OpenTelemetry: measure from main.ts, or export what you need from its index.",
 };
 /** Each library belongs to one folder of the server. */
-const LIBRARIES = [ONLY_IN_DATA, ONLY_IN_SOCKETS, ONLY_IN_AI, ONLY_IN_MONITORING];
+const LIBRARIES = [ONLY_IN_DATA, ONLY_IN_SOCKETS, ONLY_IN_AI, ONLY_IN_PLAYERS, ONLY_IN_MONITORING];
 const librariesBut = (own) => LIBRARIES.filter((library) => library !== own);
 const RECORDS_ALONE =
   "The records only import the core, zod and node: modules. Describe what you need in an interface, and pass it from main.ts.";
@@ -197,10 +204,11 @@ const borders = [
     ]),
   },
   serverBorder("src/*", LIBRARIES),
-  serverBorder("src/data", librariesBut(ONLY_IN_DATA)),
+  serverBorder("src/data", [ONLY_IN_SOCKETS, ONLY_IN_AI, ONLY_THE_ADAPTER, ONLY_IN_MONITORING]),
   serverBorder("src/sockets", librariesBut(ONLY_IN_SOCKETS)),
   serverBorder("src/ai", librariesBut(ONLY_IN_AI)),
   serverBorder("src/monitoring", librariesBut(ONLY_IN_MONITORING)),
+  serverBorder("src/players", librariesBut(ONLY_IN_PLAYERS)),
   aloneBorder("records", [], RECORDS_ALONE, ["zod"]),
   aloneBorder("games", ["records"], GAMES_ALONE),
   aloneBorder("rooms", ["games", "records"], ROOMS_ALONE),
