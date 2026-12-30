@@ -6,12 +6,13 @@ import { BoardScene, type BoardSceneProps, CARD_COUNT, pickLayout } from "../../
 import { useReducedMotion, useWindowSize } from "../hooks";
 
 export interface GameBoardProps {
-  /** Null before a game: the board shows the characters of the next one. */
+  /** Null on the home screen, where the board is only decoration. */
   view: GameView | null;
   characters: readonly Character[];
   picked: string | null;
+  canPress: boolean;
   isSmall: boolean;
-  onToggleCard: (position: number) => void;
+  onPressCard: (position: number) => void;
 }
 
 interface Props extends GameBoardProps {
@@ -36,7 +37,7 @@ const ALL: ReadonlySet<number> = new Set(EMPTY_CARDS.keys());
 const NONE: ReadonlySet<number> = new Set();
 
 /** Turns the player's view into the props of the scene. Loaded apart from the first screen. */
-export default function GameBoard({ view, characters, picked, isSmall, onToggleCard, onReady }: Props) {
+export default function GameBoard({ view, characters, picked, canPress, isSmall, onPressCard, onReady }: Props) {
   const { t } = useTranslation();
   const reducedMotion = useReducedMotion();
   const { width, height } = useWindowSize();
@@ -73,8 +74,8 @@ export default function GameBoard({ view, characters, picked, isSmall, onToggleC
     <BoardScene
       cards={cards}
       rivalCards={rivalCards}
-      clickable={view && view.phase !== "ended" ? ALL : NONE}
-      onToggleCard={onToggleCard}
+      clickable={view && view.phase !== "ended" && canPress ? ALL : NONE}
+      onToggleCard={onPressCard}
       highlighted={highlighted === -1 ? null : highlighted}
       turn={view && view.phase !== "choosing" && view.phase !== "ended" ? view.turn : null}
       view={!view ? "home" : view.phase === "choosing" ? "choose" : "game"}

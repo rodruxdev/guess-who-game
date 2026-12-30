@@ -40,7 +40,7 @@ export const boardOf = (page: Page) => page.getByRole("region", { name: "Board" 
 const canvasOf = (page: Page) => boardOf(page).locator("canvas");
 export const chatOf = (page: Page) => page.getByRole("region", { name: "Chat" });
 
-/** The scripted rival can answer this one about any character. */
+/** The simple rival can answer this one about any character. */
 export async function askSomething(page: Page): Promise<void> {
   await page.getByRole("textbox", { name: "Your question" }).fill("Is your character human?");
   await button(page, "Send").click();

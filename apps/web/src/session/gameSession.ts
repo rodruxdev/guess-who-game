@@ -1,287 +1,144 @@
-import { type Character, type CharacterSetAdapter, namesFor } from "@whox-that/core/characters";
-import {
-  applyPlayerAction,
-  CHARACTER_COUNT,
-  createGame,
-  createRematch,
-  type GameState,
-  RESUME_HOURS,
-  summarize,
-  viewFor,
-} from "@whox-that/core/game";
-import type { Rival } from "@whox-that/core/rival";
+import type { Character, CharacterSetAdapter } from "@whox-that/core/characters";
+import type { PlayerAction } from "@whox-that/core/game";
 import type { Language } from "@whox-that/core/shared";
-import { currentState, Draft, type SessionGame } from "./draft";
-import { createNextCards } from "./nextCards";
-import { loadPictures, withPictures } from "./pictures";
+import { type ConnectionOptions, createConnection, type SendReply, type Watched } from "./connection";
+import { createHomeCards } from "./homeCards";
 import { createPublisher } from "./publisher";
-import { createRivalTurn } from "./rivalTurn";
-import { createSaves, type SaveStorage } from "./savedGame";
-import type { ErrorReport, GameSession, SessionError, SessionSnapshot } from "./types";
+import { type Answer, createRequests, type Fetch, type Me, type RequestFailure } from "./requests";
+import type { ErrorReport } from "./types";
 
-const RESUME_WITHIN_MS = RESUME_HOURS * 60 * 60 * 1_000;
+/** The last request to enter a game. It is "no" again when the server gives the place. */
+export type Entering =
+  | { readonly status: "no" | "asking" }
+  | { readonly status: "refused"; readonly code: RequestFailure };
 
-export interface GameSessionOptions {
+/** Immutable: the same object until something changes. Without a `place`, the person is on the home screen. */
+export interface SessionSnapshot extends Watched {
+  /** Who the person is, and what they can go back to. Null until the server answers, each time that they go home. */
+  readonly me: Answer<Me> | null;
+  readonly entering: Entering;
+  /** Only decoration. Empty until they are there. */
+  readonly homeCards: readonly Character[];
+}
+
+export interface GameSessionOptions extends Pick<ConnectionOptions, "io"> {
+  /** Only for the cards of the home screen. */
   readonly adapter: CharacterSetAdapter;
-  readonly rival: Rival;
-  readonly language: Language;
   /** Numbers in [0, 1). Default: Math.random. */
   readonly random?: () => number;
-  /** Wall clock in milliseconds. Default: Date.now. */
-  readonly now?: () => number;
-  /** How long to wait for each reply of the rival. Default: 20 seconds. */
-  readonly rivalTimeLimitMs?: number;
-  /** Default: the browser's localStorage. */
-  readonly storage?: SaveStorage;
-  /** Told about every failure, also those the player doesn't notice. */
+  /** Default: the one of the browser. */
+  readonly fetch?: Fetch;
+  /** Told about every failure that is ours, also those that the person doesn't notice. */
   readonly onError?: (report: ErrorReport) => void;
 }
 
+const NOT_ENTERING: Entering = { status: "no" };
+
 /**
- * A game against the rival in this browser. It keeps the game, its life and its save,
- * and publishes the snapshots. `nextCards` and `rivalTurn` do their part and never
- * use each other.
+ * All that the screens know of the server. It decides nothing: it asks, and keeps the last that arrived.
+ * Works with React as `useSyncExternalStore(session.subscribe, session.getSnapshot)`.
  */
-export function createGameSession({
-  adapter,
-  rival,
-  random = Math.random,
-  now = Date.now,
-  rivalTimeLimitMs,
-  storage,
-  onError,
-  ...options
-}: GameSessionOptions): GameSession {
-  const report = (code: ErrorReport["code"]): void => {
+export function createGameSession({ adapter, random = Math.random, fetch, io, onError }: GameSessionOptions) {
+  const report = (failure: ErrorReport): void => {
     try {
-      onError?.({ code });
+      onError?.(failure);
     } catch {
       // The game matters more than the report, and there is nobody else to tell.
     }
   };
-  const saves = createSaves(storage, report);
-  let language = options.language;
-  /** Being played or already ended. */
-  let game: SessionGame | null = null;
-  /** The game that is about to start, until its cards are there. */
-  let loading: { readonly load: () => Promise<void>; readonly hasFailed: boolean } | null = null;
-  /** Changes when the game is left or replaced. */
-  let gameToken = {};
-
-  const nextCards = createNextCards({
+  const requests = createRequests(fetch);
+  const connection = createConnection({ report, io });
+  const homeCards = createHomeCards({
     adapter,
     random,
-    report,
-    onChange: () => {
-      if (!game) publish();
-    },
+    report: (code) => report({ code }),
+    onChange: () => publish(),
   });
-  const rivalTurn = createRivalTurn({
-    rival,
-    timeLimitMs: rivalTimeLimitMs,
-    now,
-    report,
-    table: {
-      getGame: () => game,
-      getLanguage: () => language,
-      commit,
-      publish: () => publish(),
-    },
-  });
-  const { subscribe, getSnapshot, publish } = createPublisher(createSnapshot);
+  let me: SessionSnapshot["me"] = null;
+  let entering = NOT_ENTERING;
+  /** Another one when the person goes home or away. The answers to the requests of before no longer matter. */
+  let visit = {};
 
-  function getStatus(): SessionSnapshot["status"] {
-    if (game) return game.state.phase === "ended" ? "ended" : "playing";
-    return loading ? "loading" : "idle";
-  }
+  const { subscribe, getSnapshot, publish } = createPublisher(
+    (): SessionSnapshot => ({ ...connection.getSnapshot(), me, entering, homeCards: homeCards.cards }),
+  );
+  connection.subscribe(publish);
 
-  function getError(): SessionError | null {
-    if (loading?.hasFailed) return { code: "load_failed", canRetry: true };
-    return rivalTurn.hasFailed ? { code: "rival_unavailable", canRetry: true } : null;
-  }
-
-  function createSnapshot(): SessionSnapshot {
-    const status = getStatus();
-    return {
-      status,
-      language,
-      characters: game?.characters ?? nextCards.characters,
-      view: game && viewFor(currentState(game, now()), "player"),
-      messages: game?.messages ?? [],
-      // The final check of the answers also uses the rival, but nobody waits for it.
-      rivalTyping: rivalTurn.isThinking && status === "playing",
-      error: getError(),
-      summary: game && summarize(game.state, rivalTurn.mismatches),
-      canResume: status === "idle" && saves.read() !== null,
-    };
-  }
-
-  /** Stores the new state of the game; the caller publishes it. */
-  function commit(next: SessionGame): void {
-    game = next;
-    const { state, ...rest } = next;
-    if (state.phase === "ended") {
-      saves.clear();
-      nextCards.drawAhead();
-      return;
-    }
-    saves.write({ ...rest, game: state, savedAt: now() });
-  }
-
-  /** Clears the table for another game. */
-  function closeGame(): void {
-    rivalTurn.stop();
-    gameToken = {};
-    game = null;
-    loading = null;
-  }
-
-  /** For cards and pictures: if they arrive after `closeGame`, they are ignored. */
-  function forThisGame<T>(receive: (loaded: T) => void): (loaded: T) => void {
-    const token = gameToken;
-    return (loaded) => {
-      if (token === gameToken) receive(loaded);
-    };
-  }
-
-  function showPictures(loaded: readonly Character[]): void {
-    if (!game) return;
-    const next = { ...game, characters: withPictures(game.characters, loaded) };
-    if (getStatus() === "playing") commit(next);
-    else game = next;
+  async function askMe(): Promise<void> {
+    const current = visit;
+    me = null;
+    publish();
+    const answer = await requests.getMe();
+    if (visit !== current) return;
+    me = answer;
     publish();
   }
 
-  function begin(previous: GameState | null): Promise<void> {
-    const messageNumber = game?.messageNumber ?? 0;
-    closeGame();
-    const load = (): Promise<void> => {
-      loading = { load, hasFailed: false };
-      publish();
-      return nextCards.draw().then(
-        forThisGame((deck) => {
-          const dealt = deck && deal(deck.characters, previous, messageNumber);
-          if (!dealt) {
-            loading = { load, hasFailed: true };
-            publish();
-            return;
-          }
-          loading = null;
-          commit(dealt);
-          nextCards.markAsTaken();
-          publish();
-          if (dealt.characters.some(({ pictureUrl }) => pictureUrl === null)) {
-            void deck.pictures.then(forThisGame(() => showPictures(deck.characters)));
-          }
-        }),
-      );
-    };
-    return load();
-  }
-
-  /** A new game where the rival has already chosen. Null if it can't be made with these cards. */
-  function deal(
-    characters: readonly Character[],
-    previous: GameState | null,
-    messageNumber: number,
-  ): SessionGame | null {
-    try {
-      const cast = { characters: characters.map(({ id }) => id), names: namesFor(characters) };
-      const state = previous
-        ? createRematch(previous, random, cast)
-        : createGame({ ...cast, mode: "ai", aiSide: "rival" }, random);
-      const fresh = { characters, state, pending: null, messages: [], messageNumber };
-      const character = cast.characters[Math.floor(random() * CHARACTER_COUNT)] ?? "";
-      return new Draft(fresh, now()).do("rival", { type: "choose", character }).result;
-    } catch {
-      report("cards_not_loaded");
-      return null;
-    }
+  /** Only closes the connection. The game waits in the server, because this isn't the message `leave`. */
+  function stop(): void {
+    visit = {};
+    me = null;
+    entering = NOT_ENTERING;
+    connection.stop();
   }
 
   return {
+    /** For everything that changes in `getSnapshot`. Returns how to stop listening. */
     subscribe,
     getSnapshot,
-    prepare: () => nextCards.prepare(),
-    start: () => begin(null),
+    stop,
 
-    resume() {
-      if (getStatus() !== "idle") return false;
-      const saved = saves.read();
-      if (!saved) {
-        publish();
-        return false;
-      }
-      const { savedAt, characters, game: state, pending, messages, messageNumber } = saved;
-      const restored = { characters, state, pending, messages, messageNumber };
-      try {
-        currentState(restored, now());
-      } catch {
-        report("save_not_read");
-        saves.clear();
-        publish();
-        return false;
-      }
-      if (now() - savedAt > RESUME_WITHIN_MS) {
-        const draft = new Draft(restored, now()).hold(null);
-        commit(draft.do("player", { type: "abandon" }).result);
-      } else {
-        game = restored;
-      }
+    /** Stops too, and asks who the person is and what they can go back to. */
+    goHome(this: void): void {
+      stop();
+      void homeCards.draw();
+      void askMe();
+    },
+
+    /** Starts a game, and an unfinished one ends as a loss. After the end of a game, the other side starts. */
+    async newGame(this: void, language: Language): Promise<void> {
+      if (entering.status === "asking") return;
+      const current = visit;
+      entering = { status: "asking" };
       publish();
-      rivalTurn.run();
-      // The save already has most of them, and their source is a free service.
-      const missing = characters.filter(({ pictureUrl }) => pictureUrl === null);
-      if (missing.length > 0) void loadPictures(adapter, missing, report, forThisGame(showPictures));
-      return true;
-    },
-
-    act(action) {
-      if (!game || getStatus() !== "playing") {
-        return { ok: false, rejection: { code: "game_ended" } };
+      const previousGameId = connection.getSnapshot().game?.id;
+      const answer = await requests.newGame({ opponent: "simple", language, previousGameId });
+      if (visit !== current) return;
+      if (answer.ok) {
+        entering = NOT_ENTERING;
+        connection.watch(answer.value);
+        return;
       }
-      const current = currentState(game, now());
-      const attempt = applyPlayerAction(current, "player", action, { now: now() });
-      if (!attempt.ok) return { ok: false, rejection: attempt.rejection };
-
-      const draft = new Draft(game, now()).showPlayer(action);
-      const isMessage =
-        action.type === "ask" || action.type === "answer" || action.type === "requestBetter";
-      // The rival decides first whether a message is valid, unless it used up the limit.
-      if (isMessage && attempt.state.phase !== "ended") draft.hold(action);
-      else draft.do("player", action);
-      if (draft.result.state.phase === "ended") {
-        rivalTurn.stop();
-        draft.hold(null);
-      }
-      commit(draft.result);
+      const { code } = answer;
+      entering = { status: "refused", code };
       publish();
-      rivalTurn.run();
-      return { ok: true };
+      if (code === "invalid_request") report({ code });
+      // The server may have started it anyway, and then the person can go back to it.
+      if (code === "unreachable") void askMe();
     },
 
-    retry() {
-      if (loading?.hasFailed) void loading.load();
-      else rivalTurn.retry();
+    /** Goes back to what `me` says. */
+    resume(this: void): void {
+      const returnTo = me?.ok ? me.value.returnTo : null;
+      if (!returnTo) return;
+      entering = NOT_ENTERING;
+      connection.watch(returnTo);
     },
 
-    rematch() {
-      if (!game || getStatus() !== "ended") {
-        return Promise.reject(new Error("The previous game is still being played"));
-      }
-      return begin(game.state);
-    },
+    /** For a rival that has stopped, and to take the game back from another browser. */
+    watchAgain: connection.watchAgain,
 
-    leave() {
-      closeGame();
-      publish();
-      nextCards.drawAhead();
-    },
-
-    setLanguage(next) {
-      if (next === language) return;
-      language = next;
-      publish();
+    /** Never fails: it gives a code. What changed arrives in `game`, before the reply or after it. */
+    async act(this: void, action: PlayerAction): Promise<SendReply> {
+      const reply = await connection.send("act", { action });
+      if (reply.ok) return reply;
+      const { code } = reply.error;
+      if (code === "invalid_request" || code === "not_watching") report({ code });
+      // Then `closed` says it too.
+      if (code === "game_not_found") connection.watchAgain();
+      return reply;
     },
   };
 }
+
+export type GameSession = ReturnType<typeof createGameSession>;

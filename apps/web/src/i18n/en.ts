@@ -12,15 +12,17 @@ export const en = {
     rival: "Rival's board: {{up}} of {{total}} cards up",
     up: "Up",
     down: "Down",
-    failed: "The board didn't load. Your game is saved in this browser.",
+    failed: "The board didn't load. Your game is kept.",
     reload: "Reload the page",
   },
   home: {
     pitch: "Choose a character, ask good questions and find your rival's before they find yours.",
-    playAi: "Play against the AI",
-    playAiNote: "For now, the rival follows a script. It is not a real AI yet.",
+    playSimple: "Play against the simple rival",
+    playSimpleNote: "It isn't an AI. It understands questions about looks, home, abilities and similar facts.",
+    asking: "Looking for an unfinished game…",
+    entering: "Getting the cards ready…",
     continue: "Continue game",
-    continueNote: "You have an unfinished game in this browser.",
+    continueNote: "You have an unfinished game.",
     friend: "Play with a friend",
     codeLabel: "Room code",
     codePlaceholder: "For example, 7KD2",
@@ -33,14 +35,14 @@ export const en = {
   },
   soon: {
     title: "Coming soon",
-    friend: "Games with friends are not ready yet. For now, you can play against the scripted rival.",
-    code: "Rooms are not ready yet, so this code can't be used. For now, you can play against the scripted rival.",
-    signIn: "Accounts are not ready yet. You can play without one, and your game stays in this browser.",
+    friend: "Games with friends are not ready yet. For now, you can play against the simple rival.",
+    code: "Rooms are not ready yet, so this code can't be used. For now, you can play against the simple rival.",
+    signIn: "Accounts are not ready yet. You can play without one.",
   },
   replace: {
     title: "Start a new game?",
-    text: "You have an unfinished game. Starting a new one deletes it.",
-    confirm: "Delete it and start",
+    text: "You have an unfinished game. If you start another one, you lose it.",
+    confirm: "Start another one",
   },
   choose: {
     title: "Choose your character",
@@ -50,12 +52,14 @@ export const en = {
     yourPick: "Your choice",
     random: "Choose for me",
     confirm: "Play with this character",
-    loading: "Getting the cards ready…",
-    failedTitle: "The cards didn't load",
-    failedText: "Check your connection and try again.",
   },
   game: {
-    title: "Your game against the scripted rival",
+    /** For each kind of rival. */
+    title: {
+      simple: "Your game against the simple rival",
+      ai: "Your game against the AI",
+      person: "Your game with a friend",
+    },
     yourTurn: "Your turn",
     rivalTurn: "Rival's turn",
     chat: "Chat",
@@ -134,8 +138,31 @@ export const en = {
   error: {
     namesOwn: "Don't name your character. Describe it another way.",
     guessNeeded: "A question that names a character counts as a guess.",
-    refused: "That can't be sent now. Check whose turn it is.",
     tooLong: "That message is too long. Make it shorter.",
+    movedOn: "The game has already moved on.",
+    notPossible: "That isn't possible now.",
+    tooFast: "You are going too fast. Wait a moment.",
+    tooManyTries: "Too many tries. Wait some minutes.",
+    full: "There are too many games now. Wait some minutes.",
+    server: "The server has a problem. Try again in a moment.",
+    unreachable: "The server doesn't answer. Check your connection.",
+    ours: "Something went wrong. Reload the page and try again.",
+  },
+  connection: {
+    lost: "There is no connection. Trying again…",
+  },
+  /** The pages for when a game can't go on here. */
+  otherPlace: {
+    title: "You opened the game in another place",
+    text: "If you play here, the other one stops. Your game is kept.",
+  },
+  gameLost: {
+    title: "This game no longer exists",
+    text: "The server lost this game because of a failure. We are sorry.",
+  },
+  newVersion: {
+    title: "There is a new version of the game",
+    text: "Your game is kept. If you see this again after reloading, try again in some minutes.",
   },
   otherTab: {
     title: "The game is open in another tab",
@@ -144,8 +171,7 @@ export const en = {
   },
   crash: {
     title: "Something went wrong",
-    text: "The game stopped working. Reload the page to go on.",
-    saved: "Your unfinished game is kept in this browser. After reloading, choose “Continue game”.",
+    text: "The game stopped working. Reload the page to go on. An unfinished game is kept.",
   },
   surrenderOffer:
     "You have answered \"I don't know\" {{count}} times. At {{limit}}, the game ends in a draw. You can also surrender.",
@@ -166,7 +192,7 @@ export const en = {
   },
   leave: {
     title: "Leave the game?",
-    text: "You can continue it in this browser within {{hours}} hours. After that, it counts as a loss.",
+    text: "You can continue it within {{hours}} hours. After that, it counts as a loss.",
     confirm: "Leave",
     stay: "Keep playing",
   },
@@ -218,7 +244,7 @@ export const en = {
       winLeft: "The rival left the game.",
       loseGuess: "The rival found your character first.",
       loseSurrender: "You surrendered.",
-      loseLeft: "The game waited for more than {{hours}} hours, so it counts as a loss.",
+      loseLeft: "The game was left, so it counts as a loss.",
       drawUnknownYou: "You answered \"I don't know\" {{times}} times.",
       drawUnknownRival: "The rival answered \"I don't know\" {{times}} times.",
       drawNoCards: "The rival didn't lower any cards for {{turns}} of its turns in a row.",

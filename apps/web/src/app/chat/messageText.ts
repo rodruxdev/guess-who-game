@@ -1,27 +1,24 @@
 import type { TFunction } from "i18next";
 import { MAX_INVALID_MESSAGES } from "@whox-that/core/game";
-import type { ChatMessage } from "../../session";
+import type { ChatMessage } from "@whox-that/core/protocol";
 
 /** The text of a message in the player's language. */
 export function messageText(t: TFunction, message: ChatMessage): string {
   if ("text" in message) return message.text;
-  const { key, params } = message;
-  const isMine = params.side === "player";
-  switch (key) {
+  switch (message.key) {
     case "event.turnStarted":
-      return t(isMine ? "chat.yourTurn" : "chat.rivalTurn");
+      return t(message.params.side === "player" ? "chat.yourTurn" : "chat.rivalTurn");
     case "event.guessed": {
-      const name = String(params.character);
-      if (isMine) return t(params.correct ? "chat.youGuessedRight" : "chat.youGuessedWrong", { name });
-      return t(params.correct ? "chat.rivalGuessedRight" : "chat.rivalGuessedWrong", { name });
+      const { side, character: name, correct } = message.params;
+      if (side === "player") return t(correct ? "chat.youGuessedRight" : "chat.youGuessedWrong", { name });
+      return t(correct ? "chat.rivalGuessedRight" : "chat.rivalGuessedWrong", { name });
     }
     case "event.rivalMovedCards": {
-      const lowered = Number(params.lowered);
-      const raised = Number(params.raised);
+      const { lowered, raised, upCount } = message.params;
       return [
         lowered > 0 ? t("chat.lowered", { count: lowered }) : "",
         raised > 0 ? t("chat.raised", { count: raised }) : "",
-        t("chat.left", { count: Number(params.upCount) }),
+        t("chat.left", { count: upCount }),
       ]
         .filter(Boolean)
         .join(" ");
@@ -29,10 +26,10 @@ export function messageText(t: TFunction, message: ChatMessage): string {
     case "event.ended":
       return t("chat.ended");
     case "chat.invalidMessage":
-      return t(key, { limit: t(`numberWord.${MAX_INVALID_MESSAGES}`) });
+      return t(message.key, { limit: t(`numberWord.${MAX_INVALID_MESSAGES}`) });
     case "chat.dontKnow":
     case "chat.requestBetter":
     case "chat.askToClarify":
-      return t(key);
+      return t(message.key);
   }
 }

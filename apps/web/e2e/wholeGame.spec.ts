@@ -10,7 +10,7 @@ test("plays a whole game with the keyboard and starts another one", async ({ pag
   const ending = page.getByRole("heading", { name: /^(You win|You lose|It's a draw)$/ });
   const dialog = page.getByRole("dialog", { name: "Make a guess" });
   await page.goto("./");
-  await button(page, "Play against the AI").press("Enter");
+  await button(page, "Play against the simple rival").press("Enter");
   await button(page, "Choose for me").press("Enter");
   await button(page, "Play with this character").press("Enter");
 
@@ -28,7 +28,8 @@ test("plays a whole game with the keyboard and starts another one", async ({ pag
       if (guesses === 0) await expectAccessible(page);
       guesses++;
       await dialog.getByRole("button", { name: /^Guess / }).press("Enter");
-      await expect(dialog).toBeHidden();
+      // Until the server ends the turn, or the game.
+      await expect(guess).toBeHidden();
     }
     await expect(guess.or(yes).or(ending)).toBeVisible();
   }

@@ -6,11 +6,15 @@ import type { GameSession } from "../session";
 import type { Language } from "@whox-that/core/shared";
 import { BoardArea } from "./board/BoardArea";
 import { ChooseScreen } from "./ChooseScreen";
+import { ClosedPage } from "./ClosedPage";
 import { EndingScreen } from "./EndingScreen";
 import { GameScreen } from "./GameScreen";
 import { HomeScreen } from "./HomeScreen";
 import { useSmallScreen } from "./hooks";
+import { refusalKey } from "./refusals";
 import { APP_TITLE } from "./title";
+import { NOTICE_ID } from "./ui/SendButton";
+import { useActions } from "./useActions";
 
 type Screen = "home" | "choose" | "game" | "ending";
 
@@ -30,20 +34,38 @@ interface Props {
 
 export function GameApp({ session, i18n }: Props) {
   const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot);
-  const { status, view, characters, language, summary } = snapshot;
-  const isSmall = useSmallScreen();
-  const [picked, setPicked] = useState<string | null>(null);
-  const [isChatOpen, setChatOpen] = useState(false);
+  const { place, connection, closed, me, entering, homeCards } = snapshot;
+  // After "Play again", the game that has ended stays on the screen until the next one arrives.
+  const [last, setLast] = useState(snapshot.game);
+  const game = snapshot.game ?? (place === null ? null : last);
+  if (game !== last) setLast(game);
 
-  const screen: Screen =
-    status === "idle"
-      ? "home"
-      : status === "ended"
-        ? "ending"
-        : status === "loading" || view?.phase === "choosing"
-          ? "choose"
-          : "game";
-  const isChoosing = view?.phase === "choosing";
+  const [language, setLanguage] = useState(i18n.language as Language);
+  const isSmall = useSmallScreen();
+  const { act, isSending, error, forgetError } = useActions(session, game);
+  // Both have the id of their game, because nothing chosen or opened in one stays for the next.
+  const [pick, setPick] = useState({ gameId: "", character: "" });
+  const [chatOpenIn, setChatOpenIn] = useState("");
+
+  const view = game?.view ?? null;
+  const screen: Screen = !view
+    ? "home"
+    : view.phase === "ended"
+      ? "ending"
+      : view.phase === "choosing"
+        ? "choose"
+        : "game";
+  const picked = screen === "choose" && pick.gameId === game?.id ? pick.character : null;
+  const isChatOpen = chatOpenIn === game?.id;
+  const isEntering = entering.status === "asking" || (place !== null && snapshot.game === null);
+  const isBlocked = isSending || connection !== "connected";
+  const isLost = connection === "lost";
+  /** Next to the buttons that enter a game. */
+  const entryError =
+    entering.status === "refused" ? refusalKey(entering) : isEntering && isLost ? "connection.lost" : null;
+  /** Over the board. The error is also in the chat, but on a small screen the chat may be closed. */
+  const isErrorHidden = screen === "game" && isSmall && !isChatOpen;
+  const notice = isEntering ? null : isLost ? "connection.lost" : isErrorHidden ? error : null;
 
   useEffect(() => {
     document.title = APP_TITLE;
@@ -51,9 +73,9 @@ export function GameApp({ session, i18n }: Props) {
   }, [language]);
 
   useEffect(() => {
-    session.prepare();
-    // Another tab may be playing now, so this one must not go on with the rival or the save.
-    return session.leave;
+    session.goHome();
+    // Another tab may be playing now, so this one must not take the game back.
+    return session.stop;
   }, [session]);
 
   const page = useRef<HTMLDivElement>(null);
@@ -66,24 +88,32 @@ export function GameApp({ session, i18n }: Props) {
 
   const changeLanguage = (next: Language) => {
     void i18n.changeLanguage(next);
-    session.setLanguage(next);
+    setLanguage(next);
     rememberLanguage(next);
   };
-  /** Nothing chosen or opened in one game stays for the next. */
-  const enter = (open: () => unknown) => {
-    setPicked(null);
-    setChatOpen(false);
-    open();
-  };
-  const toggleCard = (position: number) => {
+  const pickCharacter = (character: string) => setPick({ gameId: game?.id ?? "", character });
+  const pressCard = (position: number) => {
     const card = view?.own.cards[position];
     if (!card) return;
-    if (isChoosing) setPicked(card.character);
-    else session.act({ type: "setCard", position, down: !card.down });
+    if (screen === "choose") pickCharacter(card.character);
+    else void act({ type: "setCard", position, down: !card.down });
   };
+  const newGame = () => void session.newGame(language);
+
+  // The final screen needs nothing else from the server.
+  if (closed !== null && snapshot.game?.view.phase !== "ended") {
+    return (
+      <I18nextProvider i18n={i18n}>
+        <ClosedPage reason={closed} language={language} onPlayHere={session.watchAgain} onHome={session.goHome} />
+      </I18nextProvider>
+    );
+  }
 
   return (
     <I18nextProvider i18n={i18n}>
+      <p id={NOTICE_ID} aria-live="polite" className="sr-only">
+        {notice && i18n.t(notice)}
+      </p>
       <div
         ref={page}
         className={`grid grid-cols-[minmax(0,1fr)_clamp(360px,33vw,470px)] grid-rows-1 bg-paper ${LAYOUTS[screen]}`}
@@ -97,49 +127,60 @@ export function GameApp({ session, i18n }: Props) {
                 : ""
           }
           isCovered={isSmall && isChatOpen}
+          notice={notice}
           view={view}
-          characters={characters}
-          picked={isChoosing ? picked : null}
+          characters={game?.characters ?? homeCards}
+          picked={picked}
+          canPress={screen === "choose" ? !isSending : connection === "connected"}
           isSmall={isSmall}
-          onToggleCard={toggleCard}
+          onPressCard={pressCard}
         />
         {screen === "home" && (
           <HomeScreen
             language={language}
-            canResume={snapshot.canResume}
+            me={me}
+            isEntering={isEntering}
+            error={entryError}
             onLanguage={changeLanguage}
-            onStart={() => enter(() => void session.start())}
-            onResume={() => enter(session.resume)}
+            onNewGame={newGame}
+            onResume={session.resume}
+            onAskAgain={session.goHome}
           />
         )}
-        {screen === "choose" && (
+        {screen === "choose" && game && (
           <ChooseScreen
-            characters={isChoosing ? characters : []}
+            characters={game.characters}
             picked={picked}
-            hasFailed={snapshot.error !== null}
-            onPick={setPicked}
-            onConfirm={(character) => enter(() => session.act({ type: "choose", character }))}
-            onRetry={session.retry}
-            onHome={() => enter(session.leave)}
+            isBlocked={isBlocked}
+            error={error}
+            onPick={pickCharacter}
+            onConfirm={(character) => void act({ type: "choose", character })}
+            onHome={session.goHome}
           />
         )}
-        {screen === "game" && view && (
+        {screen === "game" && game && (
           <GameScreen
-            session={session}
-            snapshot={snapshot}
-            view={view}
+            game={game}
             isSmall={isSmall}
             isChatOpen={isChatOpen}
-            onChatOpen={setChatOpen}
+            isBlocked={isBlocked}
+            isLost={isLost}
+            error={error}
+            onAct={act}
+            onForgetError={forgetError}
+            onChatOpen={(isOpen) => setChatOpenIn(isOpen ? game.id : "")}
+            onTryAgain={session.watchAgain}
+            onLeave={session.goHome}
           />
         )}
-        {screen === "ending" && view && summary && (
+        {screen === "ending" && game?.summary && (
           <EndingScreen
-            summary={summary}
-            view={view}
-            characters={characters}
-            onAgain={() => enter(() => void session.rematch())}
-            onHome={() => enter(session.leave)}
+            game={game}
+            summary={game.summary}
+            isEntering={isEntering}
+            error={entryError}
+            onAgain={newGame}
+            onHome={session.goHome}
           />
         )}
       </div>

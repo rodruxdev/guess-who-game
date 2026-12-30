@@ -140,6 +140,15 @@ export function createConnection({ report, io = openWithSocketIo }: ConnectionOp
     if (socket.connected) tryingAgain = setTimeout(() => void ask(place), TRY_AGAIN_MS);
   }
 
+  /** Asks for this place now, or when the connection opens. */
+  function start(place: Place): void {
+    forgetTheAsked();
+    change({ place, connection: "connecting", closed: null });
+    if (socket.connected) void ask(place);
+    // One that is already trying asks by itself when it connects.
+    else if (!socket.active) socket.connect();
+  }
+
   function receive<T>(name: keyof typeof toBrowserSchemas, schema: z.ZodType<T>, handle: (message: T) => void): void {
     socket.on(name, (sent) => {
       if (now.connection === "none") return;
@@ -190,12 +199,13 @@ export function createConnection({ report, io = openWithSocketIo }: ConnectionOp
      * without its cookie the server refuses the connection.
      */
     watch(this: void, place: Place): void {
-      forgetTheAsked();
       now = NOTHING;
-      change({ place, connection: "connecting" });
-      if (socket.connected) void ask(place);
-      // One that is already trying asks by itself when it connects.
-      else if (!socket.active) socket.connect();
+      start(place);
+    },
+
+    /** Asks for the same place again, also after `closed`. What had arrived stays until the next message. */
+    watchAgain(this: void): void {
+      if (now.place) start(now.place);
     },
 
     /**

@@ -6,7 +6,7 @@ import { useOnlyTab } from "./useOnlyTab";
 
 /**
  * Shows the game in one tab of the browser. The others say so and offer to play there instead,
- * because two games at once would overwrite the only save.
+ * because the server only talks to the last one that connected.
  */
 export function OneTab({ children }: { children: ReactNode }) {
   const { place, playHere } = useOnlyTab();

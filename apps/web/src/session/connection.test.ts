@@ -104,6 +104,24 @@ describe("the connection", () => {
     expect(sent()).toEqual([watchOf(ROOM)]);
   });
 
+  it("asks for the same place again without losing what had arrived", async () => {
+    const { watchAgain, getSnapshot } = await watching(GAME);
+    const game = gameMessage({ version: 7 });
+    socket.receive("game", game);
+    watchAgain();
+    expect(getSnapshot()).toMatchObject({ place: GAME, connection: "connecting", game });
+    expect(sent()).toEqual([watchOf(GAME), watchOf(GAME)]);
+    socket.receive("game", gameMessage({ version: 6 }));
+    expect(getSnapshot().game).toEqual(game);
+    await reply(OK);
+    expect(getSnapshot().connection).toBe("connected");
+  });
+
+  it("has nothing to ask again without a place", () => {
+    newConnection().watchAgain();
+    expect(socket.attempts).toBe(0);
+  });
+
   it("closes with stop, without the message that loses the game, and can open again", async () => {
     const { stop, watch, getSnapshot } = await watching(GAME);
     stop();
@@ -383,11 +401,11 @@ describe("the message closed", () => {
     },
   );
 
-  it("with opened_elsewhere cuts the connection, and only another watch connects", async () => {
-    const { getSnapshot, watch } = await watching(GAME);
+  it("with opened_elsewhere cuts the connection, and only watchAgain connects", async () => {
+    const { getSnapshot, watchAgain } = await watching(GAME);
     socket.receive("closed", { reason: "opened_elsewhere" });
     expect(socket.active).toBe(false);
-    watch(GAME);
+    watchAgain();
     expect(socket.attempts).toBe(2);
     expect(getSnapshot()).toMatchObject({ connection: "connecting", closed: null });
     // Also before the reply to `watch`, because it is about the person and not about the place.

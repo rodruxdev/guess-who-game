@@ -16,8 +16,8 @@ export function Button({ look, className = "", ...props }: Props) {
     <button
       type="button"
       {...props}
-      className={`min-h-11 min-w-11 rounded-md py-2 leading-tight transition-colors disabled:border-line disabled:bg-mist disabled:text-muted ${
-        props.disabled ? "" : hover
+      className={`min-h-11 min-w-11 rounded-md py-2 leading-tight transition-colors disabled:border-line disabled:bg-mist disabled:text-muted aria-disabled:border-line aria-disabled:bg-mist aria-disabled:text-muted ${
+        props.disabled || props["aria-disabled"] ? "" : hover
       } ${LOOKS[look]} ${className}`}
     />
   );

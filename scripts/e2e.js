@@ -1,8 +1,9 @@
 /**
- * `npm run test:e2e`: the browser tests, without taking over the computer.
+ * `npm run test:e2e`: the browser tests, without taking over the computer. with-stores.js gives them a Redis and a
+ * SQLite of their own, and removes both afterwards.
  *
  * Without a graphics card, Chromium draws the 3D board with every core it finds. Here the
- * build, the server and the browser share a few slow cores, a low priority and a memory cap.
+ * builds, the servers and the browser share a few slow cores, a low priority and a memory cap.
  * It uses the limits that this computer has and says which ones are missing.
  * Extra arguments go to Playwright: `npm run test:e2e -- phone`. Only the number of browsers is fixed.
  */

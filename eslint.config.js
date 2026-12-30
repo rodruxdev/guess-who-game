@@ -53,18 +53,18 @@ const BROWSER_ONLY = [
   "navigator",
   "sessionStorage",
 ];
-const noBrowser = (except) => ({
+const NO_BROWSER = {
   "no-restricted-globals": [
     "error",
     {
-      globals: BROWSER_ONLY.filter((name) => name !== except).map((name) => ({
+      globals: BROWSER_ONLY.map((name) => ({
         name,
         message: "Receive it as a parameter, or move the code that needs a browser to app or scene.",
       })),
       checkGlobalObject: true,
     },
   ],
-});
+};
 
 /* packages/core */
 
@@ -85,6 +85,9 @@ const coreBorder = (folder, allowed, message) =>
 const ENTRIES = ["[^./][^/]*", "scene/light"];
 const USE_ENTRIES =
   "Import the folder itself, such as '../session' or '@whox-that/core/game', and export what you need from its index (or from scene/light).";
+
+/** The rival plays on the server. Only tests can import its helpers. */
+const WEB_CORE_FOLDERS = CORE_FOLDERS.filter((folder) => folder !== "rival");
 
 const SCENE_GROUPS = ["flat", "engine", "paint", "symbols"];
 const USE_LATER_GROUP =
@@ -158,7 +161,7 @@ const aloneBorder = (folder, allowed, message, libraries = []) =>
   });
 
 const borders = [
-  { files: ["packages/core/**/*.{ts,tsx}"], rules: { ...restrict(CORE_RULES), ...noBrowser() } },
+  { files: ["packages/core/**/*.{ts,tsx}"], rules: { ...restrict(CORE_RULES), ...NO_BROWSER } },
   coreBorder("shared", [], "Move code that needs another folder out of shared, into the folder that uses it."),
   coreBorder("game", ["shared"], "The rules only import '../shared': pass them the value from who uses them."),
   coreBorder("characters", ["shared"], "The characters only import '../shared': do the rest where they are used."),
@@ -175,17 +178,17 @@ const borders = [
 
   {
     files: ["apps/web/**/*.{ts,tsx}"],
-    rules: restrict([...fromCore(CORE_FOLDERS, USE_ENTRIES), ONLY_IN_SESSION]),
+    rules: restrict([...fromCore(WEB_CORE_FOLDERS, USE_ENTRIES), ONLY_IN_SESSION]),
   },
   {
     files: ["apps/web/src/*.{ts,tsx}"],
     rules: restrict([
       { regex: `^\\./(?!(${ENTRIES.join("|")})$)`, message: USE_ENTRIES },
-      ...fromCore(CORE_FOLDERS, USE_ENTRIES),
+      ...fromCore(WEB_CORE_FOLDERS, USE_ENTRIES),
       ONLY_IN_SESSION,
     ]),
   },
-  webBorder("app", ENTRIES, CORE_FOLDERS, USE_ENTRIES),
+  webBorder("app", ENTRIES, WEB_CORE_FOLDERS, USE_ENTRIES),
   webBorder("i18n", [], ["shared"], "The texts only import '@whox-that/core/shared': pass them values from app."),
   webBorder("scene", [], [], "The scene knows no other folder: pass what it needs from app, in its props."),
   SCENE_GROUPS.map((group, index) =>
@@ -196,10 +199,8 @@ const borders = [
       () => [...fromCore([], USE_LATER_GROUP), ONLY_IN_SESSION],
     ),
   ),
-  webBorder("session", [], CORE_FOLDERS, "The session only imports the core: do the rest in app.", [NO_SCREEN]),
-  { files: ["apps/web/src/session/**/*.{ts,tsx}"], rules: noBrowser() },
-  // The default place of the saves.
-  { files: ["apps/web/src/session/savedGame.ts"], rules: noBrowser("localStorage") },
+  webBorder("session", [], WEB_CORE_FOLDERS, "The session only imports the core: do the rest in app.", [NO_SCREEN]),
+  { files: ["apps/web/src/session/**/*.{ts,tsx}"], rules: NO_BROWSER },
 
   { files: ["apps/server/**/*.ts"], languageOptions: { globals: globals.node } },
   { files: ["apps/server/**/*.ts"], rules: restrict([...fromCore(CORE_FOLDERS, USE_INDEX), ...LIBRARIES]) },

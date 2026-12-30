@@ -19,7 +19,7 @@ test("plays on a phone and goes on after a reload and in another tab", async ({ 
   const openChat = button(page, /^(Ask a question|Answer the rival|Open the chat|Read the answer)/);
   const cardsUp = page.getByText("You: 23 up").filter({ visible: true });
   await page.goto("./");
-  await button(page, "Play against the AI").tap();
+  await button(page, "Play against the simple rival").tap();
   await button(page, "Choose for me").tap();
   await button(page, "Play with this character").tap();
 

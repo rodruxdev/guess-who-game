@@ -2,12 +2,16 @@ import { type KeyboardEvent, useId } from "react";
 import { useTranslation } from "react-i18next";
 import { MAX_MESSAGE_LENGTH } from "@whox-that/core/game";
 import { type Step, writingAt } from "../step";
+import type { ErrorKey } from "../refusals";
 import { ArrowUp } from "../ui/icons";
+import { NOTICE_ID } from "../ui/SendButton";
 
 interface Props {
   step: Step;
   draft: string;
-  error: string | null;
+  error: ErrorKey | null;
+  /** Nothing can be sent now, but the person can go on writing. */
+  isBlocked: boolean;
   onDraft: (text: string) => void;
   onSend: () => void;
 }
@@ -28,11 +32,15 @@ const PLACEHOLDERS = {
   failed: "field.failed",
 } as const satisfies Record<Step, string>;
 
-export function Composer({ step, draft, error, onDraft, onSend }: Props) {
+export function Composer({ step, draft, error: refusal, isBlocked, onDraft, onSend }: Props) {
   const { t } = useTranslation();
+  // Some keyboards on phones go past the limit of the field.
+  const isTooLong = draft.trim().length > MAX_MESSAGE_LENGTH;
+  const error = isTooLong ? "error.tooLong" : refusal;
   const errorId = useId();
   const writing = writingAt(step);
-  const canSend = writing !== null && draft.trim() !== "";
+  const isReady = writing !== null && draft.trim() !== "" && !isTooLong;
+  const canSend = isReady && !isBlocked;
   const onKeyDown = (event: KeyboardEvent) => {
     // While an input method is composing, Enter only confirms the word.
     if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
@@ -49,7 +57,7 @@ export function Composer({ step, draft, error, onDraft, onSend }: Props) {
       }}
     >
       <p id={errorId} role="alert" className="mb-1.5 text-[15px] text-error empty:hidden">
-        {error}
+        {error && t(error)}
       </p>
       <div className="relative">
         <textarea
@@ -71,8 +79,10 @@ export function Composer({ step, draft, error, onDraft, onSend }: Props) {
         <button
           type="submit"
           aria-label={t("action.send")}
-          disabled={!canSend}
-          className="absolute right-1.5 bottom-1.5 grid size-11 place-items-center rounded-[5px] bg-blue text-white transition-colors enabled:hover:bg-ink disabled:bg-mist disabled:text-hint"
+          disabled={!isReady}
+          aria-disabled={isBlocked || undefined}
+          aria-describedby={isBlocked ? NOTICE_ID : undefined}
+          className="absolute right-1.5 bottom-1.5 grid size-11 place-items-center rounded-[5px] bg-blue text-white transition-colors not-aria-disabled:enabled:hover:bg-ink disabled:bg-mist disabled:text-hint aria-disabled:bg-mist aria-disabled:text-hint"
         >
           <ArrowUp className="size-5.5" />
         </button>
