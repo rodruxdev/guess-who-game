@@ -14,7 +14,8 @@ export function createServers(redis: Client) {
 
   function renew() {
     clearTimeout(next);
-    next = setTimeout(renew, RENEW_MS);
+    // It must not keep the process running by itself.
+    next = setTimeout(renew, RENEW_MS).unref();
     redis.set(serverKey(id), "", { expiration: { type: "EX", value: ALIVE_SECONDS } }).catch(() => {
       // Without Redis. It is repeated when it comes back.
     });

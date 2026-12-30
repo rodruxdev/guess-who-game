@@ -4,6 +4,7 @@ import type { Games, Place } from "../games";
 import type { Players } from "../players";
 import type { Rooms } from "../rooms";
 import { sendError } from "./errors";
+import { logFailure } from "./logs";
 
 interface GamesOptions {
   readonly games: Games;
@@ -52,7 +53,10 @@ export function addGames(app: FastifyInstance, { games, rooms, players }: GamesO
     const former = await placeOf(person.id);
     const place = await open(person.id);
     if (typeof place === "string") return sendError(reply, place);
-    if (former && former.id !== place.id) await leave(person.id, former);
+    if (former && former.id !== place.id) {
+      // They are already in the new one, so this isn't an error for them. The former one ends by its time.
+      await leave(person.id, former).catch((error: Error) => logFailure(error, request));
+    }
     return reply.header("set-cookie", setCookie).send(toBrowser(place));
   }
 

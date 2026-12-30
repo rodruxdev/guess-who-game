@@ -1,7 +1,7 @@
 import { errorBodySchema, gamePlaceSchema, meSchema, roomPlaceSchema } from "@whox-that/core/protocol";
 import { CAST } from "@whox-that/core/rival/testing";
 import type { InjectOptions } from "fastify";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Place } from "../games";
 import { MemoryStore, newGames, seen } from "../games/testing";
 import { createGuests } from "../players";
@@ -269,6 +269,19 @@ describe("a person who enters another place", () => {
     expect(await app.returnTo(cookies[0])).toEqual({ roomCode: code });
     expect((await app.rooms.messagesFor(app.idOf(cookies[0]), code))?.room.state).toBe("playing");
     expect(await app.returnTo(cookieOf(game))).toEqual(game.json());
+  });
+
+  it("gets the new one although leaving the former one fails", async () => {
+    const { rooms, lines, create, post, returnTo } = start();
+    const cookie = cookieOf(await create(NEW_ROOM));
+    vi.spyOn(rooms, "leave").mockRejectedValue(new Error("SECRET"));
+
+    const response = await post(NEW, { cookie });
+
+    expect(response.statusCode).toBe(200);
+    expect(await returnTo(cookie)).toEqual(gamePlaceSchema.parse(response.json()));
+    expect(lines.join("")).toContain("The server failed");
+    expect(lines.join("")).not.toContain("SECRET");
   });
 
   it("goes on in the same room by joining it again", async () => {
