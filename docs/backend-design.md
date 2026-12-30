@@ -87,7 +87,7 @@ The first run of the evals is the baseline. The owner then decides which result 
 
 ## Monitoring
 
-It [is built](architecture.md#monitoring), and also the numbers of the AI. The server only has to give them when it uses the AI: each call, and how much of today's money is spent.
+It [is built](architecture.md#monitoring), also for the AI: each call, and how much of today's money is spent.
 
 Grafana keeps 14 days and shows how things work now. SQLite has what we compare months later, such as two versions of the prompt.
 
