@@ -5,6 +5,9 @@ const REPORTS_KEY = Buffer.alloc(32, "k").toString("base64");
 /** The ones without a default. */
 const REQUIRED = { DATABASE_URL: "file:test.db", REPORTS_KEY };
 
+const ENDPOINT_MESSAGE = "OTEL_EXPORTER_OTLP_ENDPOINT must be an address, such as https://otlp.example/otlp.";
+const HEADERS_MESSAGE = "OTEL_EXPORTER_OTLP_HEADERS must be headers, such as Authorization=Basic%20abc.";
+
 function messageFor(environment: Record<string, string>) {
   try {
     readConfig({ ...REQUIRED, ...environment });
@@ -24,6 +27,7 @@ describe("readConfig", () => {
       reportsKey: Buffer.alloc(32, "k"),
       openAiKey: null,
       proxies: 0,
+      monitoring: null,
     });
     expect(() => readConfig({})).toThrow(
       "DATABASE_URL must be an address, such as file:whox-that.db or libsql://database.example.\n" +
@@ -41,6 +45,8 @@ describe("readConfig", () => {
       REPORTS_KEY,
       OPENAI_API_KEY: "sk-secret",
       PROXIES: "2",
+      OTEL_EXPORTER_OTLP_ENDPOINT: "https://otlp.example/otlp",
+      OTEL_EXPORTER_OTLP_HEADERS: "Authorization=Basic%20c2VjcmV0==, X-Other=1",
       HOME: "/home/someone",
     };
 
@@ -53,11 +59,23 @@ describe("readConfig", () => {
       reportsKey: Buffer.alloc(32, "k"),
       openAiKey: "sk-secret",
       proxies: 2,
+      monitoring: {
+        endpoint: "https://otlp.example/otlp",
+        headers: { Authorization: "Basic c2VjcmV0==", "X-Other": "1" },
+      },
     });
   });
 
   it("takes an empty key of OpenAI as none", () => {
     for (const key of ["", " "]) expect(readConfig({ ...REQUIRED, OPENAI_API_KEY: key }).openAiKey).toBeNull();
+  });
+
+  it("has no monitoring without an address, also when both are empty", () => {
+    const both = { OTEL_EXPORTER_OTLP_ENDPOINT: "", OTEL_EXPORTER_OTLP_HEADERS: "" };
+    expect(readConfig({ ...REQUIRED, ...both }).monitoring).toBeNull();
+    expect(readConfig({ ...REQUIRED, OTEL_EXPORTER_OTLP_HEADERS: "A=1" }).monitoring).toBeNull();
+    const monitoring = { endpoint: "http://127.0.0.1:4318", headers: {} };
+    expect(readConfig({ ...REQUIRED, ...both, OTEL_EXPORTER_OTLP_ENDPOINT: monitoring.endpoint })).toMatchObject({ monitoring });
   });
 
   it.each(["file:/data/whox-that.db", "file:///data/whox%20that.db", "https://database.example?authToken=secret"])(
@@ -88,6 +106,15 @@ describe("readConfig", () => {
     ["PROXIES", "-1", "PROXIES must be a number from 0 to 9."],
     ["PROXIES", "10", "PROXIES must be a number from 0 to 9."],
     ["PROXIES", "secret", "PROXIES must be a number from 0 to 9."],
+    ["OTEL_EXPORTER_OTLP_ENDPOINT", "secret", ENDPOINT_MESSAGE],
+    ["OTEL_EXPORTER_OTLP_ENDPOINT", "ftp://secret.example", ENDPOINT_MESSAGE],
+    ["OTEL_EXPORTER_OTLP_ENDPOINT", "https://otlp.example/otlp?secret", ENDPOINT_MESSAGE],
+    ["OTEL_EXPORTER_OTLP_HEADERS", "secret", HEADERS_MESSAGE],
+    ["OTEL_EXPORTER_OTLP_HEADERS", "=secret", HEADERS_MESSAGE],
+    ["OTEL_EXPORTER_OTLP_HEADERS", "Authorization=", HEADERS_MESSAGE],
+    ["OTEL_EXPORTER_OTLP_HEADERS", "Authorization=secret%zz", HEADERS_MESSAGE],
+    ["OTEL_EXPORTER_OTLP_HEADERS", "Authorization=secret%0A", HEADERS_MESSAGE],
+    ["OTEL_EXPORTER_OTLP_HEADERS", "se cret=1", HEADERS_MESSAGE],
   ])("names %s when it is %j, and never its value", (name, value, message) => {
     expect(messageFor({ [name]: value })).toBe(message);
   });

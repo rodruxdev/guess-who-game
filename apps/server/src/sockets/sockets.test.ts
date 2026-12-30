@@ -1,6 +1,7 @@
+import type { Reply } from "@whox-that/core/protocol";
 import { describe, expect, it, vi } from "vitest";
 import { MemoryStore, newGames } from "../games/testing";
-import { type Browser, connect, newPerson, newRedis, newServer, NOT_WATCHING, OK } from "./testing";
+import { type Browser, connect, newPerson, newRedis, newServer, NOT_WATCHING, OK, refused } from "./testing";
 
 const ELSEWHERE = { reason: "opened_elsewhere" };
 
@@ -63,6 +64,40 @@ describe("the connections of one person", () => {
 
     await vi.waitFor(() => expect(both.flatMap(({ closed }) => closed)).toEqual([ELSEWHERE]));
     await expectOnly(both.find(({ closed }) => closed.length === 0)!);
+  });
+});
+
+describe("who measures the messages", () => {
+  it("goes around each answer, also of an unknown message and of too many of them, and nothing changes", async () => {
+    let time = 0;
+    const measured: [string, Reply][] = [];
+    const measure = async (name: string, answer: () => Promise<Reply>) => {
+      const reply = await answer();
+      measured.push([name, reply]);
+      return reply;
+    };
+    const server = await newServer({ measure, now: () => time });
+    const browser = await connect(server, newPerson());
+    expect(server.count()).toBe(1);
+
+    expect(await browser.send("leave", {})).toEqual(NOT_WATCHING);
+    expect(await browser.send("dance", {})).toEqual(refused("invalid_request"));
+    const many = await Promise.all(Array.from({ length: 200 }, () => browser.send("leave", {})));
+    time = 10_000;
+    expect(await browser.send("leave", {})).toEqual(NOT_WATCHING);
+
+    expect(measured.slice(0, 2)).toEqual([
+      ["leave", NOT_WATCHING],
+      ["unknown", refused("invalid_request")],
+    ]);
+    expect(measured).toHaveLength(203);
+    const tooMany = refused("too_many_messages");
+    const isTooMany = (reply: unknown) => JSON.stringify(reply) === JSON.stringify(tooMany);
+    expect(many.some(isTooMany)).toBe(true);
+    expect(measured.filter(([, reply]) => isTooMany(reply))).toHaveLength(many.filter(isTooMany).length);
+
+    browser.socket.disconnect();
+    await vi.waitFor(() => expect(server.count()).toBe(0));
   });
 });
 

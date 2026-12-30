@@ -158,6 +158,7 @@ In `apps/server/src`:
 | `http` | The Fastify app: its routes, the limits of the requests, the format of the errors and the logs | `app.ts` |
 | `ai` | Everything about OpenAI, and the only folder that knows it. The server uses `moderator.ts`, and not yet the [rival](#ai-rival). | `moderator.ts` |
 | `players` | Says who is asking. For now, everyone is a guest. | `guests.ts` |
+| `monitoring` | Measures the other parts from outside, and sends it to Grafana. The only folder that knows OpenTelemetry. The [section below](#monitoring) explains it. | `numbers.ts`, `monitoring.ts` |
 | `main.ts` | Puts the pieces together and listens. It is the only file that picks the real ones. | |
 | `config.ts` | Checks the variables of the environment. If one is wrong, the server doesn't start and says its name, never its value. | |
 | `stop.ts` | Closes everything in order when the server must stop | |
@@ -387,6 +388,71 @@ The server replies to each socket message: it went well, or the code of an error
 
 The connection stays open between games: after `POST /api/games`, the browser sends `watch` with the new game. A rematch with a friend is a socket message, because the friend has to see it and agree.
 
+### Monitoring
+
+It answers two questions: does the server work well now, and what happened when it didn't? Four words help to read this part:
+
+- **Grafana** is a website that keeps what a server tells about itself, shows it in charts and sends an email when something is wrong. We use its free plan, [Grafana Cloud](https://grafana.com/products/cloud/).
+- **OpenTelemetry** is a common format to send it. Many other tools understand it too, so nothing in the code depends on Grafana.
+- **A number** is a count or a time, such as how many games started. Grafana has one value of each number per minute.
+- **A trace** is the story of one request or message: all that the server did to answer it, and how long each step took.
+
+**What is measured.** `numbers.ts` has the complete list, and nothing else can create a number.
+
+| Area | Numbers | What each one is divided by |
+|---|---|---|
+| Requests and socket messages | How many, and how long | `http` or `socket`; the route or the name of the message; for how many, also the result: `ok` or the code of the error |
+| Connections | Open now | |
+| Games | Started, finished | The rival. For the finished ones, also the reason and call mode. |
+| Rooms | Created, joined | |
+| Saves | The ones that started again because another change came first | Game or room |
+| Calls to Redis, SQLite, OpenAI and the rival | How many, and how long | The service and the operation, such as `gameStore.save`; for how many, also `ok` or `failed` |
+| Texts between friends | How many, by what OpenAI says | `fine`, `flagged` or `not_checked` |
+| Outbox | Entries that wait for SQLite | |
+| Process | Memory, and the longest pause of each minute | |
+| The AI | Calls, tokens, dollars, and how much of today's money is spent. They are ready, and the server doesn't use the AI yet. | The job, the model, and the result or the kind of token |
+
+These divisions are called **labels**. Each combination of labels is one more line for Grafana, and the free plan has 10,000. A server makes about 600. So a label only has values from a short list of ours, and never an id or a text.
+
+**Measuring from outside.** `main.ts` creates every piece and wraps some of them, as in `monitor.watch("redis", createRedis(...))`. The result works the same, but each call is measured with its own name. So `games`, `rooms`, `data` and `ai` don't know that somebody measures them. Only the two places where people come in need a small hand: `http/requests.ts`, and the option `measure` of the sockets.
+
+**A trace.** This is what Grafana shows when a person asks a question to a friend:
+
+```text
+socket act                          212 ms
+├─ redis roomStore.load               1 ms
+├─ openai moderation                205 ms
+├─ redis roomStore.load               1 ms
+└─ redis roomStore.save               2 ms
+```
+
+Here the slow part is OpenAI. A request, a message and each call to the rival are a trace of their own. What a message leaves running after its answer isn't in its trace. Work that nobody asked for, such as the look at the pending work each second, has numbers and no trace, or it would hide the others. `/health` isn't measured, for the same reason.
+
+**What is never sent.** No messages, nicknames, room codes, ids of people, cookies, addresses, emails or characters. Three rules make it so:
+
+- The numbers and the traces only have the labels above. A step that fails also has the type and the code of its error, never its text.
+- The logs are the same lines as in the standard output, which already hide the private parts. They lose the name of the computer.
+- OpenTelemetry has libraries that measure Redis or the web requests by themselves. We don't use them, because they would send the codes of the rooms and the keys of Redis.
+
+`test/monitoring.test.ts` checks it: it takes the place of Grafana, complete games are played, and then it searches for each text, name, code, cookie and address in everything that arrived.
+
+**When Grafana doesn't answer**, the games don't notice it. Nobody waits for it, and each sending stops after 10 seconds. Up to 2,048 steps of traces and 2,048 lines of logs wait in memory, and what doesn't fit is lost. The numbers lose nothing, because each time the server sends the totals since its start. The standard output says once that the monitoring doesn't arrive, until it works again.
+
+**Without `OTEL_EXPORTER_OTLP_ENDPOINT`**, nothing is wrapped or sent.
+
+**Charts and alerts** are files in the folder `monitoring`: `dashboard.json` and `alerts.json`. `npm run grafana` sends them to Grafana Cloud. The alerts arrive by email:
+
+| Alert | When |
+|---|---|
+| The server is down | No server has sent anything for 5 minutes |
+| Many answers fail | More than 5% end with `server_error`, for 10 minutes |
+| Redis or SQLite fails | Its calls fail, for 5 minutes |
+| Finished games don't get to SQLite | Something waits in the outbox for more than 15 minutes |
+| OpenAI fails | More than half of its calls, in 15 minutes |
+| The AI money of today is almost gone | More than 80% is spent. It can't arrive until the server uses the AI. |
+
+To change a number, change `numbers.ts` and the files that use it. A test fails if a chart or an alert uses a number that doesn't exist. In Grafana, `whox.games.started` is `whox_games_started_total`: dots are `_`, what only grows ends in `_total`, and a unit goes at the end, such as `_seconds`.
+
 ### Running it
 
 **Build.** Vite puts the server and the parts of the core that it uses in `dist`, because Node can't run the source files of the core. `dist/main.js` has the code, and the list of characters is in a file next to it. The npm packages and the migrations stay outside.
@@ -398,11 +464,12 @@ The connection stays open between games: after `POST /api/games`, the browser se
 1. It takes no more pending work, stops its rivals and gives their turns back to the list, so another server takes them in a second. At the same time it cuts the sockets, and tells the rooms who went away. The browsers connect again by themselves. This takes 1 second at most.
 2. It takes no new requests and cuts the connections that haven't sent a complete one. The others have 5 seconds to get their answer.
 3. It waits for the entries that are on their way to SQLite, and closes Redis. Both together take 1 second at most.
-4. It closes SQLite, and exits with 0.
+4. It closes SQLite.
+5. It sends what is left to Grafana, in 1 second at most, and exits with 0.
 
 It exits with 1 only if something fails or takes more than 10 seconds.
 
-**Logs** are JSON lines in the standard output, one for each request: method, route, status and time. The route is the pattern, such as `/api/rooms/:code`, because the code of a room is private. An error only shows its type, its code and where it happened. Its text could repeat what a person wrote. `/health` has a line only when it fails. When Redis doesn't answer, there is one line for each new reason.
+**Logs** are JSON lines in the standard output, one for each request: method, route, status and time. The route is the pattern, such as `/api/rooms/:code`, because the code of a room is private. An error only shows its type, its code and where it happened. Its text could repeat what a person wrote. `/health` has a line only when it fails. When Redis doesn't answer, there is one line for each new reason. With [monitoring](#monitoring), Grafana receives them too.
 
 **Images.** The one of the server has Node, `dist`, the migrations and the packages it needs. It has no shell and no npm, and runs without administrator rights. `apps/web/Dockerfile` serves the built web app with nginx. `compose.yaml` starts both with Redis. The three containers can't write on their disk or get more permissions. SQLite is in a volume, which is a folder that Docker keeps when the container is gone. It belongs to the user of the image, because a new volume copies the owner of the folder `/data` of the image.
 
@@ -492,11 +559,12 @@ The 3D code loads after the first screen. Without WebGL, the same props go to a 
 | `apps/web/src/session` | How a game runs, is saved and is resumed. They also run in Node. |
 | `apps/web/src` | The texts and the calculations of the board, in a simulated browser. |
 | `apps/web/src/app/*.test.tsx` | The screens and dialogs, with the flat board. |
-| `apps/server/src` | How the server runs a game and a room, with a store in memory and a clock that the test moves. Also the routes, the sockets, the cookie, the logs, the records and stopping. Without Redis, but with a real SQLite in a temporary folder. |
+| `apps/server/src` | How the server runs a game and a room, with a store in memory and a clock that the test moves. Also the routes, the sockets, the cookie, the logs, the records, the monitoring and stopping. Without Redis, but with a real SQLite in a temporary folder. |
 | `apps/server/reports` | What `npm run reports` shows. |
 | `apps/server/test/store.test.ts` | What is saved in a real Redis, two servers that change the same game or room, and the limits that they share. |
 | `apps/server/test/games.test.ts` | Complete games against built servers as real processes, with real sockets. Servers stop or die in the rival's turn, connections drop, and Redis goes away. The games that end are in SQLite, also when one server can't open it. |
 | `apps/server/test/rooms.test.ts` | Two friends in two of those servers: a complete game, call mode, refusals, lost connections, rematches, an encrypted report and what time does. The test doesn't wait for minutes. It moves the times of the saved room back, and the servers do the rest. |
+| `apps/server/test/monitoring.test.ts` | Everything that a server sends to Grafana during complete games, and that nothing in it is private. Also a server that can't send it. |
 | `apps/server/test/server.test.ts` | How the process starts and ends, and a Redis that stops, hangs and returns. |
 | `apps/web/e2e` | Three tests in a real browser, with the built game, the 3D board and the real rival: a turn with the mouse, a phone with reload and a second tab, and a whole game with the keyboard. They also check accessibility. |
 
