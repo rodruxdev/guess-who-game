@@ -50,6 +50,37 @@ describe("creating a room", () => {
     expect({ ...localStorage }).toEqual({ "whox-that.nickname": "Rodri" });
   });
 
+  it("asks for the minutes of each step, and starts with none", async () => {
+    const { user, server } = await openForm();
+    const minutes = within(screen.getByRole("group", { name: "Minutes for each step" }));
+    const options = minutes.getAllByRole("radio").map((option) => option.closest("label")!.textContent);
+    expect(options).toEqual(["No limit", "1", "2", "5"]);
+    expect(minutes.getByRole("radio", { name: "No limit" })).toBeChecked();
+    await user.click(minutes.getByRole("radio", { name: "2" }));
+    await user.click(button(CREATE));
+    expect(server.asked().at(-1)).toEqual(["/api/rooms", { ...NEW, timerMinutes: 2 }]);
+  });
+
+  it("has no timer on a call, says why, and remembers the minutes for a game with turns", async () => {
+    const { user, server } = await openForm();
+    const text = "You talk on a call. No chat, turns or timer.";
+    const minutes = () => screen.queryByRole("group", { name: "Minutes for each step" });
+    expect(screen.getByRole("radio", { name: "With chat and turns" })).toBeChecked();
+    await user.click(screen.getByRole("radio", { name: "5" }));
+    expect(screen.queryByText(text)).toBeNull();
+    await user.click(screen.getByRole("radio", { name: "On a call" }));
+    expect(minutes()).toBeNull();
+    expect(screen.queryByRole("group", { name: "Language of the chat" })).toBeNull();
+    expect(screen.getByText(text)).toHaveAttribute("aria-live", "polite");
+    await user.click(button(CREATE));
+    expect(server.asked().at(-1)).toEqual(["/api/rooms", { ...NEW, callMode: true }]);
+    await server.answer(failure("server_full"), 503);
+    await user.click(screen.getByRole("radio", { name: "With chat and turns" }));
+    expect(within(minutes()!).getByRole("radio", { name: "5" })).toBeChecked();
+    await user.click(button(CREATE));
+    expect(server.asked().at(-1)).toEqual(["/api/rooms", { ...NEW, timerMinutes: 5 }]);
+  });
+
   it("remembers the last nickname, until it is empty", async () => {
     localStorage.setItem("whox-that.nickname", "Rodri");
     const { user, server } = await openForm();
@@ -252,11 +283,20 @@ describe("the waiting room", () => {
     expect(screen.getByText("AB2XYZ")).toBeVisible();
     // A screen reader says each letter.
     expect(screen.getByText("A B 2 X Y Z")).toBeInTheDocument();
-    expect(screen.getByRole("main")).toHaveTextContent("Language of the chat:Español");
+    expect(screen.getByRole("main")).toHaveTextContent("Language of the chat:EspañolTime for each step:No limit");
     await user.click(button("Copy the link"));
     expect(await navigator.clipboard.readText()).toBe(LINK);
     expect(screen.getAllByRole("status").at(-1)).toHaveTextContent("The link was copied.");
     expect(button("Copy the link")).toHaveFocus();
+  });
+
+  it.each([
+    ["a timer", { timerMinutes: 1, callMode: false }, "Time for each step:1 minute", "You talk on a call."],
+    ["a call", { timerMinutes: null, callMode: true }, "You talk on a call. No chat, turns or timer.", "Language of the chat"],
+  ] as const)("shows the settings of a room with %s", async (_, settings, text, other) => {
+    await openRoom({ ...WAITING, settings: { language: "en", ...settings } });
+    expect(screen.getByRole("main")).toHaveTextContent(text);
+    expect(screen.getByRole("main")).not.toHaveTextContent(other);
   });
 
   it.each([

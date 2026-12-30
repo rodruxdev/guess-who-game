@@ -1,15 +1,19 @@
 import { useState } from "react";
 import type { Character } from "@whox-that/core/characters";
+import type { GameView } from "@whox-that/core/game";
 import { useGameTexts } from "./friend";
 import { Button } from "./ui/Button";
 import { Dialog } from "./ui/Dialog";
 import { Portrait } from "./ui/Portrait";
 import { SendButton } from "./ui/SendButton";
 
+/** On a call, so nobody tries every card. The same as in apps/server/src/sockets/rate.ts. */
+const GUESS_LIMIT = { guesses: 3, seconds: 30 };
+
 interface Props {
   /** With one, it only asks to confirm. */
   options: readonly Character[];
-  downIds: ReadonlySet<string>;
+  view: Pick<GameView, "own" | "callMode">;
   /** The player named them in a question instead of asking to guess. */
   fromQuestion: boolean;
   isBlocked: boolean;
@@ -19,11 +23,13 @@ interface Props {
 }
 
 export function GuessDialog(props: Props) {
-  const { options, downIds, fromQuestion, isBlocked, isLost, onGuess, onClose } = props;
+  const { options, view, fromQuestion, isBlocked, isLost, onGuess, onClose } = props;
   const t = useGameTexts();
   const only = options.length === 1 ? options[0] : undefined;
   const [pickedId, setPickedId] = useState<string | null>(null);
   const picked = only ?? options.find(({ id }) => id === pickedId);
+  const downIds = new Set(view.own.cards.filter(({ down }) => down).map(({ character }) => character));
+  const help = fromQuestion ? "guess.named" : view.callMode ? "guess.helpCall" : "guess.help";
 
   return (
     <Dialog
@@ -57,7 +63,7 @@ export function GuessDialog(props: Props) {
       ) : (
         <>
           <p id="guess-help">
-            {t(fromQuestion ? "guess.named" : "guess.help")} {!picked && t("guess.pick")}
+            {t(help, GUESS_LIMIT)} {!picked && t("guess.pick")}
           </p>
           <div
             role="radiogroup"

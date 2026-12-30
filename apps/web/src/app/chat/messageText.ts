@@ -5,7 +5,7 @@ import type { FriendNews } from "../shown";
 
 /** Where the simple rival took over. The server has no message for it, so only this page knows it. */
 export const TOOK_OVER = { id: "took-over", role: "system", key: "page.simpleTookOver" } as const;
-/** The friend goes away or comes back. The page notices it too. */
+/** Also what the page notices by itself: the friend goes away or comes back, or the time of a step is over. */
 export interface FriendLine {
   readonly id: string;
   readonly role: "system";
@@ -13,6 +13,14 @@ export interface FriendLine {
   readonly params: Pick<FriendNews, "what" | "name">;
 }
 export type ChatLine = ChatMessage | typeof TOOK_OVER | FriendLine;
+
+/** The news of a game that has started. `after` is how many messages come before each one. */
+export const linesOf = (news: readonly FriendNews[]): readonly { after: number; line: FriendLine }[] =>
+  news.flatMap(({ what, name, after }, index) =>
+    what === "joined" || what === "left"
+      ? []
+      : [{ after, line: { id: `friend-${index}`, role: "system", key: "page.friend", params: { what, name } } }],
+  );
 
 /** The text of a message in the player's language. */
 export function messageText(t: TFunction, message: ChatLine): string {

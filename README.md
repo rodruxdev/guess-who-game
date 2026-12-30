@@ -8,13 +8,12 @@ The board is a 3D scene drawn for this game. It works on desktop and phones, in 
 
 - A full game against an **AI**: questions, answers, guesses, surrender, draws and rematches. It needs a server with a [key of OpenAI](#the-server), and each person has a limit of games. You can report an answer that is wrong.
 - The same against the **simple rival**, without a limit. It follows a script and isn't an AI, so it only understands questions about looks, home, abilities and similar facts. If the AI stops in the middle of a game, the simple rival can go on.
-- A game with a **friend**, in a room with a code or a link. The chat has the language that you choose. If your friend goes away, you can wait or claim the win, and after the end you can play again.
+- A game with a **friend**, in a room with a code or a link. The chat has the language that you choose, and each step can have a limit of 1, 2 or 5 minutes. If you talk on a call, you can play without the chat and without turns. If your friend goes away, you can wait or claim the win, and after the end you can play again.
 - The server runs the game, so nobody can find the rival's character in the browser. An unfinished game waits there for 24 hours, and a lost connection comes back by itself.
 - Without WebGL, a flat board replaces the 3D scene. Without pictures, the cards show names.
 
 ## Coming soon
 
-- A timer for each step, and a mode without chat for friends who talk in a call
 - The warning before an offensive message, and reporting a friend
 - Signing in. Its button only explains that it is not ready.
 

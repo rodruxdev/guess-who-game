@@ -4,15 +4,18 @@ import { FallingTile } from "../ui/icons";
 import { type ChatLine, messageText } from "./messageText";
 
 interface Props {
+  label: string;
+  /** The first line. It isn't a message. */
+  intro: string | null;
   messages: readonly ChatLine[];
   isTyping: boolean;
   /** What goes next to a message. */
-  noteFor: (messageId: string) => ReactNode;
+  noteFor?: (messageId: string) => ReactNode;
 }
 
 const NEAR_THE_END_PX = 48;
 
-export function MessageList({ messages, isTyping, noteFor }: Props) {
+export function MessageList({ label, intro, messages, isTyping, noteFor }: Props) {
   const t = useGameTexts();
   const list = useRef<HTMLDivElement>(null);
   /** Someone reading older messages is not moved. */
@@ -34,7 +37,7 @@ export function MessageList({ messages, isTyping, noteFor }: Props) {
     <div
       ref={list}
       role="log"
-      aria-label={t("game.chat")}
+      aria-label={label}
       aria-live="polite"
       tabIndex={0}
       onScroll={({ currentTarget: { scrollHeight, scrollTop, clientHeight } }) => {
@@ -43,7 +46,7 @@ export function MessageList({ messages, isTyping, noteFor }: Props) {
       className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-5 pt-3 pb-2 -outline-offset-3 small:px-4"
     >
       <div className="mx-auto mt-auto flex w-full max-w-[680px] flex-col">
-        <p className="self-center px-4 text-center text-sm text-muted">{t("game.intro")}</p>
+        {intro && <p className="self-center px-4 text-center text-sm text-muted">{intro}</p>}
         {messages.map((message, index) => {
           const { role } = message;
           if (role === "system") {
@@ -61,7 +64,7 @@ export function MessageList({ messages, isTyping, noteFor }: Props) {
               isLast={messages[index + 1]?.role !== role && !(isTyping && !messages[index + 1])}
               isInvalid={"status" in message && message.status === "invalid"}
               text={messageText(t, message)}
-              note={noteFor(message.id)}
+              note={noteFor?.(message.id)}
             />
           );
         })}

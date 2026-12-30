@@ -14,10 +14,10 @@ Use these for the next steps:
 |---|---|
 | Send any message | `send` of `session/connection.ts`. `session/gameSession.ts` gives each one to the screens as a function, and the next ones go there too. |
 | Send an action and show why it was refused | `app/useActions.ts` |
-| A setting of a room | `newRoom` of the session already accepts all of them. `app/CreateRoom.tsx` sends `timerMinutes: null` and `callMode: false`, and has a place for their fields after the language. `app/WaitingRoom.tsx` shows the settings in a list. |
 | A countdown | `useSecondsLeft` and `clockText` of `app/timeLeft.ts` |
+| A way out of a game, such as "Give up" | `GameMenu` of `app/GameHeader.tsx`. The game with turns (`app/GameScreen.tsx`) and the one on a call (`app/CallScreen.tsx`) both have it, and each one opens its own dialogs. |
 | The name of the friend in a text | A key that ends in `_friend`, and `useGameTexts` of `app/friend.ts` |
-| What the friend did, compared with the message before | `app/shown.ts` |
+| What the friend did, or whose time was over, compared with the message before | `app/shown.ts` |
 | The text of a refusal | `app/refusals.ts`. The codes of [section 5](#5-the-error-codes-that-are-missing) are already there, with a simpler text. |
 | A button that waits while nothing can be sent | `app/ui/SendButton.tsx` |
 | A page for a game that can't go on | `app/ClosedPage.tsx` |
@@ -27,7 +27,6 @@ What the browser must never do:
 - **Choose or know the character of the rival.** It arrives in `view.other.secret` when the game has ended, and it is null before.
 - **Apply the rules.** It doesn't call `applyAction` or `applyPlayerAction`. It sends the action, and draws the next `game` message. To know which buttons to show, it reads fields that the server has already worked out, such as `view.toAct`, `view.canGuess`, `view.requestsLeft` and `view.own.canSurrender`.
 - **Use its own clock for a deadline.** The clock of a computer can be wrong. [The countdowns](architecture.md#the-countdowns) explains how to count.
-- **End a step because its time is over.** The countdown stops at zero, and the server says what happens next.
 
 ## 2. What the messages say
 
@@ -37,29 +36,20 @@ The exact fields are in [`packages/core/src/protocol`](../packages/core/src/prot
 
 ## 3. The steps
 
-Each step can be a pull request of its own, and the app works after each one. The first five are built. Nobody has played yet with a key of OpenAI: the AI was a small fake one, so this waits for [the owner](#7-what-to-check-at-the-end). The game needs the server now, so don't run `npm run deploy`: GitHub Pages only has files, and there the game couldn't start.
+Each step can be a pull request of its own, and the app works after each one. The first six are built. Nobody has played yet with a key of OpenAI: the AI was a small fake one, so this waits for [the owner](#7-what-to-check-at-the-end). The game needs the server now, so don't run `npm run deploy`: GitHub Pages only has files, and there the game couldn't start.
 
 Every step also has the checks of [`CLAUDE.md`](../CLAUDE.md), and updates `docs/architecture.md` and the README if they say something else.
 
 | Step | What works after it |
 |---|---|
-| [6. Timer and call mode](#step-6-timer-and-call-mode) | The two settings of a room that are left |
 | [7. Offensive messages and reports](#step-7-offensive-messages-and-reports) | The warning, the alert, and leaving with a report |
 | [8. Accounts](#step-8-accounts) | Signing in, and the totals |
 
 **The hosting** isn't chosen yet. Either it can send `/api` and `/socket.io` of one domain to the server, or only the nginx container is public and the server is private behind it. nginx already passes both, and it looks for the address of `server` only when it starts. So after creating that container again, restart `web` too. `PROXIES` is how many proxies are in front of the server, and the hosting may add one more.
 
-### Step 6: timer and call mode
-
-A choice in [create a room](#create-a-room), a line for each setting in `app/WaitingRoom.tsx`, a countdown in `app/GameHeader.tsx`, and [call mode](#call-mode), which changes `app/step.ts`, `app/GameScreen.tsx` and `app/board/GameBoard.tsx`.
-
-**Easy to get wrong:** `view.toAct` is null in call mode, and `view.turn` means nothing. When a countdown gets to zero, the message of the server can take one or two seconds more.
-
-**It is finished when** a missed turn, a claimed win and a call game with a wrong guess work in two browsers.
-
 ### Step 7: offensive messages and reports
 
-[The warning and the alert](#the-warning-and-the-alert), and [the report of a friend](#leave-and-report), in `app/chat/MessageList.tsx`, `app/GameScreen.tsx`, `app/GameDialogs.tsx` and `app/Rematch.tsx`. The dialog about what happens with what you write already tells what we do with a report.
+[The warning and the alert](#the-warning-and-the-alert), and [the report of a friend](#leave-and-report), in `app/chat/MessageList.tsx`, `app/GameScreen.tsx`, `app/CallScreen.tsx`, `app/GameDialogs.tsx` and `app/Rematch.tsx`. [A game on a call](architecture.md#a-game-on-a-call) has nothing to write, so it only gets the report. The dialog about what happens with what you write already tells what we do with a report.
 
 **Easy to get wrong:** the warning must keep the text and the action. "Send anyway" repeats the same `act` with `sendAnyway: true`. Don't send it from the start: it changes nothing, because the server decides the mark.
 
@@ -108,17 +98,6 @@ How to read them:
 - **Errors** only names the special ones. Any request can also fail with `too_many_requests`, `server_error` or `unreachable`, a new game or room with `server_full`, and any socket message with `too_many_messages`, `server_error` or no reply. Those already have their texts in `app/refusals.ts`.
 - Texts in quotes are proposals in English. `design/system.md` has the rules of the design: when a button can lose something, the safe one is orange and goes first.
 
-### Create a room
-
-It already has the language of the chat and the nickname. What is missing: the minutes for each step (none, or `TIMER_MINUTES`) and call mode. With call mode, the timer is none. `newRoomSchema` refuses both together, and then the server only says `invalid_request`, without the reason.
-
-### Call mode
-
-- **When:** `view.phase` is `calling`.
-- **Shows:** both boards, how many cards are up, and the guesses (`game.messages` only has guesses and the end). No text field, turns or timer.
-- **Buttons:** the cards, always. "Make a guess" sends `act` with `guess`. "Give up" and "Leave and report".
-- **Errors:** `too_many_messages` after 3 guesses in 30 seconds: "Wait a moment before another guess".
-
 ### The warning and the alert
 
 | | The warning, for who writes | The alert, for who receives it |
@@ -148,9 +127,6 @@ The others [are built](architecture.md#the-web-app-and-the-server). Until step 7
 
 | Today | Where | What to do | Step |
 |---|---|---|---|
-| Nothing says that the time of a step is over. The turn only changes. | `apps/server/src/games/match.ts:59` | If `missedTurns` grows in `view.own` or `view.other`: "Your time is over" or "Ana's time is over" | 6 |
-| In call mode, the page would show "Lower the cards" or "Rival's turn", and the cloth of the turn on the board | `stepOf` in `app/step.ts`, `TURNS` in `app/GameHeader.tsx`, `turn` in `app/board/GameBoard.tsx` | A step of its own, and `turn: null` for the board | 6 |
-| "If you're wrong, your turn ends" is false in call mode, and the first line of the chat too | `guess` and `game.intro` in `i18n` | Other texts when `view.callMode` | 6 |
 | After a report, the title says "It's a draw" | The title in `app/EndingScreen.tsx` | "The game is over" when `reason` is `reported` | 7 |
 | The mark of an offensive message isn't drawn | `app/chat/MessageList.tsx` | [The alert](#the-warning-and-the-alert) | 7 |
 | The history of the final screen has the same text without the mark | `packages/core/src/protocol/view.ts:23` | Nothing. The person has already seen it. | 7 |
