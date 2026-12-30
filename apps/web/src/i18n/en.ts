@@ -327,6 +327,8 @@ export const en = {
     wait: "{{friend}} is away. You can wait, or claim the win in {{time}}.",
     canClaim: "{{friend}} is away. You can claim the win.",
     idle: "{{friend}} isn't playing. You can claim the win.",
+    /** The other way round. */
+    youIdle: "You didn't play in time. {{friend}} can claim the win now.",
     claim: "Claim the win",
   },
   leave: {
@@ -444,11 +446,13 @@ export const en = {
       winSurrender_friend: "{{friend}} gave up.",
       winLeft: "The rival left the game.",
       winClaimed: "{{friend}} was away, and you claimed the win.",
+      winIdle: "{{friend}} didn't play in time, so you claimed the win.",
       loseGuess: "The rival found your character first.",
       loseGuess_friend: "{{friend}} found your character first.",
       loseSurrender: "You gave up.",
       loseLeft: "The game was left, so it counts as a loss.",
       loseClaimed: "You were away, and {{friend}} claimed the win.",
+      loseIdle: "You didn't play in time, so {{friend}} claimed the win.",
       drawUnknownYou: "You answered \"I don't know\" {{times}} times.",
       drawUnknownRival: "The rival answered \"I don't know\" {{times}} times.",
       drawUnknownRival_friend: "{{friend}} answered \"I don't know\" {{times}} times.",

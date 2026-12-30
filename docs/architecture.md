@@ -216,7 +216,7 @@ If the simple rival goes on, one line of the chat says it. The server has no mes
 - **The server doesn't say what the friend did**, only how the room is now. So `shown.ts` compares each `room` with the one before. That is how the page can say that the friend left, joined, went away or came back, and that [the time of somebody was over](#the-time-of-a-step). During a game, these are lines of the chat. The server has no message for them, so they aren't there after a reload.
 - **The cards that the friend moves** can be seen on the board. `app/MovedCards.tsx` tells them to a screen reader, all together when the friend stops for a moment.
 - **Leaving a room sends `leave`**, and the reply is enough to go home. Without a connection, it goes home anyway. Then the server still has the person there, and the home screen offers "Go back to the room". While playing, `leave` only gives up, so "Give up" sends the action `surrender`, which can never take the person out of the room.
-- **Two people can act at the same moment.** The refusal shows its text and the buttons work again. An error such as `not_admin` or `not_available` goes away with the next message, which already shows the new situation. No error goes from one screen to the next (`app/useActions.ts`).
+- **Two people can act at the same moment.** The refusal shows its text and the buttons work again. "The game has already moved on" goes away in the next step where the person can act. An error such as `not_admin` or `not_available` goes away with the next message, which already shows the new situation. No error goes from one screen to the next (`app/useActions.ts`).
 
 **The link** to a room is the address of the page and `#room=7KD2MX`. What goes after `#` never reaches a server or its logs. It opens the form with the code, also in the middle of a game, and never joins by itself, because joining ends the game that the person had. The page takes the code out of the address once it has read it, so a reload doesn't ask again (`app/roomCode.ts`).
 
@@ -250,8 +250,10 @@ In a room with a timer, each step has its own time, such as asking, answering or
 At zero the countdown stays at 0:00, and the person can still try to send something. The message of the server can take a second or two. Then the rules go on without who was late:
 
 - Not asking or not answering is a **missed turn**. The server only says it with a number that grows, `missedTurns`. So `app/shown.ts` notices it, and the chat says "Your time is over" or "Ana's time is over". What the person was writing stays for their next turn.
-- After the second one in a row, the friend can win. Then the page only says "Ana isn't playing. You can claim the win", with its button (`app/AwayNotice.tsx`).
+- After the second one in a row, the friend can win, and `app/AwayNotice.tsx` tells both. The friend reads "Ana isn't playing. You can claim the win", with its button. Ana reads "You didn't play in time. Ben can claim the win now", until they ask, answer or do another step. Moving cards isn't enough. The final screen also tells this from a friend who went away.
 - Not accepting an answer accepts it, and not lowering cards ends the turn. Nothing is missed, so the chat says nothing.
+
+A guess is only for the turn when its dialog was opened. If the turn ends, the dialog closes and the page says that the game has moved on. The dialogs to give up and to report stay, because both are always possible.
 
 On a small screen the chat may be closed. Then the line over the board says whose time was over, for 8 seconds or until the next action. It takes the place of what to do next, so nothing covers the cards or moves them.
 
@@ -263,7 +265,7 @@ On a small screen the chat may be closed. Then the line over the board says whos
 
 - "Change it" goes back to the field, which still has the text.
 - "Send it anyway" repeats the same action with `sendAnyway`. The page never sends that from the start.
-- If the step ends meanwhile, the dialog closes and the field says that the game has moved on. The text stays there for the next turn. `momentOf` of `app/step.ts` tells one step from another.
+- If the step ends meanwhile, the dialog closes and the page says that the game has moved on. The text stays there for the next turn. `momentOf` of `app/step.ts` tells one step from another.
 
 Only a question or an answer that the person writes can get it. The rules also accept a text in "Ask for a better answer" and "Ask for a clearer question", but those buttons send none.
 

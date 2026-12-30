@@ -49,8 +49,8 @@ export function Dialog({ title, onClose, children, actions, wide = false, isLost
         wide ? "max-w-[860px]" : "max-w-[500px]"
       }`}
     >
-      <div className="grid min-h-0 gap-4 overflow-y-auto px-5 pt-5 pb-4 sm:px-7">
-        <h2 id={titleId} className="text-2xl wrap-anywhere">
+      <div className="grid min-h-0 gap-4 overflow-y-auto wrap-anywhere px-5 pt-5 pb-4 sm:px-7">
+        <h2 id={titleId} className="text-2xl">
           {title}
         </h2>
         {children}

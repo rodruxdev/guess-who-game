@@ -140,17 +140,20 @@ describe("the game moves on while the warning is there", () => {
   const NEXT = timeOver(MY_TURN);
 
   it("closes it, says why, and keeps the text for the next turn", async () => {
-    const { user, server } = await openWarned();
-    // The friend moves a card, which changes nothing here.
-    await server.showRoom(PLAYING, play(MY_TURN, ["rival", { type: "setCard", position: 0, down: true }]));
+    const { server } = await openWarned();
+    const moveCard = ["rival", { type: "setCard", position: 0, down: true }] as const;
+    // It changes nothing here.
+    await server.showRoom(PLAYING, play(MY_TURN, moveCard));
     expect(dialog()).toBeVisible();
     await server.showRoom(PLAYING, NEXT);
     expect(dialog()).toBeNull();
     expect(screen.getByRole("alert")).toHaveTextContent(MOVED_ON);
     expect(screen.getByRole("log")).toHaveTextContent("Your time is over.");
+    await server.showRoom(PLAYING, play(NEXT, moveCard));
+    expect(screen.getByRole("alert")).toHaveTextContent(MOVED_ON);
     await server.showRoom(PLAYING, play(NEXT, ["rival", { type: "endTurn" }]));
+    // Now it can be sent again.
     expect(field()).toHaveValue(RUDE);
-    await user.type(field(), "!");
     expect(screen.getByRole("alert")).toBeEmptyDOMElement();
   });
 

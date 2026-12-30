@@ -57,9 +57,8 @@ const reject = (code: RejectionCode): Rejection => ({ code });
 
 /**
  * Applies what a person sent, whatever it is. The check runs here, next to the
- * rules, and not in the screen or in a server's routes: the browser session and
- * a server both have to come through here to change a game, so neither can skip
- * it. Our own code uses `applyAction` for the AI and for what only the system may do.
+ * rules, and not in the routes of the server, so no route can skip it. The server
+ * uses `applyAction` for the AI and for what only the system may do.
  */
 export function applyPlayerAction(
   state: GameState,

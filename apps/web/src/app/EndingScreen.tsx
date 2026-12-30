@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from "react";
 import type { Character } from "@whox-that/core/characters";
 import {
+  CLAIM_MISSED_TURNS,
   type GameSummary,
   type GameView,
   IDLE_AI_TURNS_DRAW,
@@ -49,7 +50,9 @@ function reasonKey({ result: { winner, reason } }: GameSummary, view: GameView) 
     case "abandoned":
       return winner === "player" ? "winLeft" : "loseLeft";
     case "claimed":
-      return winner === "player" ? "winClaimed" : "loseClaimed";
+      // The other one went away, or was there and missed too many turns.
+      if (winner === "player") return view.other.missedTurns >= CLAIM_MISSED_TURNS ? "winIdle" : "winClaimed";
+      return view.own.missedTurns >= CLAIM_MISSED_TURNS ? "loseIdle" : "loseClaimed";
     case "unknown_answers":
       return view.own.unknownCount >= UNKNOWN_DRAW ? "drawUnknownYou" : "drawUnknownRival";
     case "no_discards":

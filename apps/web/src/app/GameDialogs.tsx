@@ -14,10 +14,11 @@ import type { Reports } from "./useReports";
 
 export type OpenDialog =
   | { type: "leave" | "surrender" }
-  | { type: "guess"; ids: readonly string[]; fromQuestion: boolean }
+  /** Only for the turn when it was opened. */
+  | { type: "guess"; ids: readonly string[]; fromQuestion: boolean; turnNumber: number }
   | { type: "report"; answer: RivalAnswer }
   | { type: "leaveAndReport"; reason: FriendReason | null }
-  /** The server refused this action, because its text may be offensive. */
+  /** The server refused this action, because its text may be offensive. Only for the step when it was sent. */
   | { type: "warning"; action: PlayerAction; moment: string };
 
 interface Props {

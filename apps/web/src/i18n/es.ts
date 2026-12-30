@@ -102,7 +102,7 @@ export const es: Translation = {
     ai: "En una partida contra la IA, OpenAI recibe lo que escribes, porque la IA es suya. Puede guardarlo hasta {{days}} días para detectar abusos.",
     simple: "El rival sencillo no envía nada a OpenAI.",
     chat:
-      "Borramos el chat más o menos una hora después del final de la partida. Una partida que dejas sin terminar acaba a las {{hours}} horas. Después solo guardamos datos como quién ganó, y nada de lo que escribiste.",
+      "Borramos el chat más o menos una hora después del final de la partida. Una partida que dejas sin terminar acaba después de {{hours}} horas. Después solo guardamos datos como quién ganó, y nada de lo que escribiste.",
     reports:
       "Hay una excepción. Si reportas una respuesta de la IA, podemos leer tu pregunta y la respuesta, y las borramos a los {{days}} días.",
     friend:
@@ -290,7 +290,7 @@ export const es: Translation = {
     text: "El juego dejó de funcionar. Recarga la página para seguir. Una partida sin terminar se conserva.",
   },
   surrenderOffer:
-    "Respondiste «No lo sé» {{count}} veces. A las {{limit}}, la partida termina en empate. También puedes rendirte.",
+    "Respondiste «No lo sé» {{count}} veces. Con {{limit}}, la partida termina en empate. También puedes rendirte.",
   guess: {
     title: "Adivinar",
     help: "¿Quién es el personaje del rival? Si fallas, termina tu turno.",
@@ -314,11 +314,12 @@ export const es: Translation = {
     wait: "{{friend}} se desconectó. Puedes esperar o reclamar la victoria en {{time}}.",
     canClaim: "{{friend}} se desconectó. Ya puedes reclamar la victoria.",
     idle: "{{friend}} no está jugando. Puedes reclamar la victoria.",
+    youIdle: "No jugaste a tiempo. {{friend}} ya puede reclamar la victoria.",
     claim: "Reclamar la victoria",
   },
   leave: {
     title: "¿Salir de la partida?",
-    text: "Puedes continuarla durante {{hours}} horas. Después cuenta como derrota.",
+    text: "Puedes volver en las próximas {{hours}} horas. Después cuenta como derrota.",
     confirm: "Salir",
     stay: "Seguir jugando",
   },
@@ -425,15 +426,17 @@ export const es: Translation = {
       winSurrender_friend: "{{friend}} se rindió.",
       winLeft: "El rival salió de la partida.",
       winClaimed: "{{friend}} se ausentó y reclamaste la victoria.",
+      winIdle: "{{friend}} no jugó a tiempo y reclamaste la victoria.",
       loseGuess: "El rival descubrió tu personaje primero.",
       loseGuess_friend: "{{friend}} descubrió tu personaje primero.",
       loseSurrender: "Te rendiste.",
       loseLeft: "La partida quedó abandonada, así que cuenta como derrota.",
       loseClaimed: "Te ausentaste y {{friend}} reclamó la victoria.",
+      loseIdle: "No jugaste a tiempo y {{friend}} reclamó la victoria.",
       drawUnknownYou: "Respondiste «No lo sé» {{times}} veces.",
       drawUnknownRival: "El rival respondió «No lo sé» {{times}} veces.",
       drawUnknownRival_friend: "{{friend}} respondió «No lo sé» {{times}} veces.",
-      drawNoCards: "El rival no bajó ninguna carta en {{turns}} de sus turnos seguidos.",
+      drawNoCards: "El rival no bajó ninguna carta en sus últimos {{turns}} turnos.",
       drawMessages: "El chat llegó a su límite de {{count}} mensajes.",
       reported: "Acabó sin ganador.",
     },
