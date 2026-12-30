@@ -1,11 +1,13 @@
 import type { GameMessage, RoomMessage } from "@whox-that/core/protocol";
 import type { SessionSnapshot } from "../session";
 
-export type Screen = "home" | "waiting" | "choose" | "game" | "ending";
+export type Screen = "home" | "waiting" | "choose" | "game" | "call" | "ending";
 
-/** Something that the friend has just done. The server only sends how the room is now. */
+/** Something that has just happened in a room. The server only sends how the room is now. */
 export interface FriendNews {
-  readonly what: "left" | "away" | "back" | "joined";
+  /** In the last two, the time of a step was over: the friend didn't ask or answer, or the person didn't. */
+  readonly what: "left" | "away" | "back" | "joined" | "late" | "youLate";
+  /** Of the friend. */
   readonly name: string | null;
   /** How many messages the chat had. */
   readonly after: number;
@@ -37,8 +39,11 @@ export const HOME: Shown = {
   from: null,
 };
 
-const screenOf = ({ view: { phase } }: GameMessage): Screen =>
-  phase === "ended" ? "ending" : phase === "choosing" ? "choose" : "game";
+function screenOf({ view: { phase } }: GameMessage): Screen {
+  if (phase === "ended") return "ending";
+  if (phase === "choosing") return "choose";
+  return phase === "calling" ? "call" : "game";
+}
 
 function whatFriendDid(former: Shown, { rival: now }: RoomMessage): readonly FriendNews[] {
   if (!former.room) return [];
@@ -52,6 +57,18 @@ function whatFriendDid(former: Shown, { rival: now }: RoomMessage): readonly Fri
   if (!now.connected) return tell("away");
   // Who joins connects a moment later.
   return former.news.at(-1)?.what === "joined" ? [] : tell("back");
+}
+
+function whoWasLate(former: GameMessage | null, now: GameMessage, name: string | null): readonly FriendNews[] {
+  if (former?.id !== now.id) return [];
+  const { own, other, claimWinAt } = now.view;
+  const after = former.messages.length;
+  const isLate = other.missedTurns > former.view.other.missedTurns;
+  return [
+    ...(own.missedTurns > former.view.own.missedTurns ? [{ what: "youLate", name, after } as const] : []),
+    // After two in a row, AwayNotice.tsx says that the friend isn't playing.
+    ...(isLate && claimWinAt !== 0 ? [{ what: "late", name, after } as const] : []),
+  ];
 }
 
 /** The same object if nothing has arrived. */
@@ -70,12 +87,13 @@ export function nextShown(former: Shown, { place, room, game }: SessionSnapshot)
   }
   const news = isSame ? [...here.news, ...did] : did;
   if (game) {
+    const friend = room.rival ? room.rival.name : isSame ? here.friend : null;
     return {
       screen: screenOf(game),
       game,
       room,
-      friend: room.rival ? room.rival.name : isSame ? here.friend : null,
-      news,
+      friend,
+      news: [...news, ...whoWasLate(here.game, game, friend)],
       goesOn: room.rival !== null && ((isSame && here.goesOn) || room.player.wantsRematch),
       from,
     };

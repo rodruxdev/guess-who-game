@@ -1,0 +1,181 @@
+import { act, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { applyAction, type GameState } from "@whox-that/core/game";
+import { play } from "@whox-that/core/rival/testing";
+import { button, friendStarted, openRoom, said, send } from "./testing";
+
+// The time also goes on by itself, because the page and the test wait for each other.
+beforeEach(() => void vi.useFakeTimers({ shouldAdvanceTime: true }));
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+const PLAYING = { state: "playing" } as const;
+/** In all of these, the time of the step is over at the minute 1 of the server. */
+const MY_TURN = friendStarted({ timerMinutes: 1 });
+const THEIR_TURN = play(MY_TURN, ["player", { type: "endTurn" }]);
+const I_ASKED = play(MY_TURN, ["player", { type: "ask", text: "Is it old?" }]);
+/** The server goes on without who should act. The next step ends a minute later. */
+function timeOver(state: GameState): GameState {
+  const result = applyAction(state, "player", { type: "tick" }, { now: state.deadline! });
+  if (!result.ok) throw new Error(result.rejection.code);
+  return result.state;
+}
+const HOUR = 60 * 60_000;
+const wait = (ms: number): void => act(() => void vi.advanceTimersByTime(ms));
+
+/** The clock that can be seen. */
+const clock = () => screen.queryByText(/\d:\d\d/);
+/** What a screen reader hears about the time. */
+const heard = () => screen.queryByText(/for this step|seconds left/)?.textContent ?? null;
+const log = () => screen.getByRole("log");
+/** At this second before the end of the step, with almost a second until the next one. */
+const openAt = (seconds: number, state = MY_TURN, options: { small?: boolean } = {}) =>
+  openRoom({ ...PLAYING, sentAt: state.deadline! - seconds * 1_000 + 50 }, state, options);
+
+describe("the countdown of a step", () => {
+  it.each([-HOUR, HOUR])("is right on a computer whose clock is wrong by %i ms", async (wrong) => {
+    vi.setSystemTime(MY_TURN.deadline! + wrong);
+    await openAt(42);
+    expect(clock()).toHaveTextContent(/^0:42 left$/);
+    // Somebody corrects it in the middle.
+    vi.setSystemTime(MY_TURN.deadline!);
+    wait(1_000);
+    expect(clock()).toHaveTextContent(/^0:41 left$/);
+    // A screen reader doesn't read each second.
+    expect(clock()!.closest("[aria-live], [role=status], [role=log]")).toBeNull();
+  });
+
+  it("says in words and with more weight that the last 15 seconds are here", async () => {
+    await openAt(16);
+    expect(clock()).not.toHaveClass("font-semibold");
+    wait(1_000);
+    expect(clock()).toHaveTextContent(/^Only 0:15 left$/);
+    expect(clock()).toHaveClass("font-semibold");
+  });
+
+  it("stops at zero, and only the server ends the step", async () => {
+    const { user, server } = await openAt(2);
+    const field = screen.getByRole("textbox", { name: "Your question" });
+    await user.type(field, "Is it");
+    wait(10_000);
+    expect(clock()).toHaveTextContent(/^0:00$/);
+    expect(screen.getByRole("status")).toHaveTextContent("Your turn");
+    expect(field).toHaveValue("Is it");
+    expect(field).not.toHaveAttribute("readonly");
+    expect(server.names()).toEqual(["watch"]);
+    await server.showRoom({ ...PLAYING, sentAt: MY_TURN.deadline! }, timeOver(MY_TURN));
+    expect(clock()).toHaveTextContent(/^1:00 left$/);
+    expect(screen.getByRole("status")).toHaveTextContent("Ana's turn");
+  });
+
+  it("is told to a screen reader at the start of my step, and once more at 15 seconds", async () => {
+    const { server } = await openAt(60);
+    expect(heard()).toBe("You have 1 minute for this step.");
+    expect(screen.getByText(heard()!)).toHaveAttribute("aria-live", "polite");
+    wait(40_000);
+    expect(heard()).toBe("You have 1 minute for this step.");
+    for (const ms of [5_000, 1_000, 9_000]) {
+      wait(ms);
+      expect(heard()).toBe("Only 15 seconds left");
+    }
+    await server.showRoom({ ...PLAYING, sentAt: 60_000 }, timeOver(MY_TURN));
+    expect(heard()).toBeNull();
+    await server.showRoom({ ...PLAYING, sentAt: 120_000 }, timeOver(timeOver(MY_TURN)));
+    expect(heard()).toBe("You have 1 minute for this step.");
+  });
+
+  it("says how much is left after a reload, and nothing in the step of the friend", async () => {
+    const { unmount } = await openAt(12);
+    expect(heard()).toBe("You have 12 seconds for this step.");
+    wait(5_000);
+    expect(heard()).toBe("You have 12 seconds for this step.");
+    unmount();
+    await openAt(42, I_ASKED);
+    expect(clock()).toHaveTextContent("0:42 left");
+    expect(heard()).toBeNull();
+    wait(30_000);
+    expect(heard()).toBeNull();
+  });
+
+  it("is over the board of a small screen, next to the turn", async () => {
+    await openAt(42, MY_TURN, { small: true });
+    const shown = screen.getAllByText("0:42 left").filter((element) => !element.closest("[inert]"));
+    expect(shown).toHaveLength(1);
+    expect(shown[0]!.closest("div:has(> [role=status])")).not.toBeNull();
+  });
+
+  it("isn't there without a timer", async () => {
+    await openRoom(PLAYING, friendStarted());
+    expect(clock()).toBeNull();
+    expect(heard()).toBeNull();
+  });
+});
+
+describe("a missed turn", () => {
+  const messages = [said("player", "One")];
+  const turn = (side: "player" | "rival") =>
+    ({ id: "m2", role: "system", key: "event.turnStarted", params: { side, turnNumber: 2 } }) as const;
+
+  it("is told once in the chat, before the turn that starts, and keeps what I was writing", async () => {
+    const { user, server } = await openRoom(PLAYING, MY_TURN, { game: { messages } });
+    await user.type(screen.getByRole("textbox", { name: "Your question" }), "Is it");
+    const next = timeOver(MY_TURN);
+    await server.showRoom(PLAYING, next, { messages: [...messages, turn("rival")] });
+    // The friend moves a card.
+    const moved = play(next, ["rival", { type: "setCard", position: 0, down: true }]);
+    await server.showRoom(PLAYING, moved, { messages: [...messages, turn("rival")] });
+    expect(log()).toHaveTextContent(/One.*Your time is over\.Ana's turn starts\./);
+    expect(within(log()).getAllByText("Your time is over.")).toHaveLength(1);
+    const back = play(moved, ["rival", { type: "endTurn" }]);
+    await server.showRoom(PLAYING, back, { messages: [...messages, turn("rival")] });
+    expect(screen.getByRole("textbox", { name: "Your question" })).toHaveValue("Is it");
+  });
+
+  it("is told of the friend too, also when they didn't answer", async () => {
+    const { server } = await openRoom(PLAYING, I_ASKED, { game: { messages } });
+    await server.showRoom(PLAYING, timeOver(I_ASKED), { messages });
+    expect(log()).toHaveTextContent(/One.*Ana's time is over\./);
+    expect(screen.getByRole("status")).toHaveTextContent("Keep your turn and ask a different question.");
+  });
+
+  it("isn't told when a step ends without missing anything, or after a reload", async () => {
+    const answered = play(I_ASKED, ["rival", { type: "answer", text: "No" }]);
+    const { server } = await openRoom(PLAYING, answered);
+    await server.showRoom(PLAYING, timeOver(answered));
+    expect(screen.queryByText(/time is over/)).toBeNull();
+    await server.showRoom({ ...PLAYING, gameId: "game-2" }, timeOver(MY_TURN));
+    expect(screen.queryByText(/time is over/)).toBeNull();
+  });
+
+  it("only offers the win after two of the friend in a row", async () => {
+    const once = timeOver(THEIR_TURN);
+    const again = play(once, ["player", { type: "endTurn" }]);
+    const { server } = await openRoom(PLAYING, again);
+    await server.showRoom(PLAYING, timeOver({ ...again, deadline: 60_000 }));
+    expect(screen.getByText("Ana isn't playing. You can claim the win.")).toHaveAttribute("aria-live", "polite");
+    expect(button("Claim the win")).toBeVisible();
+    expect(screen.queryByText("Ana's time is over.")).toBeNull();
+  });
+
+  it("is heard on a small screen while the chat is closed, and not again after reading it there", async () => {
+    const spoken = () => screen.queryAllByText("Your time is over.").filter((element) => !element.closest("[role=log]"));
+    const { user, server } = await openRoom(PLAYING, MY_TURN, { small: true, game: { messages } });
+    await server.showRoom(PLAYING, timeOver(MY_TURN), { messages: [...messages, turn("rival")] });
+    expect(spoken()).toHaveLength(1);
+    expect(spoken()[0]!.closest("[aria-live=polite]")).toHaveTextContent("Your time is over. Ana's turn starts.");
+    await user.click(button("Open the chat"));
+    expect(spoken()).toHaveLength(0);
+    await user.click(button("Close"));
+    expect(spoken()).toHaveLength(0);
+  });
+
+  it("refuses what arrives too late, and keeps the text", async () => {
+    const { user, server } = await openRoom(PLAYING, MY_TURN);
+    await send(user, "Your question", "Is it old?");
+    await server.reply({ ok: false, error: { code: "rejected", rejection: { code: "not_your_turn" } } });
+    expect(screen.getByRole("alert")).toHaveTextContent("The game has already moved on.");
+    expect(screen.getByRole("textbox", { name: "Your question" })).toHaveValue("Is it old?");
+  });
+});

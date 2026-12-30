@@ -77,6 +77,7 @@ export function EndingScreen(props: Props) {
     return <ReportButton answer={answer} isReported={isReported} onClick={() => setReporting(answer)} />;
   };
   const find = (id: string | null) => characters.find((character) => character.id === id);
+  const historyTitle = t(view.callMode ? "call.guesses" : "end.history");
   const mismatches = summary.history.filter(
     (entry) => entry.type === "question" && entry.markedAsNotMatching,
   ).length;
@@ -96,14 +97,14 @@ export function EndingScreen(props: Props) {
           <Reveal label={t("end.rivalCharacter")} character={find(summary.secrets.rival)} />
         </div>
 
-        <h2 className="mt-8 text-xl">{t("end.history")}</h2>
+        <h2 className="mt-8 text-xl">{historyTitle}</h2>
         {mismatches > 0 && (
           <p className="mt-2 text-error">{t("end.mismatchCount", { count: mismatches })}</p>
         )}
         {summary.history.length === 0 ? (
-          <p className="mt-2">{t("end.emptyHistory")}</p>
+          <p className="mt-2">{t(view.callMode ? "end.noGuesses" : "end.emptyHistory")}</p>
         ) : (
-          <ol aria-label={t("end.history")} className="mt-2">
+          <ol aria-label={historyTitle} className="mt-2">
             {summary.history.map((entry) => (
               <Entry
                 key={entry.id}

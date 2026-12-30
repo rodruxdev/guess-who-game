@@ -1,8 +1,8 @@
 import { useTranslation } from "react-i18next";
 import type { RoomMessage } from "@whox-that/core/protocol";
-import { TRANSLATIONS } from "../i18n";
 import { CopyLink } from "./CopyLink";
 import type { ErrorKey } from "./refusals";
+import { RoomSettings } from "./RoomSettings";
 import { SendButton } from "./ui/SendButton";
 
 interface Props {
@@ -35,12 +35,7 @@ export function WaitingRoom({ room: { code, settings }, news, isSending, error, 
           <span className="sr-only">{[...code].join(" ")}</span>
         </p>
       </div>
-      <dl className="text-[15px] text-muted">
-        <div className="flex flex-wrap gap-x-1.5">
-          <dt>{t("room.language")}:</dt>
-          <dd lang={settings.language}>{TRANSLATIONS[settings.language].languageName}</dd>
-        </div>
-      </dl>
+      <RoomSettings settings={settings} />
       <div className="grid gap-3">
         <CopyLink code={code} look="primary" />
         <SendButton look="outline" className="min-h-12" isBlocked={isSending} onClick={onLeave}>

@@ -88,5 +88,5 @@ Grafana keeps 14 days and shows how things work now. SQLite has what we compare 
 
 ## Run it on a computer
 
-The [README](../README.md#everything-with-docker) explains it. The web app uses the server for the games against the AI and the simple rival. [frontend-integration.md](frontend-integration.md) has the screens that are missing.
+The [README](../README.md#everything-with-docker) explains it. The web app plays every game with the server: against the AI, against the simple rival, and with friends, with turns or on a call. [frontend-integration.md](frontend-integration.md) has the screens that are missing.
 

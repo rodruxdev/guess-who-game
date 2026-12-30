@@ -7,7 +7,7 @@ import { answersToReport } from "./answers";
 import { AwayNotice } from "./AwayNotice";
 import { Composer } from "./chat/Composer";
 import { MessageList } from "./chat/MessageList";
-import { type ChatLine, messageText, TOOK_OVER } from "./chat/messageText";
+import { type ChatLine, linesOf, messageText, TOOK_OVER } from "./chat/messageText";
 import { useGameTexts } from "./friend";
 import { GameDialogs, type OpenDialog } from "./GameDialogs";
 import { BoardHeader, ChatHeader, GameMenu } from "./GameHeader";
@@ -18,6 +18,7 @@ import { ReportButton } from "./ReportButton";
 import type { FriendNews } from "./shown";
 import { isAway, isChoosingRival, stepOf, writingAt } from "./step";
 import { actionsOf } from "./stepActions";
+import { SpokenClock } from "./StepClock";
 import { BoardButtons, ChatButtons } from "./StepButtons";
 import { Notice } from "./ui/Notice";
 import { useGameFocus } from "./useGameFocus";
@@ -34,7 +35,7 @@ function withLines(messages: GameMessage["messages"], extra: readonly { after: n
 
 interface Props {
   game: GameMessage;
-  /** What the friend did, if there is one. */
+  /** What the page has noticed in a game with a friend. */
   news: readonly FriendNews[];
   isSmall: boolean;
   isChatOpen: boolean;
@@ -72,19 +73,16 @@ export function GameScreen(props: Props) {
     setRivalType(game.rival.type);
     if (game.rival.type === "simple") setTookOverAt(messages.length);
   }
-  const lines = withLines(messages, [
-    ...(tookOverAt === null ? [] : [{ after: tookOverAt, line: TOOK_OVER }]),
-    ...news.flatMap(({ what, name, after }, index) =>
-      what === "away" || what === "back"
-        ? [{ after, line: { id: `friend-${index}`, role: "system", key: "page.friend", params: { what, name } } } as const]
-        : [],
-    ),
-  ]);
+  /** What only this page noticed. */
+  const noticed = [...(tookOverAt === null ? [] : [{ after: tookOverAt, line: TOOK_OVER }]), ...linesOf(news)];
+  const [seenNoticed, setSeenNoticed] = useState(noticed.length);
+  const lines = withLines(messages, noticed);
   const isChatShown = !isSmall || isChatOpen;
   const isCovering = isSmall && isChatOpen;
 
   const closeChat = () => {
     setSeenCount(messages.length);
+    setSeenNoticed(noticed.length);
     onChatOpen(false);
   };
   const closeDialog = () => setDialog(null);
@@ -160,7 +158,8 @@ export function GameScreen(props: Props) {
   const unread = isChatShown
     ? 0
     : messages.slice(seenCount).filter(({ role }) => role === "rival").length;
-  const latest = lines.filter(({ role }) => role !== "player").at(-1);
+  /** For a screen reader while the chat is closed. Both can arrive together: a time that is over, and the next turn. */
+  const latest = [noticed.slice(seenNoticed).at(-1)?.line, messages.filter(({ role }) => role !== "player").at(-1)];
   const away = <AwayNotice view={view} isBlocked={isBlocked} onClaim={() => void act({ type: "claimWin" })} />;
 
   return (
@@ -169,6 +168,7 @@ export function GameScreen(props: Props) {
         {t(`game.title.${game.rival.type}`)}
       </h1>
       {game.rival.type === "person" && <MovedCards down={view.other.down} />}
+      <SpokenClock view={view} />
 
       {isSmall && (
         <>
@@ -186,7 +186,7 @@ export function GameScreen(props: Props) {
             onOpenChat={() => onChatOpen(true)}
           />
           <p aria-live="polite" className="sr-only">
-            {!isChatOpen && latest ? messageText(t, latest) : ""}
+            {!isChatOpen && latest.map((line) => line && <span key={line.id}>{messageText(t, line)} </span>)}
           </p>
         </>
       )}
@@ -211,11 +211,17 @@ export function GameScreen(props: Props) {
           mine={mine}
           isSmall={isSmall}
           onSurrender={() => setDialog({ type: "surrender" })}
-          onLeave={() => setDialog({ type: "leave" })}
+          onLeave={game.rival.type === "person" ? null : () => setDialog({ type: "leave" })}
         />
         {isChatShown && away}
         {isLost && isSmall && <Notice text="connection.lost" className="mx-4 mt-2" />}
-        <MessageList messages={lines} isTyping={game.rivalTyping} noteFor={reportButtonFor} />
+        <MessageList
+          label={t("game.chat")}
+          intro={t("game.intro")}
+          messages={lines}
+          isTyping={game.rivalTyping}
+          noteFor={reportButtonFor}
+        />
         <div className="flex-none px-5 pt-1 pb-4 small:px-4 small:pb-[max(10px,env(safe-area-inset-bottom))]">
           <ChatButtons
             step={step}

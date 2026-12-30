@@ -77,7 +77,8 @@ export default function GameBoard({ view, characters, picked, canPress, isSmall,
       clickable={view && view.phase !== "ended" && canPress ? ALL : NONE}
       onToggleCard={onPressCard}
       highlighted={highlighted === -1 ? null : highlighted}
-      turn={view && view.phase !== "choosing" && view.phase !== "ended" ? view.turn : null}
+      // Before the start, on a call and after the end, the game waits for nobody.
+      turn={view?.toAct ? view.turn : null}
       view={!view ? "home" : view.phase === "choosing" ? "choose" : "game"}
       layout={isSmall ? pickLayout(width, height) : "desktop"}
       reducedMotion={reducedMotion}

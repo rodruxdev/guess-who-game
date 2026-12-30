@@ -62,6 +62,17 @@ describe("choosing with a friend", () => {
     expect(server.actions()).toHaveLength(1);
   });
 
+  it.each([
+    ["a timer", { timerMinutes: 5, callMode: false }, "Language of the chat:PortuguêsTime for each step:5 minutes"],
+    ["a call", { timerMinutes: null, callMode: true }, "You talk on a call. No chat, turns or timer."],
+  ] as const)("shows the settings to who has joined, before and after choosing: %s", async (_, settings, text) => {
+    const more = { settings: { language: "pt", ...settings } } as const;
+    const { server } = await openRoom(room("rival", {}, {}, more), NOBODY);
+    expect(screen.getByRole("main")).toHaveTextContent(text);
+    await server.showRoom(room("rival", CHOSEN, {}, more), ONLY_ME);
+    expect(screen.getByRole("main")).toHaveTextContent(text);
+  });
+
   it("lets the admin start once when both are ready", async () => {
     const { user, server } = await openRoom(room("player", CHOSEN, CHOSEN), BOTH);
     expect(status()).toHaveTextContent("Both are ready.");
@@ -101,17 +112,17 @@ describe("choosing with a friend", () => {
 
   it("counts until the other one runs the room, out of what a screen reader reads by itself", async () => {
     const { server } = await openRoom(room("rival", CHOSEN, { ...CHOSEN, connected: false }, { adminChangeAt: 92_000 }), BOTH);
-    const countdown = screen.getByText("If Ana doesn't come back, you will be able to start in 1:32.");
+    const countdown = screen.getByText("If Ana doesn't come back in 1:32, you will be the one who starts the game.");
     expect(countdown.closest("[aria-live], [role=status]")).toBeNull();
     // The admin is the person who waits.
     await server.showRoom(room("player", CHOSEN, { ...CHOSEN, connected: false }), BOTH);
-    expect(screen.queryByText(/you will be able to start/)).toBeNull();
+    expect(screen.queryByText(/If Ana doesn't come back/)).toBeNull();
     expect(startButton()).toBeDisabled();
   });
 
   it("doesn't show the admin when Ana will run the room", async () => {
     await openRoom(room("player", CHOSEN, CHOSEN, { adminChangeAt: 92_000 }), BOTH);
-    expect(screen.queryByText(/you will be able to start/)).toBeNull();
+    expect(screen.queryByText(/come back/)).toBeNull();
   });
 
   it("says who has joined, and that they are coming until they connect", async () => {

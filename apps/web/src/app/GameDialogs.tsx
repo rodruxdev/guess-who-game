@@ -38,7 +38,7 @@ export function GameDialogs(props: Props) {
       return (
         <GuessDialog
           options={open.ids.flatMap((id) => characters.find((character) => character.id === id) ?? [])}
-          downIds={new Set(view.own.cards.filter(({ down }) => down).map(({ character }) => character))}
+          view={view}
           fromQuestion={open.fromQuestion}
           isBlocked={isBlocked}
           isLost={isLost}
@@ -53,18 +53,7 @@ export function GameDialogs(props: Props) {
         </ConfirmDialog>
       );
     case "surrender":
-      return (
-        <ConfirmDialog
-          title={t("surrender.title")}
-          confirm={t("surrender.confirm")}
-          isBlocked={isBlocked}
-          isLost={isLost}
-          onConfirm={onSurrender}
-          onClose={onClose}
-        >
-          {t("surrender.text")}
-        </ConfirmDialog>
-      );
+      return <SurrenderDialog isBlocked={isBlocked} isLost={isLost} onConfirm={onSurrender} onClose={onClose} />;
     case "report":
       return (
         <ReportDialog answer={open.answer} isBlocked={isBlocked} isLost={isLost} onReport={onReport} onClose={onClose} />
@@ -81,6 +70,15 @@ interface ConfirmDialogProps {
   onConfirm: () => void;
   onClose: () => void;
   children: ReactNode;
+}
+
+export function SurrenderDialog(props: Pick<ConfirmDialogProps, "isBlocked" | "isLost" | "onConfirm" | "onClose">) {
+  const t = useGameTexts();
+  return (
+    <ConfirmDialog {...props} title={t("surrender.title")} confirm={t("surrender.confirm")}>
+      {t("surrender.text")}
+    </ConfirmDialog>
+  );
 }
 
 /** Going on with the game is the main choice. */

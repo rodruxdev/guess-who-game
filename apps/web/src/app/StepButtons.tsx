@@ -84,8 +84,10 @@ export function BoardButtons(props: BoardButtonsProps) {
     <Button
       key="chat"
       look={main || isWaiting(step) ? "outline" : "primary"}
-      // With more buttons after it, it takes its own line on a portrait phone.
-      className={`min-h-12 wrap-anywhere ${!main && others.length > 0 ? "basis-full! land:basis-auto!" : ""}`}
+      // With more buttons after it, it takes its own line on a portrait phone. On its side, a long name takes several.
+      className={`min-h-12 wrap-anywhere ${isLong ? "" : "land:max-w-60 land:whitespace-normal"} ${
+        !main && others.length > 0 ? "basis-full! land:basis-auto!" : ""
+      }`}
       data-next={!main || undefined}
       onClick={onOpenChat}
     >

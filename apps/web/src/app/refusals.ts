@@ -58,5 +58,8 @@ const REJECTIONS: Record<RejectionCode, ErrorKey | null> = {
 };
 
 /** The text of why a request or an action was refused. */
-export const refusalKey = (refusal: Refusal | { readonly code: RequestFailure }): ErrorKey | null =>
-  "rejection" in refusal ? REJECTIONS[refusal.rejection.code] : ERRORS[refusal.code];
+export function refusalKey(refusal: Refusal | { readonly code: RequestFailure }, isGuess = false): ErrorKey | null {
+  if ("rejection" in refusal) return REJECTIONS[refusal.rejection.code];
+  // On a call, the guesses have a limit of their own.
+  return isGuess && refusal.code === "too_many_messages" ? "error.guessWait" : ERRORS[refusal.code];
+}

@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import type { Step } from "./step";
 
 interface Options {
-  step: Step;
+  step: Step | "calling";
   isSmall: boolean;
   isChatShown: boolean;
   isDialogOpen: boolean;

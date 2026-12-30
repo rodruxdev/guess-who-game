@@ -3,6 +3,7 @@ import type { Character } from "@whox-that/core/characters";
 import type { RoomMessage } from "@whox-that/core/protocol";
 import { useGameTexts } from "./friend";
 import type { ErrorKey } from "./refusals";
+import { RoomSettings } from "./RoomSettings";
 import type { FriendNews } from "./shown";
 import { StartGame } from "./StartGame";
 import { Button } from "./ui/Button";
@@ -56,15 +57,16 @@ export function ChooseScreen(props: Props) {
         {t(room ? "room.leave" : "action.home")}
       </SendButton>
       <div className="mt-auto small:mt-0">
-        <h1 ref={title} tabIndex={-1} className="text-3xl small:text-xl">
+        <h1 ref={title} tabIndex={-1} className="text-3xl small:text-xl land:text-base">
           {t(hasChosen ? "game.yourCharacter" : "choose.title")}
         </h1>
         {!hasChosen && (
-          <p className="mt-2 text-lg wrap-anywhere text-muted small:mt-0.5 small:text-base">{t("choose.help")}</p>
+          <p className="mt-2 text-lg wrap-anywhere text-muted small:mt-0.5 small:text-base land:leading-tight">{t("choose.help")}</p>
         )}
       </div>
+      {room && <RoomSettings settings={room.settings} />}
 
-      <div aria-live="polite" className="flex min-h-32 items-center gap-5 small:min-h-14 small:gap-3">
+      <div aria-live="polite" className="flex min-h-32 flex-none items-center gap-5 small:min-h-14 small:gap-3 land:leading-tight">
         {character ? (
           <>
             <Portrait character={character} className="h-32 w-25 text-5xl small:h-14 small:w-12 small:text-2xl" />

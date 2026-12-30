@@ -1,6 +1,6 @@
 # Architecture
 
-How the game is built and which patterns it uses. The [server](#server) runs every game, and the web app shows it. The screens have the games against the AI, against the simple rival and between two friends. The server can already do more: the timer and the call mode of a room, reports between friends, and accounts.
+How the game is built and which patterns it uses. The [server](#server) runs every game, and the web app shows it. The screens have the games against the AI, against the simple rival and between two friends, also with a timer or on a call. The server can already do more: reports between friends, and accounts.
 
 ## The main idea
 
@@ -118,6 +118,8 @@ Inside `session` and `app`, these files hold the main jobs:
 | `app/RoomForm.tsx` | The dialog to create a room or to join one |
 | `app/StartGame.tsx`, `app/AwayNotice.tsx`, `app/Rematch.tsx` | What the friend is doing before the game, during it and after it |
 | `app/GameScreen.tsx` | The chat and the buttons of a game |
+| `app/CallScreen.tsx` | The same for a game on a call, which has no chat and no turns |
+| `app/StepClock.tsx` | The countdown of a step, for the eyes and for a screen reader |
 | `app/useActions.ts` | Sends what the person does, and keeps why the last action was refused |
 | `app/refusals.ts` | The text of each refusal |
 | `app/friend.ts` | Puts the name of the friend in the texts |
@@ -204,13 +206,13 @@ If the simple rival goes on, one line of the chat says it. The server has no mes
 
 | `room.state` | The screen |
 |---|---|
-| `waiting` | The code and the link of the room (`app/WaitingRoom.tsx`) |
-| `choosing` | `app/ChooseScreen.tsx`, with what the friend is doing (`app/StartGame.tsx`). Only the admin has the button to start. |
-| `playing` | The same as against a rival. The only way out is to give up. |
+| `waiting` | The code and the link of the room, and its settings (`app/WaitingRoom.tsx`) |
+| `choosing` | `app/ChooseScreen.tsx`, with what the friend is doing (`app/StartGame.tsx`). Only the admin has the button to start. The settings are here too, because who joins hasn't seen them before. |
+| `playing` | The same as against a rival, or [the one for a call](#a-game-on-a-call). The only way out is to give up. |
 | `ended` | The final screen, with who wants to play again (`app/Rematch.tsx`) |
 
 - **The final screen stays until the person wants something else.** If the friend leaves and somebody new joins, a new game arrives by itself. Then a line says who joined, and "Go on" goes to it. If the person had asked for a rematch and the friend accepts it, the new game comes at once.
-- **The server doesn't say what the friend did**, only how the room is now. So `shown.ts` compares each `room` with the one before. That is how the page can say that the friend left, joined, went away or came back. During a game, these are lines of the chat. The server has no message for them, so they aren't there after a reload.
+- **The server doesn't say what the friend did**, only how the room is now. So `shown.ts` compares each `room` with the one before. That is how the page can say that the friend left, joined, went away or came back, and that [the time of somebody was over](#the-time-of-a-step). During a game, these are lines of the chat. The server has no message for them, so they aren't there after a reload.
 - **The cards that the friend moves** can be seen on the board. `app/MovedCards.tsx` tells them to a screen reader, all together when the friend stops for a moment.
 - **Leaving a room sends `leave`**, and the reply is enough to go home. Without a connection, it goes home anyway. Then the server still has the person there, and the home screen offers "Go back to the room". While playing, `leave` only gives up, so "Give up" sends the action `surrender`, which can never take the person out of the room.
 - **Two people can act at the same moment.** The refusal shows its text and the buttons work again. An error such as `not_admin` or `not_available` goes away with the next message, which already shows the new situation. No error goes from one screen to the next (`app/useActions.ts`).
@@ -221,11 +223,33 @@ If the simple rival goes on, one line of the chat says it. The server has no mes
 
 **Each person has the screens in their language**, but the chat has only one. "Yes" and "No" are sent in the language of the chat.
 
+### A game on a call
+
+Two friends who talk on a call don't need a chat. In this game, `view.phase` is always `calling`, `view.toAct` is null and `view.turn` means nothing. So it has a screen of its own, `app/CallScreen.tsx`, and nothing in `app/GameScreen.tsx` or `app/step.ts` knows about it.
+
+- **It shows** the board, how many cards each one has up, the character of the person, and the guesses in order. There are two buttons, "Make a guess" and "Give up".
+- **Nothing covers the board**, because there is no chat to open. On a portrait phone, the guesses are a short list under it. The list always has the same height, or each guess would move the cards under a thumb.
+- **A wrong guess** is seen by both, and has no other cost. But [the server accepts 3 in 30 seconds](#limits), and then the page asks to wait. The dialog to guess says both things. The browser can't ask the server for that limit, so it has the same numbers in `app/GuessDialog.tsx`.
+- **The timer and the language of the chat** aren't in the form to create this room (`app/CreateRoom.tsx`), because the game uses neither. The server refuses a call with a timer.
+- **The final screen** has the guesses instead of the questions.
+
 ### The countdowns
 
 Every time from the server uses its own clock, and the clock of a computer can be wrong. So each message says when it was sent (`sentAt`), and `serverNow()` of the session counts from there with `performance.now()`, which only knows how long the page has been open.
 
 `useSecondsLeft` of `app/timeLeft.ts` gives the seconds that are left. It only draws again the small component that uses it. A screen reader can find a countdown, but it never reads each second. At zero the countdown stops, and only the server decides what happens then. The page shows the button "Claim the win" by itself, because no message arrives at that moment.
+
+### The time of a step
+
+In a room with a timer, each step has its own time, such as asking, answering or lowering the cards. `view.deadline` says when it ends.
+
+`app/StepClock.tsx` shows it next to the turn. In the last 15 seconds the text is another one, "Only 0:12 left", and stands out. So it doesn't depend on seeing a color. A screen reader hears how long there is when the step of the person starts, and once more at 15 seconds. It hears nothing about the time of the friend.
+
+At zero the countdown stays at 0:00, and the person can still try to send something. The message of the server can take a second or two. Then the rules go on without who was late:
+
+- Not asking or not answering is a **missed turn**. The server only says it with a number that grows, `missedTurns`. So `app/shown.ts` notices it, and the chat says "Your time is over" or "Ana's time is over". What the person was writing stays for their next turn.
+- After the second one in a row, the friend can win. Then the page only says "Ana isn't playing. You can claim the win", with its button (`app/AwayNotice.tsx`).
+- Not accepting an answer accepts it, and not lowering cards ends the turn. Nothing is missed, so the chat says nothing.
 
 ## What happens when you ask a question
 

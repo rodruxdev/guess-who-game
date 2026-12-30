@@ -27,18 +27,19 @@ export const choosing = () =>
 export const started = (first: "player" | "rival" = "player") =>
   startedWith(first, { player: MINE.id, rival: HIDDEN.id });
 
+type Settings = Partial<Pick<RoomMessage["settings"], "timerMinutes" | "callMode">>;
 /** With a friend. Nobody has chosen yet. */
-export const friendGame = () =>
-  createGame({ characters: CAST.map(({ id }) => id), names: namesFor(CAST), mode: "human" }, () => 0);
+export const friendGame = (settings: Settings = {}) =>
+  createGame({ characters: CAST.map(({ id }) => id), names: namesFor(CAST), mode: "human", ...settings }, () => 0);
 /** The same, with both characters. */
-export const bothChose = () =>
+export const bothChose = (settings?: Settings) =>
   play(
-    friendGame(),
+    friendGame(settings),
     ["player", { type: "choose", character: MINE.id }],
     ["rival", { type: "choose", character: HIDDEN.id }],
   );
 /** The same, already started. The person has the first turn. */
-export const friendStarted = () => play(bothChose(), ["player", { type: "start" }]);
+export const friendStarted = (settings?: Settings) => play(bothChose(settings), ["player", { type: "start" }]);
 
 /** One of the two people of a room. */
 export const person = (name: string | null, changes: Partial<RoomMessage["player"]> = {}) => ({

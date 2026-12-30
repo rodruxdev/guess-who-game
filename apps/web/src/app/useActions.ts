@@ -7,7 +7,7 @@ interface Refused {
   readonly part: string;
   readonly version: number;
   readonly refusal: Refusal;
-  readonly isCard: boolean;
+  readonly action: PlayerAction["type"] | undefined;
 }
 
 type Situation = Pick<SessionSnapshot, "game" | "room">;
@@ -31,7 +31,9 @@ export function useActions(session: GameSession, situation: Situation) {
   const [isSending, setSending] = useState(false);
   const [refused, setRefused] = useState<Refused | null>(null);
 
-  async function follow(send: () => Promise<SendReply>, isCard = false): Promise<SendReply> {
+  async function follow(send: () => Promise<SendReply>, action?: PlayerAction["type"]): Promise<SendReply> {
+    // Each card is another action, so the others don't wait for it, and neither do the buttons.
+    const isCard = action === "setCard";
     const part = partOf(session.getSnapshot());
     if (!isCard) {
       setSending(true);
@@ -40,12 +42,12 @@ export function useActions(session: GameSession, situation: Situation) {
     const reply = await send();
     if (!isCard) setSending(false);
     // This card worked, so the problem of another one is over.
-    if (isCard && reply.ok) setRefused((last) => (last?.isCard ? null : last));
+    if (isCard && reply.ok) setRefused((last) => (last?.action === action ? null : last));
     const now = session.getSnapshot();
     // Without the room, its page says it.
     const isSaid = !reply.ok && reply.error.code !== "room_not_found" && refusalKey(reply.error) !== null;
     if (isSaid) {
-      setRefused({ part, version: versionOf(now), refusal: reply.error, isCard });
+      setRefused({ part, version: versionOf(now), refusal: reply.error, action });
     }
     return reply;
   }
@@ -53,12 +55,11 @@ export function useActions(session: GameSession, situation: Situation) {
   function errorNow() {
     if (!refused || refused.part !== partOf(situation)) return null;
     if (isOver(refused.refusal) && versionOf(situation) > refused.version) return null;
-    return refusalKey(refused.refusal);
+    return refusalKey(refused.refusal, refused.action === "guess");
   }
 
   return {
-    // Each card is another action, so the others don't wait for it, and neither do the buttons.
-    act: (action: PlayerAction) => follow(() => session.act(action), action.type === "setCard"),
+    act: (action: PlayerAction) => follow(() => session.act(action), action.type),
     chooseRival: (choice: "simple" | "tryAgain") => follow(() => session.chooseRival(choice)),
     start: () => follow(session.start),
     rematch: () => follow(session.rematch),

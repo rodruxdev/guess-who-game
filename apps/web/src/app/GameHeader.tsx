@@ -3,6 +3,7 @@ import { type GameView, RESUME_HOURS } from "@whox-that/core/game";
 import type { GameMessage } from "@whox-that/core/protocol";
 import { useGameTexts } from "./friend";
 import { isWaiting, type Step } from "./step";
+import { StepClock } from "./StepClock";
 import { Button } from "./ui/Button";
 import { Portrait } from "./ui/Portrait";
 
@@ -22,7 +23,8 @@ export function BoardHeader({ view, step, isCovered }: BoardHeaderProps) {
   const t = useGameTexts();
   const { text, colors } = TURNS[view.turn];
   // On a phone on its side, only the short names of our rivals fit in one line with the rest.
-  const line = view.mode === "human" ? "wrap-anywhere" : "land:flex land:gap-3";
+  const isFriend = view.mode === "human";
+  const line = isFriend ? "wrap-anywhere" : "land:flex land:gap-3";
   return (
     <div
       inert={isCovered}
@@ -30,9 +32,15 @@ export function BoardHeader({ view, step, isCovered }: BoardHeaderProps) {
     >
       <p role={isCovered ? undefined : "status"} className={`min-w-0 ${line}`}>
         <b className="block font-semibold uppercase land:flex-none">{t(text)}</b>
-        <span className="text-[15px]">{t(`step.${step}`, { hours: RESUME_HOURS })}</span>
+        {/* A long name between the buttons and the clock would leave no board. A screen reader still says it all. */}
+        <span className={`text-[15px] ${isFriend ? "land:line-clamp-3" : ""}`}>
+          {t(`step.${step}`, { hours: RESUME_HOURS })}
+        </span>
       </p>
-      <Counts view={view} rivalName={t("game.rival")} className={`flex-none text-right text-sm ${line}`} />
+      <div className="flex flex-none flex-col items-end gap-0.5">
+        <StepClock view={view} className="-mr-1.5" />
+        <Counts view={view} rivalName={t("game.rival")} className={`text-right text-sm ${line}`} />
+      </div>
     </div>
   );
 }
@@ -54,22 +62,51 @@ export function ChatHeader({ view, step, mine, isShown, onClose }: ChatHeaderPro
     <div
       className={`flex min-h-26 flex-none items-center gap-4 border-5 px-[15px] py-3 small:min-h-0 small:gap-3 small:border-0 small:border-b-3 small:px-4 small:pt-[max(6px,env(safe-area-inset-top))] small:pb-1.5 ${colors}`}
     >
-      <p role={isShown ? "status" : undefined} className="min-w-0 flex-1 leading-snug wrap-anywhere land:flex land:gap-3">
-        <b className="block text-2xl leading-tight font-semibold uppercase small:text-base land:flex-none">{t(text)}</b>
-        <span className="small:text-[15px]">{t(`step.${step}`, { hours: RESUME_HOURS })}</span>
-      </p>
-      {mine && (
-        <p className="flex w-24 flex-none flex-col items-center text-center text-[13px] leading-tight small:hidden">
-          <Portrait character={mine} className="mb-1 h-13 w-12 text-2xl" />
-          <span className="sr-only">{t("game.yourCharacter")}: </span>
-          <span className="max-w-full wrap-anywhere">{mine.name}</span>
+      <div className="min-w-0 flex-1 leading-snug">
+        {/* The text goes around it, so a long name still has room. */}
+        <StepClock view={view} className="float-right ml-2" />
+        <p role={isShown ? "status" : undefined} className="wrap-anywhere land:flex land:gap-3">
+          <b className="block text-2xl leading-tight font-semibold uppercase small:text-base land:flex-none">
+            {t(text)}
+          </b>
+          <span className="small:text-[15px]">{t(`step.${step}`, { hours: RESUME_HOURS })}</span>
         </p>
-      )}
+      </div>
+      {mine && <OwnCharacter character={mine} />}
       {onClose && (
         <Button look="outline" className="flex-none" data-next={isWaiting(step) || undefined} onClick={onClose}>
           {t("game.closeChat")}
         </Button>
       )}
+    </div>
+  );
+}
+
+/** Only on a large screen. On a small one, GameMenu says who it is. */
+function OwnCharacter({ character }: { character: Character }) {
+  const t = useGameTexts();
+  return (
+    <p className="flex w-24 flex-none flex-col items-center text-center text-[13px] leading-tight small:hidden">
+      <Portrait character={character} className="mb-1 h-13 w-12 text-2xl" />
+      <span className="sr-only">{t("game.yourCharacter")}: </span>
+      <span className="max-w-full wrap-anywhere">{character.name}</span>
+    </p>
+  );
+}
+
+/**
+ * The top of a game on a call. It has no color, because nobody has the turn. A small screen leaves this place to the
+ * board: GameMenu and the first line of the guesses say the same.
+ */
+export function CallHeader({ mine }: Pick<ChatHeaderProps, "mine">) {
+  const t = useGameTexts();
+  return (
+    <div className="flex min-h-26 flex-none items-center gap-4 border-b-3 border-line px-5 py-3 small:hidden">
+      <p className="min-w-0 flex-1 leading-snug">
+        <b className="block text-2xl leading-tight font-semibold uppercase">{t("call.title")}</b>
+        <span>{t("call.help")}</span>
+      </p>
+      {mine && <OwnCharacter character={mine} />}
     </div>
   );
 }
@@ -80,7 +117,8 @@ interface GameMenuProps {
   mine: Character | undefined;
   isSmall: boolean;
   onSurrender: () => void;
-  onLeave: () => void;
+  /** Null with a friend, who doesn't wait. */
+  onLeave: (() => void) | null;
 }
 
 /** The line under the header of the chat: which rival plays, the cards up and the ways out of the game. */
@@ -89,10 +127,15 @@ export function GameMenu({ view, rivalType, mine, isSmall, onSurrender, onLeave 
   return (
     <div className="mx-5 flex flex-none flex-wrap items-center gap-x-4 border-b border-line py-1 text-[15px] small:mx-4 tight:hidden">
       {isSmall && mine && (
-        <p className="min-w-0 leading-tight wrap-anywhere">
+        <div className={`min-w-0 leading-tight wrap-anywhere ${view.callMode ? "flex-1" : ""}`}>
           {t("game.yourCharacter")}: <b className="font-semibold">{mine.name}</b>
-          <span className="block">{t(`game.against.${rivalType}`)}</span>
-        </p>
+          {view.callMode ? (
+            // There is no line over the board for them.
+            <Counts view={view} rivalName={t("game.rival")} className="flex flex-wrap gap-x-4" />
+          ) : (
+            <p>{t(`game.against.${rivalType}`)}</p>
+          )}
+        </div>
       )}
       <Counts view={view} rivalName={t(`game.rivals.${rivalType}`)} className="flex gap-4 small:hidden" />
       <div className="ml-auto flex gap-4">
@@ -101,8 +144,7 @@ export function GameMenu({ view, rivalType, mine, isSmall, onSurrender, onLeave 
             {t("game.surrender")}
           </Button>
         )}
-        {/* A friend doesn't wait. */}
-        {rivalType !== "person" && (
+        {onLeave && (
           <Button look="quiet" onClick={onLeave}>
             {t("game.leave")}
           </Button>

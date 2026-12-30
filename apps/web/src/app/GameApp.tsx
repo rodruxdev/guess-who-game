@@ -5,6 +5,7 @@ import { rememberLanguage } from "../i18n";
 import type { GameSession, Opponent, SessionSnapshot } from "../session";
 import type { Language } from "@whox-that/core/shared";
 import { BoardArea } from "./board/BoardArea";
+import { CallScreen } from "./CallScreen";
 import { ChooseScreen } from "./ChooseScreen";
 import { ClosedPage } from "./ClosedPage";
 import { CreateRoom } from "./CreateRoom";
@@ -31,11 +32,14 @@ import { WaitingRoom } from "./WaitingRoom";
 /** How the board and the controls share the page. */
 const HOME_LAYOUT =
   "h-dvh overflow-hidden small:h-auto small:min-h-dvh small:grid-cols-1 small:grid-rows-[clamp(150px,26dvh,260px)_1fr] small:overflow-visible land:h-dvh land:grid-cols-[2fr_3fr] land:grid-rows-1 land:overflow-hidden";
+/** Everything is next to the board, or under it on a portrait phone. Nothing covers it. */
+const SIDE_LAYOUT =
+  "h-dvh overflow-hidden small:grid-cols-1 small:grid-rows-[minmax(0,1fr)_auto] land:grid-cols-[minmax(0,1fr)_280px] land:grid-rows-1";
 const LAYOUTS: Readonly<Record<Screen, string>> = {
   home: HOME_LAYOUT,
   waiting: HOME_LAYOUT,
-  choose:
-    "h-dvh overflow-hidden small:grid-cols-1 small:grid-rows-[minmax(0,1fr)_auto] land:grid-cols-[minmax(0,1fr)_280px] land:grid-rows-1",
+  choose: SIDE_LAYOUT,
+  call: SIDE_LAYOUT,
   game: "h-dvh overflow-hidden small:grid-cols-1 small:grid-rows-[auto_minmax(0,1fr)_auto] land:grid-cols-[minmax(0,1fr)_auto] land:grid-rows-[auto_minmax(0,1fr)]",
   ending: "h-dvh overflow-hidden small:h-auto small:min-h-dvh small:grid-cols-1 small:overflow-visible",
 };
@@ -254,6 +258,18 @@ export function GameApp({ session, i18n }: Props) {
                 onChatOpen={(isOpen) => setChatOpenIn(isOpen ? game.id : "")}
                 onTryAgain={session.watchAgain}
                 onLeave={session.goHome}
+              />
+            )}
+            {screen === "call" && game && (
+              <CallScreen
+                game={game}
+                news={news}
+                isSmall={isSmall}
+                isBlocked={isBlocked}
+                isLost={isLost}
+                error={error}
+                onAct={act}
+                onForgetError={forgetError}
               />
             )}
             {screen === "ending" && game?.summary && (

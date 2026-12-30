@@ -4,6 +4,12 @@ export const en = {
   languageGroup: "Language",
   /** Numbers that start a sentence. A limit of the rules without its word here doesn't pass the type check. */
   numberWord: { "3": "Three" },
+  time: {
+    minutes_one: "{{count}} minute",
+    minutes_other: "{{count}} minutes",
+    seconds_one: "{{count}} second",
+    seconds_other: "{{count}} seconds",
+  },
   board: {
     region: "Board",
     loading: "Setting up the board…",
@@ -57,7 +63,15 @@ export const en = {
     createTitle: "Play with a friend",
     createHelp: "You will get a code to send to your friend.",
     joinTitle: "Join a room",
+    /** With chat and turns, or on a call. */
+    mode: "How you play",
+    withChat: "With chat and turns",
+    onCall: "On a call",
+    callHelp: "You talk on a call. No chat, turns or timer.",
     language: "Language of the chat",
+    minutes: "Minutes for each step",
+    timer: "Time for each step",
+    noTimer: "No limit",
     nickname: "Your nickname (optional)",
     create: "Create the room",
     entering: "Opening the room…",
@@ -77,6 +91,9 @@ export const en = {
     joined: "{{friend}} joined.",
     away: "{{friend}} is away.",
     back: "{{friend}} is back.",
+    /** They didn't ask or answer in time. */
+    late: "{{friend}}'s time is over.",
+    youLate: "Your time is over.",
   },
   /** Why a new game can't have the AI, by the code of the server. */
   noAi: {
@@ -111,7 +128,7 @@ export const en = {
     rivalStarts: "{{friend}} has to start the game.",
     rivalAway: "{{friend}} is away. The game starts when {{friend}} is back.",
     rivalComes: "Waiting for {{friend}}.",
-    willStart: "If {{friend}} doesn't come back, you will be able to start in {{time}}.",
+    willStart: "If {{friend}} doesn't come back in {{time}}, you will be the one who starts the game.",
     start: "Start the game",
   },
   game: {
@@ -144,6 +161,20 @@ export const en = {
     notCounted: "Not counted as a question or an answer",
     intro:
       "Both characters are chosen. Ask a question, accept the answer, then lower the cards that don't fit.",
+  },
+  /** While playing on a call. */
+  call: {
+    title: "On a call",
+    help: "Ask on the call. Lower cards and guess whenever you want.",
+    guesses: "Guesses",
+    noGuesses: "Nobody has guessed yet.",
+  },
+  /** The countdown of a step. */
+  clock: {
+    left: "{{time}} left",
+    last: "Only {{time}} left",
+    /** For a screen reader. */
+    start: "You have {{time}} for this step.",
   },
   step: {
     ask: "Ask about the rival's character, or make a guess.",
@@ -228,6 +259,7 @@ export const en = {
     movedOn: "The game has already moved on.",
     notPossible: "That isn't possible now.",
     tooFast: "You are going too fast. Wait a moment.",
+    guessWait: "Wait a moment before another guess.",
     tooManyTries: "Too many tries. Wait some minutes.",
     full: "There are too many games now. Wait some minutes.",
     server: "The server has a problem. Try again in a moment.",
@@ -276,6 +308,7 @@ export const en = {
     title: "Make a guess",
     help: "Who is the rival's character? If you're wrong, your turn ends.",
     help_friend: "Who is {{friend}}'s character? If you're wrong, your turn ends.",
+    helpCall: "Who is {{friend}}'s character? You both see a wrong guess, and it has no other cost. After {{guesses}} guesses in {{seconds}} seconds, you have to wait a moment.",
     named: "Your question names more than one character. Naming one counts as a guess, so choose who you mean.",
     pick: "Select a character to continue.",
     confirmTitle: "Is it {{name}}?",
@@ -353,6 +386,7 @@ export const en = {
     notChosen: "Not chosen",
     history: "Questions and guesses",
     emptyHistory: "Nobody asked anything in this game.",
+    noGuesses: "Nobody guessed in this game.",
     youAsked: "You asked",
     rivalAsked: "The rival asked",
     rivalAsked_friend: "{{friend}} asked",
