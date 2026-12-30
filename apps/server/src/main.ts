@@ -1,12 +1,15 @@
 import { hkdfSync, randomInt } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createAvatarAdapter } from "@whox-that/core/characters";
+import type { Reply } from "@whox-that/core/protocol";
 import { createScriptedRival } from "@whox-that/core/rival";
 import { createModerator } from "./ai";
 import { readConfig } from "./config";
 import { createArchive, createRedis } from "./data";
 import { createCards, createGames } from "./games";
 import { addGames, createApp } from "./http";
+import { createExporters, createMonitor } from "./monitoring";
 import { createGuests } from "./players";
 import { createRecorder, createReporter } from "./records";
 import { createRooms, newCode } from "./rooms";
@@ -27,13 +30,23 @@ function configOrExit() {
 }
 
 const RANDOM_VALUES = 2 ** 32;
-/** The same place from the folder of this file, src, and from the one of the built server, dist. */
+/** The same places from the folder of this file, src, and from the one of the built server, dist. */
 const TABLES = fileURLToPath(new URL("../migrations", import.meta.url));
+const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
 
 const config = configOrExit();
-const redis = createRedis(config.redisUrl);
-const archive = createArchive({ url: config.databaseUrl, tables: TABLES });
-const app = createApp({ logLevel: config.logLevel, proxies: config.proxies, parts: { redis: redis.ping } });
+const exporters = config.monitoring && createExporters(config.monitoring.endpoint, config.monitoring.headers);
+const monitor = createMonitor({ exporters, version });
+const { count } = monitor;
+const redis = monitor.watch("redis", createRedis(config.redisUrl));
+const archive = monitor.watch("sqlite", createArchive({ url: config.databaseUrl, tables: TABLES }));
+const app = createApp({
+  logLevel: config.logLevel,
+  logTo: monitor.logTo,
+  proxies: config.proxies,
+  parts: { redis: redis.ping },
+  openRequest: monitor.request,
+});
 const players = createGuests();
 const recorder = createRecorder({ outbox: redis.outbox, archive, now: Date.now, log: app.log });
 const shared = {
@@ -42,27 +55,47 @@ const shared = {
   random: () => randomInt(RANDOM_VALUES) / RANDOM_VALUES,
   log: app.log,
 };
-const { deliver } = recorder;
+const deliver: typeof recorder.deliver = (entries) => {
+  count.finished(entries);
+  recorder.deliver(entries);
+};
+const countLost = (type: "game" | "room") => ({
+  save: (isSaved: boolean) => {
+    if (!isSaved) count.saveLost(type);
+  },
+});
+/** Only what went well. */
+const ifOk = (add: () => void) => (reply: Reply) => {
+  if (reply.ok) add();
+};
 const { openAiKey } = config;
 if (!openAiKey) app.log.warn("There is no OPENAI_API_KEY, so nobody checks if a message is offensive");
 const cards = createCards({ adapter: createAvatarAdapter(), ...shared });
-const games = createGames({
-  store: redis.gameStore(app.log),
-  rival: createScriptedRival(),
-  cards,
-  deliver,
-  ...shared,
-});
-const rooms = createRooms({
-  store: redis.roomStore(app.log),
-  cards,
-  newCode,
-  mayBeOffensive: openAiKey ? createModerator({ apiKey: openAiKey, log: app.log }) : () => Promise.resolve(false),
-  aliveAmong: redis.aliveAmong,
-  deliver,
-  newReport: createReporter(config.reportsKey),
-  ...shared,
-});
+const games = monitor.after(
+  createGames({
+    store: monitor.after(redis.gameStore(app.log), countLost("game")),
+    rival: monitor.watch("rival", createScriptedRival()),
+    cards,
+    deliver,
+    ...shared,
+  }),
+  { start: () => count.gameStarted("simple") },
+);
+const rooms = monitor.after(
+  createRooms({
+    store: monitor.after(redis.roomStore(app.log), countLost("room")),
+    cards,
+    newCode,
+    mayBeOffensive: monitor.moderator((fetch) =>
+      openAiKey ? createModerator({ apiKey: openAiKey, log: app.log, fetch }) : () => Promise.resolve(false),
+    ),
+    aliveAmong: redis.aliveAmong,
+    deliver,
+    newReport: createReporter(config.reportsKey),
+    ...shared,
+  }),
+  { create: count.roomCreated, join: ifOk(count.roomJoined), start: ifOk(() => count.gameStarted("friend")) },
+);
 addGames(app, {
   games,
   rooms,
@@ -81,7 +114,9 @@ const sockets = createSockets({
   // Unlike the date, nobody can move it back, and then a person would wait for too long.
   now: () => performance.now(),
   log: app.log,
+  measure: monitor.message,
 });
+monitor.observe({ connections: sockets.count, outbox: redis.outbox.count });
 
 const stop = createStop(
   [
@@ -91,6 +126,8 @@ const stop = createStop(
     // After the last thing that can end a game. The recorder still needs Redis.
     atMost(1_000, () => recorder.stop().then(redis.close)),
     archive.close,
+    // What the steps before have written also goes.
+    monitor.stop,
   ],
   app.log,
   (code) => process.exit(code),
@@ -104,6 +141,7 @@ rooms.run();
 recorder.run();
 try {
   await app.listen({ host: config.host, port: config.port });
+  app.log.info({ port: config.port }, "The server is listening");
 } catch (error) {
   fail(`The server can't listen on HOST and PORT (${(error as { code?: string }).code}).`);
 }

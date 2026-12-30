@@ -1,5 +1,6 @@
 # The whole game on one computer: docker compose up --build
 # Only Redis, for daily work: docker compose up redis
+# Also a Grafana, to see how the server works: docker compose --profile monitoring up grafana
 #
 # cpu_quota is in microseconds of each 100000, so 50000 is half a processor. Unlike cpus, it lets
 # the containers start where Docker can't limit the processor, as in some rootless installations.
@@ -37,6 +38,9 @@ services:
       REPORTS_KEY: bm90LXNlY3JldC1vbmx5LWZvci1kZXZlbG9wbWVudCE=
       # Without one, nobody checks if a message is offensive. Docker also looks for it in the file .env.
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      # Without an address, the server sends nothing. The one of the Grafana below is http://grafana:4318.
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_EXPORTER_OTLP_HEADERS:-}
     volumes:
       - data:/data
     ports:
@@ -66,6 +70,27 @@ services:
       start_interval: 500ms
     mem_limit: 128m
     cpu_quota: 50000
+
+  # Only for one computer. It has Grafana and its databases, which forget everything with the container.
+  grafana:
+    profiles: [monitoring]
+    image: grafana/otel-lgtm:0.44.0
+    # Unlike the others, it writes in many places of its disk and starts many processes.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /otel-lgtm/grafana/conf/provisioning/dashboards/whox-that/dashboard.json
+    volumes:
+      - ./monitoring/dashboard.json:/otel-lgtm/grafana/conf/provisioning/dashboards/whox-that/dashboard.json:ro
+      - ./monitoring/local-dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/whox-that.yaml:ro
+      - ./monitoring/alerts.json:/otel-lgtm/grafana/conf/provisioning/alerting/whox-that.json:ro
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3001}:3000"
+      # Where the server sends everything.
+      - "127.0.0.1:${OTLP_PORT:-4318}:4318"
+    # It needs more than 1 GB.
+    mem_limit: 2g
+    cpu_quota: 100000
 
 # It stays after `docker compose down`, and `docker compose down --volumes` deletes it.
 volumes:
