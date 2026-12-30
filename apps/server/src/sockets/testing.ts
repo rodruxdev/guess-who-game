@@ -88,7 +88,10 @@ export async function newServer({
   await once(server, "listening");
   const link = redis.link();
   const logs: object[] = [];
-  const log = { error: (details: object) => void logs.push(details) };
+  const log = {
+    error: (details: object) => void logs.push(details),
+    warn: (message: string) => void logs.push({ message }),
+  };
   const serverId = `server-${++servers}`;
   const { announcements } = link;
   const sockets = createSockets({ server, serverId, games, rooms, players, proxies, announcements, now, log, measure });

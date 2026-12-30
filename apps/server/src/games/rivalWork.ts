@@ -101,8 +101,10 @@ export function createRivalWork(options: RivalWorkOptions) {
       if (game?.rivalSince !== since) return;
       const player = playerFor(game);
       if (!player) return rest(work.id, since, "no_ai");
-      const failure = await play(game, player, index === PAUSES_MS.length - 1, signal);
-      if (failure === "ai_budget_spent") return rest(work.id, since, failure);
+      const isLast = index === PAUSES_MS.length - 1;
+      const failure = await play(game, player, isLast, signal);
+      // Other tries can have most of the money reserved, and give it back in some seconds.
+      if (failure === "ai_budget_spent" && isLast) return rest(work.id, since, failure);
       if (failure === null) return;
     }
   }

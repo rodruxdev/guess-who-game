@@ -1,7 +1,7 @@
 import { io } from "socket.io-client";
 import type { Reply } from "@whox-that/core/protocol";
 import { describe, expect, it, vi } from "vitest";
-import { aiLike, instantRival, MemoryStore, newGames, settled, startedGame } from "../games/testing";
+import { aiLike, instantRival, MemoryStore, newGames, seen, settled, startedGame } from "../games/testing";
 import { createPlayers, type Visitor } from "../players";
 import { personOfAccount } from "../records";
 import { type Browser, connect, newPerson, newRedis, newServer, NOT_WATCHING, OK, refused } from "./testing";
@@ -185,8 +185,10 @@ describe("a game against the AI", () => {
     expect(await send("rivalChoice", { choice: "simple" })).toEqual(refused("not_available"));
 
     expect(await send("act", { action: { type: "endTurn" } })).toEqual(OK);
-    expect(await settled(games, ana.id, gameId)).toMatchObject({ rival: { type: "ai", hasStopped: true } });
+    // After its three tries, which take 4 seconds.
+    const isStopped = async () => expect(await seen(games, ana.id, gameId)).toMatchObject({ rival: { type: "ai", hasStopped: true } });
+    await vi.waitFor(isStopped, { timeout: 8_000 });
     expect(await send("rivalChoice", { choice: "simple" })).toEqual(OK);
     expect(await settled(games, ana.id, gameId)).toMatchObject({ rival: { type: "simple" }, view: { phase: "answering" } });
-  });
+  }, 10_000);
 });
