@@ -166,7 +166,9 @@ const environmentSchema = variablesSchema.superRefine((variables, context) => {
     context.addIssue({ code: "custom", path: missing, message: `must be there too, because ${other} is there` });
   }
   const { PUBLIC_URL, REPORTS_KEY } = variables;
-  if (PUBLIC_URL && !isHere(new URL(PUBLIC_URL).hostname) && REPORTS_KEY.toString() === DEVELOPMENT_KEY) {
+  // This also runs with a wrong address, which has its own message.
+  const isPublic = PUBLIC_URL && URL.canParse(PUBLIC_URL) && !isHere(new URL(PUBLIC_URL).hostname);
+  if (isPublic && REPORTS_KEY.toString() === DEVELOPMENT_KEY) {
     const message = "must be a new one with this PUBLIC_URL, because everybody can read the one for development";
     context.addIssue({ code: "custom", path: ["REPORTS_KEY"], message });
   }
