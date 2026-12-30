@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import { setTimeout as wait } from "node:timers/promises";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Browser, closeBrowsers } from "./browser";
+import { Browser, closeBrowsers, expectPrivate } from "./browser";
 import {
   FINE,
   health,
@@ -36,7 +36,9 @@ async function silentRedis() {
 
 describe("the server", { timeout: 60_000 }, () => {
   beforeEach(() => redis("start"));
-  afterEach(killServers);
+  afterEach(async () => {
+    for (const { logs } of await killServers()) expectPrivate(logs);
+  });
 
   it("notices when Redis stops and when it returns, and ends with 0 after SIGTERM", async () => {
     const started = await startedServer();

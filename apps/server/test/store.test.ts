@@ -1,19 +1,11 @@
-import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { promisify } from "node:util";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createRedis } from "../src/data";
 import { act, newGames, seen, startedGame } from "../src/games/testing";
 import { createGuests } from "../src/players";
 import { newRooms } from "../src/rooms/testing";
 import { until } from "./browser";
-import { REDIS_URL, redisCable } from "./servers";
-
-/** Looks at Redis from outside the server. */
-async function redisCli(...command: string[]) {
-  const { stdout } = await promisify(execFile)("docker", ["compose", "exec", "-T", "redis", "redis-cli", ...command]);
-  return stdout.trim();
-}
+import { REDIS_URL, redisCable, redisCli } from "./servers";
 
 const HOUR = 60 * 60_000;
 const OK = { ok: true };
@@ -213,6 +205,7 @@ it.each([
   const next = await one.games.start(ana, { language: "en" });
   expect(await one.games.unfinishedGameOf(ana)).toBe(next);
   expect(await redisCli("GET", `game:${id}`)).toBe(unreadable);
+  // It still has its time, so Redis deletes it by itself if no other server can read it.
   expect(Number(await redisCli("PTTL", `game:${id}`))).toBeGreaterThan(0);
 });
 

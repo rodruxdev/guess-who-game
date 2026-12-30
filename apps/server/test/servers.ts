@@ -1,9 +1,9 @@
-import { spawn } from "node:child_process";
-import type { ChildProcess } from "node:child_process";
+import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import { connect, createServer } from "node:net";
 import type { AddressInfo, Socket } from "node:net";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { expect, vi } from "vitest";
 
 /** `npm run test:server` builds the server, starts a Redis and gives this port. */
@@ -14,9 +14,29 @@ const MAIN = fileURLToPath(new URL("../dist/main.js", import.meta.url));
 /** The server asks another website for the pictures. In these tests, that one never answers. */
 const WITHOUT_INTERNET = "data:text/javascript,globalThis.fetch = () => new Promise(() => {})";
 
-const started: ChildProcess[] = [];
-export function killServers() {
-  for (const server of started.splice(0)) server.kill("SIGKILL");
+/** Looks at Redis from outside the server. */
+export async function redisCli(...command: string[]) {
+  const { stdout } = await promisify(execFile)("docker", ["compose", "exec", "-T", "redis", "redis-cli", ...command]);
+  return stdout.trim();
+}
+
+/** The built server as a process of its own. */
+export interface Server {
+  readonly server: ChildProcess;
+  readonly port: number;
+  readonly address: string;
+  /** All that it has written. */
+  readonly output: { logs: string; errors: string };
+  readonly exitCode: Promise<number | null>;
+}
+
+const started: Server[] = [];
+/** Ends all the servers that were started, and gives what each one wrote, also the ones that had already ended. */
+export async function killServers() {
+  const ended = started.splice(0);
+  for (const { server } of ended) server.kill("SIGKILL");
+  await Promise.all(ended.map(({ exitCode }) => exitCode));
+  return ended.map(({ output }) => output);
 }
 
 export async function freePort() {
@@ -27,20 +47,19 @@ export async function freePort() {
   return port;
 }
 
-/** The built server as a process of its own. */
-export async function startServer(environment: Record<string, string> = {}) {
+export async function startServer(environment: Record<string, string> = {}): Promise<Server> {
   const port = await freePort();
   const server = spawn(process.execPath, ["--import", WITHOUT_INTERNET, MAIN], {
     env: { PORT: String(port), REDIS_URL, ...environment },
   });
-  started.push(server);
   const output = { logs: "", errors: "" };
   server.stdout.on("data", (text: Buffer) => (output.logs += text.toString()));
   server.stderr.on("data", (text: Buffer) => (output.errors += text.toString()));
   const exitCode = once(server, "close").then(([code]) => code as number | null);
-  return { server, port, address: `http://127.0.0.1:${port}`, output, exitCode };
+  const running = { server, port, address: `http://127.0.0.1:${port}`, output, exitCode };
+  started.push(running);
+  return running;
 }
-export type Server = Awaited<ReturnType<typeof startServer>>;
 
 export async function health({ address }: Pick<Server, "address">) {
   const response = await fetch(`${address}/health`);
