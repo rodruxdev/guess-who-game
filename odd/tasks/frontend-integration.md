@@ -46,9 +46,10 @@ Each one is a branch on top of the previous one.
 - [x] W8 | F1-F8 | inline | Every test, friend games on the real screens, `docs/architecture.md`, and the guide without what is built | PR 48
 - [x] W9 | F10-F12 | worker | The warnings about the money of the AI, an unfinished game is a draw, and what the reported person reads | PR 49
 - [x] W10 | F9 | worker | A card moves at once, and goes back if the server refuses it | PR 50
-- [ ] W11 | F14 | worker | The rules, the messages and the server of the ready-made questions, and the nicknames from a list | after W10
-- [ ] W12 | F14 | worker | The screens of the ready-made questions | after W11
-- [ ] W13 | F15 | worker | The dialog, the filter and the code before the AI | after W12
+- [ ] W11 | F14 | worker | The rules, the messages and the server learn the ready-made questions, next to the free text | after W10
+- [ ] W12 | F14 | worker | The screens of a friend game use them, and the nicknames come from a list | after W11
+- [ ] W13 | F14 | worker | The free text between people goes away, with its check, its warning and its alert | after W12
+- [ ] W14 | F15 | worker | The dialog, the filter and the code before the AI | after W13
 
 ## Log
 
