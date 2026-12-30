@@ -1,0 +1,129 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { Archive, Entry, FinishedGame, Outbox, Report } from "./entries";
+import { createRecorder } from "./recorder";
+
+const SECOND = 1_000;
+const HOUR = 60 * 60 * SECOND;
+const DAY = 24 * HOUR;
+
+const GAME: FinishedGame = {
+  type: "game",
+  id: "1b9d",
+  endedAt: 1,
+  rival: "friend",
+  callMode: false,
+  language: "en",
+  winner: null,
+  reason: "reported",
+  turns: 3,
+};
+const REPORT: Report = {
+  type: "report",
+  id: "1b9d/player",
+  reportedAt: 1,
+  reason: null,
+  language: "en",
+  text: "SECRET",
+};
+
+/** A recorder with these entries in its outbox. */
+function start(...entries: Entry[]) {
+  const waiting = new Set(entries);
+  const outbox: Outbox = {
+    some: () => Promise.resolve([...waiting]),
+    remove: (entry) => Promise.resolve(void waiting.delete(entry)),
+  };
+  const kept: Entry[] = [];
+  const keep = vi.fn<Archive["keep"]>((entry) => Promise.resolve(void kept.push(entry)));
+  const forgetReports = vi.fn<Archive["forgetReports"]>(() => Promise.resolve());
+  const logs: object[] = [];
+  const log = { error: (details: object) => void logs.push(details) };
+  const recorder = createRecorder({ outbox, archive: { keep, forgetReports }, now: Date.now, log });
+  return { recorder, waiting, kept, keep, forgetReports, logs };
+}
+
+const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+beforeEach(() => {
+  vi.useFakeTimers({ fakeNodeBuiltins: true });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+it("moves what it receives from the outbox to the archive", async () => {
+  const { recorder, waiting, kept, logs } = start(GAME, REPORT);
+
+  recorder.deliver([GAME, REPORT]);
+  await pass(0);
+
+  expect(kept).toEqual([GAME, REPORT]);
+  expect([...waiting]).toEqual([]);
+  expect(logs).toEqual([]);
+});
+
+it("tries again every 30 seconds while the archive fails, and says it once, without the entry", async () => {
+  const { recorder, waiting, kept, keep, logs } = start(REPORT);
+  keep.mockRejectedValueOnce(new Error("no")).mockRejectedValueOnce(new Error("no"));
+  recorder.run();
+  recorder.deliver([REPORT]);
+
+  await pass(30 * SECOND);
+
+  expect(keep).toHaveBeenCalledTimes(2);
+  expect([...waiting]).toEqual([REPORT]);
+  expect(logs).toEqual([{ err: expect.any(Error) as Error, entry: "report" }]);
+
+  await pass(30 * SECOND);
+
+  expect(kept).toEqual([REPORT]);
+  expect([...waiting]).toEqual([]);
+  await recorder.stop();
+});
+
+it("keeps the other entries when one always fails", async () => {
+  const { recorder, waiting, kept, keep } = start(GAME, REPORT);
+  keep.mockImplementation((entry) =>
+    entry === GAME ? Promise.reject(new Error("no")) : Promise.resolve(void kept.push(entry)),
+  );
+  recorder.run();
+
+  await pass(30 * SECOND);
+
+  expect(kept).toEqual([REPORT]);
+  expect([...waiting]).toEqual([GAME]);
+  await recorder.stop();
+});
+
+it("deletes the reports of 30 days ago when it starts and every hour, and soon again if that fails", async () => {
+  const { recorder, forgetReports, logs } = start();
+  const startedAt = Date.now();
+  forgetReports.mockRejectedValueOnce(new Error("no"));
+  recorder.run();
+
+  await pass(HOUR);
+  expect(forgetReports.mock.calls).toEqual([[startedAt - 30 * DAY], [startedAt + 30 * SECOND - 30 * DAY]]);
+  expect(logs).toHaveLength(1);
+
+  await pass(30 * SECOND);
+  expect(forgetReports).toHaveBeenCalledTimes(3);
+  await recorder.stop();
+});
+
+it("waits for what is on its way before it stops, and does nothing more", async () => {
+  const { recorder, waiting, keep } = start(GAME);
+  let finish = () => {};
+  keep.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+  recorder.run();
+  recorder.deliver([GAME]);
+  let hasStopped = false;
+
+  const stopped = recorder.stop().then(() => (hasStopped = true));
+  await pass(0);
+  expect(hasStopped).toBe(false);
+  finish();
+  await stopped;
+
+  expect([...waiting]).toEqual([]);
+  expect(vi.getTimerCount()).toBe(0);
+});

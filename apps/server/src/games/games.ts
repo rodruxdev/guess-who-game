@@ -12,8 +12,10 @@ import {
 import type { GameMessage, Reply } from "@whox-that/core/protocol";
 import type { Rival } from "@whox-that/core/rival";
 import type { Language } from "@whox-that/core/shared";
+import type { Recorder } from "../records";
 import type { Cards } from "./cards";
 import { Draft } from "./draft";
+import { finishedGame } from "./finishedGame";
 import { currentState, type Game, wakeRival } from "./game";
 import type { Log } from "./log";
 import { lookForWork } from "./pendingWork";
@@ -36,6 +38,8 @@ export interface GamesOptions {
   readonly now: () => number;
   /** Numbers in [0, 1). They choose the rival's character, so nobody may be able to guess them. */
   readonly random: () => number;
+  /** Receives the games that have ended, already saved in the outbox. */
+  readonly deliver: Recorder["deliver"];
   readonly log: Log;
 }
 
@@ -50,7 +54,7 @@ const NOT_FOUND: Reply = { ok: false, error: { code: "game_not_found" } };
 const rejected = (rejection: Rejection): Reply => ({ ok: false, error: { code: "rejected", rejection } });
 
 /** Runs the games of all the people. Who asks has already been recognized. */
-export function createGames({ store, rival, cards, now, random, log }: GamesOptions) {
+export function createGames({ store, rival, cards, now, random, deliver, log }: GamesOptions) {
   const rivalWork = createRivalWork({ rival, store, now, log, change });
   const stopping = new AbortController();
   let looking = Promise.resolve();
@@ -78,7 +82,9 @@ export function createGames({ store, rival, cards, now, random, log }: GamesOpti
       if ("ok" in result) return result;
       if (result === game) return OK;
       const next = { ...result, version: game.version + 1 };
-      if (!(await store.save(next, planFor(next, game)))) continue;
+      const entries = finishedGame(game, next, { rival: "simple", language: game.language, endedAt: now() });
+      if (!(await store.save(next, { ...planFor(next, game), entries }))) continue;
+      deliver(entries);
       if (next.rivalSince !== game.rivalSince) await rivalWork.start(next);
       return OK;
     }

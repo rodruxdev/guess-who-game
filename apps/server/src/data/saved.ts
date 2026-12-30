@@ -2,6 +2,7 @@ import type { Place, Plan, Work } from "../games";
 import { CHANGES_CHANNEL, CLOSINGS_CHANNEL } from "./announcements";
 import type { Client, Log } from "./connection";
 import { named, nameOf } from "./names";
+import { OUTBOX_KEY } from "./outbox";
 
 /** Has the name of the last place where a person entered. */
 const placeKey = (personId: string) => `place:${personId}`;
@@ -10,20 +11,36 @@ const placeKey = (personId: string) => `place:${personId}`;
 const MAX_WORK = 100;
 
 /*
- * Redis runs each script as one step: nothing else happens in the middle. In all of them but the last one,
- * KEYS are the value, its list of work and its people, and ARGV start with the name of its place and what
- * must still be true. In both that save, then come its text, when it is deleted, the key of who enters or "",
- * and pairs: some work, and when it is due or "" to remove it.
+ * Redis runs each script as one step: nothing else happens in the middle. All of them but the last one
+ * receive the same at the start:
+ *
+ *   KEYS   1  the value
+ *          2  its list of work
+ *          3  the outbox
+ *          4… its people
+ *   ARGV   1  the name of its place
+ *          2  what must still be true
+ *
+ * Both that save, CREATE and SAVE, also receive:
+ *
+ *   ARGV   3  the text of the value
+ *          4  when it is deleted
+ *          5  the key of who enters, or ""
+ *          6  how many pairs of work there are
+ *          7… those pairs: some work, and when it is due or "" to remove it
+ *          …  pairs for the outbox: the name of an entry, and its JSON
  */
 
 /** The place of each of its people lasts as long as the value, unless they are already in another one. */
 const WRITE = `
 redis.call("SET", KEYS[1], ARGV[3], "PXAT", ARGV[4])
-for i = 6, #ARGV, 2 do
+local firstEntry = 7 + 2 * tonumber(ARGV[6])
+for i = 7, firstEntry - 1, 2 do
   if ARGV[i + 1] == "" then redis.call("ZREM", KEYS[2], ARGV[i])
   else redis.call("ZADD", KEYS[2], ARGV[i + 1], ARGV[i]) end
 end
-for i = 3, #KEYS do
+for i = firstEntry, #ARGV, 2 do redis.call("HSET", KEYS[3], ARGV[i], ARGV[i + 1]) end
+for i = 4, #KEYS do
   if KEYS[i] == ARGV[5] or redis.call("GET", KEYS[i]) == ARGV[1] then
     redis.call("SET", KEYS[i], ARGV[1], "PXAT", ARGV[4])
   end
@@ -31,7 +48,7 @@ end`;
 
 /** ARGV[2] is the place where the person was, or "". */
 const CREATE = `
-if redis.call("EXISTS", KEYS[1]) == 1 or (redis.call("GET", KEYS[3]) or "") ~= ARGV[2] then return 0 end
+if redis.call("EXISTS", KEYS[1]) == 1 or (redis.call("GET", KEYS[4]) or "") ~= ARGV[2] then return 0 end
 ${WRITE}
 return 1`;
 
@@ -57,7 +74,7 @@ const REMOVE = `
 ${CHECK_VERSION}
 redis.call("DEL", KEYS[1])
 for i = 3, #ARGV do redis.call("ZREM", KEYS[2], ARGV[i]) end
-for i = 3, #KEYS do
+for i = 4, #KEYS do
   if redis.call("GET", KEYS[i]) == ARGV[1] then redis.call("DEL", KEYS[i]) end
 end
 redis.call("PUBLISH", "${CLOSINGS_CHANNEL}", ARGV[1])
@@ -118,20 +135,33 @@ export function createSaved<Value extends { readonly version: number }, WorkType
     others: readonly string[],
   ): Promise<boolean> {
     const isDone = await redis.eval(script, {
-      keys: [keyOf(id), workKey, ...people.map(placeKey)],
+      keys: [keyOf(id), workKey, OUTBOX_KEY, ...people.map(placeKey)],
       arguments: [keyOf(id), condition, ...others],
     });
     return isDone === 1;
   }
 
-  /** What both scripts that save receive at the end. */
-  function toWrite(id: string, value: Value, { deleteAt, work }: Plan<WorkType>, entering?: string): string[] {
-    const pairs = (Object.entries(work) as [WorkType, number | null][]).flatMap(([name, due]) => [
+  /** What both scripts that save receive from ARGV[3]. */
+  function toWrite(
+    id: string,
+    value: Value,
+    { deleteAt, work, entries = [] }: Plan<WorkType>,
+    entering?: string,
+  ): string[] {
+    const text = `${value.version} ${JSON.stringify({ format, ...value })}`;
+    const ofWork = (Object.entries(work) as [WorkType, number | null][]).map(([name, due]) => [
       nameOf({ type: name, id }),
       String(due ?? ""),
     ]);
-    const text = `${value.version} ${JSON.stringify({ format, ...value })}`;
-    return [text, String(deleteAt), entering === undefined ? "" : placeKey(entering), ...pairs];
+    const ofOutbox = entries.map((entry) => [nameOf(entry), JSON.stringify(entry)]);
+    return [
+      text,
+      String(deleteAt),
+      entering === undefined ? "" : placeKey(entering),
+      String(ofWork.length),
+      ...ofWork.flat(),
+      ...ofOutbox.flat(),
+    ];
   }
 
   return {
@@ -173,7 +203,7 @@ export function createSaved<Value extends { readonly version: number }, WorkType
 
     /**
      * Saves the next version and announces it. It is also the new place of who is `entering`, one of its
-     * people. False if the saved one isn't the version before it.
+     * people. False if the saved one isn't the version before it, and then no entry goes to the outbox.
      */
     save: (id: string, value: Value, people: readonly string[], plan: Plan<WorkType>, entering?: string) =>
       run(SAVE, id, people, String(value.version - 1), toWrite(id, value, plan, entering)),

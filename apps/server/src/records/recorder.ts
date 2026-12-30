@@ -1,0 +1,98 @@
+import { setTimeout as wait } from "node:timers/promises";
+import type { Archive, Entry, Outbox } from "./entries";
+
+/** How often a server looks at what is still in the outbox. */
+const LOOK_MS = 30_000;
+const FORGET_EVERY_MS = 60 * 60_000;
+/** How long a report lasts. */
+const REPORT_MS = 30 * 24 * 60 * 60_000;
+
+export interface RecorderOptions {
+  readonly outbox: Outbox;
+  readonly archive: Archive;
+  readonly now: () => number;
+  readonly log: { error(details: object, message: string): void };
+}
+
+export interface Recorder {
+  /** Right after they are saved in the outbox. It doesn't fail, and nobody waits for it. */
+  readonly deliver: (entries: readonly Entry[]) => void;
+  /** Until `stop`, delivers what is still in the outbox and deletes the old reports. */
+  readonly run: () => void;
+  /** Waits for the entries that are on their way. */
+  readonly stop: () => Promise<void>;
+}
+
+/** Moves the entries from the outbox to the archive. What fails stays in the outbox for the next time. */
+export function createRecorder({ outbox, archive, now, log }: RecorderOptions): Recorder {
+  const stopping = new AbortController();
+  const delivering = new Set<Promise<void>>();
+  let looking = Promise.resolve();
+  let forgetAt = 0;
+
+  /** Runs some work that may fail. It says it once, until the same work goes well again. */
+  function attempts(message: string) {
+    let hasFailed = false;
+    return async (work: () => Promise<void>, details: object = {}): Promise<void> => {
+      try {
+        await work();
+        hasFailed = false;
+      } catch (err) {
+        if (!hasFailed) log.error({ err, ...details }, message);
+        hasFailed = true;
+      }
+    };
+  }
+  const keeping = attempts("An entry is still in the outbox");
+  const reading = attempts("The outbox can't be read");
+  const forgetting = attempts("The old reports weren't deleted");
+
+  /** Another server may do the same at once, because the archive never keeps an entry twice. */
+  const keep = (entry: Entry) =>
+    keeping(
+      async () => {
+        await archive.keep(entry);
+        await outbox.remove(entry);
+      },
+      { entry: entry.type },
+    );
+
+  async function look(): Promise<void> {
+    for (;;) {
+      if (now() >= forgetAt) {
+        await forgetting(async () => {
+          await archive.forgetReports(now() - REPORT_MS);
+          forgetAt = now() + FORGET_EVERY_MS;
+        });
+      }
+      try {
+        await wait(LOOK_MS, undefined, { signal: stopping.signal });
+      } catch {
+        // The server is stopping.
+        return;
+      }
+      await reading(async () => {
+        const entries = await outbox.some();
+        await Promise.all(entries.map(keep));
+      });
+    }
+  }
+
+  return {
+    deliver(entries) {
+      for (const entry of entries) {
+        const delivery = keep(entry).finally(() => delivering.delete(delivery));
+        delivering.add(delivery);
+      }
+    },
+
+    run() {
+      looking = look();
+    },
+
+    async stop() {
+      stopping.abort();
+      await Promise.all([looking, ...delivering]);
+    },
+  };
+}

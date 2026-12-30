@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
-import type { PlayerAction, Side } from "@whox-that/core/game";
+import { otherSide, type PlayerAction, type Side } from "@whox-that/core/game";
 import type { Reply } from "@whox-that/core/protocol";
-import { type Cards, type Log, lookForWork, type Plan, type Work } from "../games";
+import { type Cards, finishedGame, type Log, lookForWork, type Plan, type Work } from "../games";
+import type { Entry, Recorder, Report, Reporter, ReportReason } from "../records";
 import { messagesOf, type RoomMessages } from "./messages";
 import {
   act,
@@ -42,11 +43,23 @@ export interface RoomsOptions {
   readonly newCode: () => string;
   /** The ones of these servers that are still running. */
   readonly aliveAmong: (servers: readonly string[]) => Promise<ReadonlySet<string>>;
+  /** Receives the games that have ended and the reports, already saved in the outbox. */
+  readonly deliver: Recorder["deliver"];
+  /** Encrypts them, so nothing outside a room has the reported text in clear. */
+  readonly newReport: Reporter;
   readonly log: Log;
 }
 
 export interface NewRoom extends RoomSettings {
   readonly nickname: string | null;
+}
+
+/** What a step may also need. */
+interface Extras {
+  /** The room is the new place of this person, one of its people. */
+  readonly entering?: string;
+  /** What else goes to the outbox with the room that the step gives. */
+  readonly entriesFor?: (room: Room, at: number) => readonly Entry[];
 }
 
 const OK: Reply = { ok: true };
@@ -57,13 +70,21 @@ const planFor = (room: Room, at: number): Plan<"room"> => ({
   work: { room: nextDue(room, at) },
 });
 
+const finishedIn = (before: Room, after: Room, at: number) =>
+  finishedGame(before.game, after.game, { rival: "friend", language: after.settings.language, endedAt: at });
+
 /** Runs the friend rooms and their games. Who asks has already been recognized. */
-export function createRooms({ store, cards, now, random, newCode, aliveAmong, log }: RoomsOptions) {
+export function createRooms(options: RoomsOptions) {
+  const { store, cards, now, random, newCode, aliveAmong, deliver, newReport, log } = options;
   const stopping = new AbortController();
   let looking = Promise.resolve();
 
-  const save = (room: Room, at: number, entering?: string) =>
-    store.save({ ...room, version: room.version + 1 }, planFor(room, at), entering);
+  async function save(room: Room, at: number, entries: readonly Entry[], entering?: string): Promise<boolean> {
+    const next = { ...room, version: room.version + 1 };
+    const isSaved = await store.save(next, { ...planFor(room, at), entries }, entering);
+    if (isSaved) deliver(entries);
+    return isSaved;
+  }
 
   async function isPlaceOf(personId: string, code: string): Promise<boolean> {
     const place = await store.placeOf(personId);
@@ -72,13 +93,12 @@ export function createRooms({ store, cards, now, random, newCode, aliveAmong, lo
 
   /**
    * Applies what is due and then a step to the newest version of a room, and saves both together. The
-   * step can run several times. If it is refused, what was due is saved anyway. With the step, the room
-   * is the new place of who is `entering`.
+   * step can run several times. If it is refused, what was due is saved anyway, without the extras.
    */
   async function change(
     code: string,
     step: (room: Room, at: number) => Room | Refusal,
-    entering?: string,
+    { entering, entriesFor = () => [] }: Extras = {},
   ): Promise<Reply> {
     for (let tries = 0; tries < MAX_TRIES; tries++) {
       const room = await store.load(code);
@@ -90,11 +110,16 @@ export function createRooms({ store, cards, now, random, newCode, aliveAmong, lo
         if (await store.remove(room)) return NOT_FOUND;
         continue;
       }
+      // The game can end because of the time, and also because of the step.
+      const due = finishedIn(room, settled, at);
       const result = step(settled, at);
       if ("ok" in result) {
-        if (settled === room || (await save(settled, at))) return result;
+        if (settled === room || (await save(settled, at, due))) return result;
       } else if (result === room && (!entering || (await isPlaceOf(entering, code)))) return OK;
-      else if (await save(result, at, entering)) return OK;
+      else {
+        const entries = [...due, ...finishedIn(settled, result, at), ...entriesFor(result, at)];
+        if (await save(result, at, entries, entering)) return OK;
+      }
     }
     throw new Error("Other changes always came first");
   }
@@ -103,11 +128,27 @@ export function createRooms({ store, cards, now, random, newCode, aliveAmong, lo
     personId: string,
     code: string,
     step: (room: Room, side: Side, at: number) => Room | Refusal,
-  ): Promise<Reply> =>
-    change(code, (room, at) => {
+    extras?: Extras,
+  ): Promise<Reply> => {
+    const ownStep = (room: Room, at: number) => {
       const side = sideOf(room, personId);
       return side ? step(room, side, at) : NOT_FOUND;
-    });
+    };
+    return change(code, ownStep, extras);
+  };
+
+  /** The report of this person about the game that they have just ended with it. */
+  const reportOf =
+    (personId: string, reason: ReportReason | null) =>
+    (room: Room, at: number): readonly Report[] => {
+      const { game, people, settings } = room;
+      const by = sideOf(room, personId);
+      if (!game || !by) return [];
+      const name = people[otherSide(by)]?.name ?? null;
+      return [
+        newReport({ gameId: game.id, by, reason, language: settings.language, name, messages: game.messages, at }),
+      ];
+    };
 
   async function deal(): Promise<Deal> {
     return { id: randomUUID(), characters: await cards.draw(), random };
@@ -122,7 +163,7 @@ export function createRooms({ store, cards, now, random, newCode, aliveAmong, lo
     const settled = settle(room, at, (server) => alive.has(server));
     if (settled === "closed") await store.remove(room);
     else if (settled === room) await store.lookLater(room, nextDue(room, at));
-    else await save(settled, at);
+    else await save(settled, at, finishedIn(room, settled, at));
   }
 
   return {
@@ -150,7 +191,7 @@ export function createRooms({ store, cards, now, random, newCode, aliveAmong, lo
     /** Also for a person who is already there. The others are still in their former place. */
     async join(personId: string, code: string, nickname: string | null): Promise<Reply> {
       const dealt = await deal();
-      return change(code, (room, at) => join(room, personId, nickname, dealt, at), personId);
+      return change(code, (room, at) => join(room, personId, nickname, dealt, at), { entering: personId });
     },
 
     /** The code of the room where this person is. */
@@ -184,8 +225,9 @@ export function createRooms({ store, cards, now, random, newCode, aliveAmong, lo
     /** While playing, it only gives up, and they are still in the room. */
     leave: (personId: string, code: string) => changeOwn(personId, code, leave),
 
-    /** Ends the game without a winner, and they are still in the room. */
-    report: (personId: string, code: string) => changeOwn(personId, code, report),
+    /** Ends the game without a winner, and they are still in the room. What the other person wrote is kept. */
+    report: (personId: string, code: string, reason: ReportReason | null) =>
+      changeOwn(personId, code, report, { entriesFor: reportOf(personId, reason) }),
 
     async rematch(personId: string, code: string): Promise<Reply> {
       const dealt = await deal();

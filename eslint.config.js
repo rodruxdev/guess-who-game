@@ -106,7 +106,10 @@ const webBorder = (folder, allowed, coreFolders, message, others = []) =>
 const USE_INDEX =
   "Import the folder itself, such as '../data' or '@whox-that/core/game', and export what you need from its index.";
 const SERVER_ENTRIES = ["[^./][^/]*"];
-const ONLY_IN_DATA = { regex: "^@?redis(/|$)", message: "Only data knows Redis: export what you need from its index." };
+const ONLY_IN_DATA = {
+  regex: "^(@?redis|drizzle-orm|@libsql)(/|$)",
+  message: "Only data knows Redis and SQLite: export what you need from its index.",
+};
 const ONLY_IN_SOCKETS = {
   regex: "^socket\\.io(/|$)",
   message: "Only sockets knows Socket.IO: export what you need from its index.",
@@ -114,10 +117,12 @@ const ONLY_IN_SOCKETS = {
 const ONLY_IN_AI = { regex: "^openai(/|$)", message: "Only ai knows OpenAI: export what you need from its index." };
 /** Each library belongs to one folder of the server. */
 const LIBRARIES = [ONLY_IN_DATA, ONLY_IN_SOCKETS, ONLY_IN_AI];
+const RECORDS_ALONE =
+  "The records only import the core, zod and node: modules. Describe what you need in an interface, and pass it from main.ts.";
 const GAMES_ALONE =
-  "The games only import the core and node: modules. Describe what you need in an interface, and pass it from main.ts.";
+  "The games only import '../records', the core and node: modules. Describe what you need in an interface, and pass it from main.ts.";
 const ROOMS_ALONE =
-  "The rooms only import '../games', the core and node: modules. Describe what you need in an interface, and pass it from main.ts.";
+  "The rooms only import '../games', '../records', the core and node: modules. Describe what you need in an interface, and pass it from main.ts.";
 const READ_IN_CONFIG = "Read the environment in config.ts, and receive the value as a parameter.";
 const serverBorder = (folder, others, allowed = SERVER_ENTRIES) =>
   border(`apps/server/${folder}`, allowed, USE_INDEX, (helpers) => [
@@ -125,11 +130,14 @@ const serverBorder = (folder, others, allowed = SERVER_ENTRIES) =>
     ...others,
   ]);
 /** For the folders that know neither the network nor the database. */
-const aloneBorder = (folder, allowed, message) =>
-  border(`apps/server/src/${folder}`, allowed, message, (helpers) => [
-    { regex: `^(?!\\.|node:|@whox-that/core/${helpers.length > 0 ? "|vitest$" : ""})`, message },
-    ...fromCore([...CORE_FOLDERS, ...helpers], USE_INDEX),
-  ]);
+const aloneBorder = (folder, allowed, message, libraries = []) =>
+  border(`apps/server/src/${folder}`, allowed, message, (helpers) => {
+    const names = helpers.length > 0 ? [...libraries, "vitest"] : libraries;
+    return [
+      { regex: `^(?!\\.|node:|@whox-that/core/${names.map((name) => `|${name}$`).join("")})`, message },
+      ...fromCore([...CORE_FOLDERS, ...helpers], USE_INDEX),
+    ];
+  });
 
 const borders = [
   { files: ["packages/core/**/*.{ts,tsx}"], rules: { ...restrict(CORE_RULES), ...noBrowser() } },
@@ -185,10 +193,13 @@ const borders = [
   serverBorder("src/data", [ONLY_IN_SOCKETS, ONLY_IN_AI]),
   serverBorder("src/sockets", [ONLY_IN_DATA, ONLY_IN_AI]),
   serverBorder("src/ai", [ONLY_IN_DATA, ONLY_IN_SOCKETS]),
-  aloneBorder("games", [], GAMES_ALONE),
-  aloneBorder("rooms", ["games"], ROOMS_ALONE),
+  aloneBorder("records", [], RECORDS_ALONE, ["zod"]),
+  aloneBorder("games", ["records"], GAMES_ALONE),
+  aloneBorder("rooms", ["games", "records"], ROOMS_ALONE),
   // Of the server, the evals only know the AI.
   serverBorder("evals", LIBRARIES, ["src/ai"]),
+  // `npm run reports`, which only reads what is saved.
+  serverBorder("reports", LIBRARIES, ["src/data", "src/records", "src/config"]),
   {
     files: ["apps/server/src/**/*.ts"],
     ignores: ["apps/server/src/{main,config}.ts"],

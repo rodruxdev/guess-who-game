@@ -4,6 +4,7 @@ import { type GameMessage, toBrowserSchemas } from "@whox-that/core/protocol";
 import { createScriptedRival, type Rival } from "@whox-that/core/rival";
 import { CAST, createSeededRandom, groupsTruth, understandQuestion } from "@whox-that/core/rival/testing";
 import { expect, vi } from "vitest";
+import type { Entry } from "../records";
 import { createCards } from "./cards";
 import type { Game } from "./game";
 import { createGames, type Games, type GamesOptions } from "./games";
@@ -15,6 +16,8 @@ export class MemorySaved<Value extends { readonly version: number }, Type extend
   private readonly values = new Map<string, { text: string; deleteAt: number }>();
   /** When each work is due, by "type:id". */
   readonly work = new Map<string, number>();
+  /** All the entries that were saved. */
+  readonly outbox: Entry[] = [];
   /** Runs before each save, for a test that needs something to happen in between. */
   beforeSave: () => Promise<unknown> = () => Promise.resolve();
 
@@ -26,8 +29,9 @@ export class MemorySaved<Value extends { readonly version: number }, Type extend
     return saved && saved.deleteAt > Date.now() ? (JSON.parse(saved.text) as Value) : null;
   }
 
-  private write(id: string, value: Value, { deleteAt, work }: Plan<Type>) {
+  private write(id: string, value: Value, { deleteAt, work, entries = [] }: Plan<Type>) {
     this.values.set(id, { text: JSON.stringify(value), deleteAt });
+    this.outbox.push(...entries);
     for (const [type, due] of Object.entries(work) as [Type, number | null][]) {
       if (due === null) this.work.delete(`${type}:${id}`);
       else this.work.set(`${type}:${id}`, due);
@@ -91,23 +95,25 @@ export const adapterWith = (changes: Partial<CharacterSetAdapter> = {}): Charact
 export const instantRival = (seed = 1): Rival =>
   createScriptedRival({ random: createSeededRandom(seed), wait: () => Promise.resolve() });
 
-/** What games and rooms need, with everything that they log. */
+/** What games and rooms need, with everything that they log and deliver. */
 export function newParts(random = createSeededRandom(1), adapter = adapterWith()) {
   const logs: object[] = [];
+  const delivered: Entry[] = [];
   const log: Log = { error: (details, message) => void logs.push({ ...details, message }) };
   const shared = { now: Date.now, random, log };
-  return { logs, parts: { ...shared, cards: createCards({ adapter, ...shared }) } };
+  const deliver = (entries: readonly Entry[]) => void delivered.push(...entries);
+  return { logs, delivered, parts: { ...shared, deliver, cards: createCards({ adapter, ...shared }) } };
 }
 
-/** The part of a server that runs games, with everything it logs. */
+/** The part of a server that runs games, with everything it logs and delivers. */
 export function newGames({
   adapter,
   random,
   ...options
 }: Partial<Omit<GamesOptions, "cards">> & { adapter?: CharacterSetAdapter } = {}) {
-  const { logs, parts } = newParts(random, adapter);
+  const { logs, delivered, parts } = newParts(random, adapter);
   const games = createGames({ store: new MemoryStore(), rival: instantRival(), ...parts, ...options });
-  return { games, logs };
+  return { games, logs, delivered };
 }
 
 /** What the person receives, only if the browser would accept it. */
