@@ -1,4 +1,5 @@
 import type { PlayerAction } from "@whox-that/core/game";
+import type { GameMessage } from "@whox-that/core/protocol";
 import { BRAM, MIRA, play } from "@whox-that/core/rival/testing";
 import { describe, expect, it } from "vitest";
 import { read, type Step } from "./commands";
@@ -17,6 +18,7 @@ const calling = situationOf({
 const simple = started({ mode: "ai" });
 const simpleAsked = play(simple, ["player", { type: "endTurn" }], ["rival", { type: "ask", text: "Tall?" }]);
 const answering = situationOf({ game: gameOf(simpleAsked) });
+const stopped = situationOf({ game: gameOf(simpleAsked, { rival: { type: "ai", hasStopped: true } }) });
 const over = situationOf({ game: gameOf(play(simple, ["player", { type: "guess", character: BRAM.id }])) });
 
 const act = (...actions: PlayerAction[]): Step => ({
@@ -90,6 +92,35 @@ describe("a command", () => {
     expect(read("/rematch", asking)).toEqual(message("rematch"));
   });
 
+  it("asks the AI again, or goes on without it", () => {
+    expect(read("", stopped)).toEqual(says(/^The AI doesn't answer/));
+    for (const [line, choice] of [["/tryagain", "tryAgain"], ["/simple", "simple"]] as const) {
+      expect(read(line, stopped)).toEqual({ send: [{ name: "rivalChoice", data: { choice } }] });
+    }
+  });
+
+  it("reports the last answer of the AI, and not its questions", () => {
+    const turn = (side: "player" | "rival", turnNumber: number) =>
+      ({ id: `t${turnNumber}`, role: "system", key: "event.turnStarted", params: { side, turnNumber } }) as const;
+    const text = (id: string, role: "player" | "rival") => ({ id, role, text: id, status: "sent" }) as const;
+    const messages = [turn("player", 1), text("asked", "player"), text("answered", "rival"), turn("rival", 2), text("their question", "rival")];
+    const against = (sent: GameMessage["messages"]) =>
+      situationOf({ game: gameOf(simpleAsked, { messages: sent, rival: { type: "ai", hasStopped: false } }) });
+
+    expect(read("/report", against(messages))).toMatchObject({
+      send: [{ name: "report", data: { messageId: "answered", reason: "wrong_answer" } }],
+    });
+    expect(read("/report", against(messages.slice(0, 2)))).toEqual(says(/no answer to report/));
+  });
+
+  it("sends anyway only a message that may be offensive", () => {
+    const action = { type: "ask", text: "Hey" } as const;
+    expect(read("/anyway", { ...asking, offensive: action })).toEqual({
+      send: [{ name: "act", data: { action, sendAnyway: true } }],
+    });
+    expect(read("/anyway", asking)).toEqual(says(/no such message/));
+  });
+
   it.each(["/dance", "/toString", "/"])("%s doesn't exist", (line) => {
     expect(read(line, asking)).toEqual(says(/^There is no command/));
   });
@@ -99,6 +130,7 @@ it.each<[string, Situation, string]>([
   ["choosing in a room", choosing, "/choose /lower /cards /leave /help /quit"],
   ["my turn", asking, "/guess /lower /end /cards /report /giveup /help /quit"],
   ["answering the simple rival", answering, "/dontknow /clarify /lower /cards /giveup /help /quit"],
+  ["an AI that has stopped", stopped, "/dontknow /clarify /lower /cards /tryagain /simple /giveup /help /quit"],
   ["call mode", calling, "/guess /lower /cards /report /giveup /help /quit"],
   ["after a game", over, "/cards /rematch /leave /help /quit"],
 ])("the help only has what is possible: %s", (_, now, names) => {

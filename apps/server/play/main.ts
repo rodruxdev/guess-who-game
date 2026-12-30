@@ -130,9 +130,9 @@ async function request<T>(schema: z.ZodType<T>, path: string, body?: object): Pr
 const askLanguage = () => choose("Language of the chat", ["en", "es", "pt"]);
 
 /** After another game, it is its rematch. */
-async function newGame(previous: GameMessage | null): Promise<Place | null> {
+async function newGame(opponent: "ai" | "simple", previous: GameMessage | null): Promise<Place | null> {
   const language = previous?.language ?? (await askLanguage());
-  return request(gamePlaceSchema, "/api/games", { opponent: "simple", language, previousGameId: previous?.id });
+  return request(gamePlaceSchema, "/api/games", { opponent, language, previousGameId: previous?.id });
 }
 
 const askNickname = () => ask("Your nickname, or Enter for none: ");
@@ -159,10 +159,17 @@ async function choosePlace(): Promise<Place> {
     if ((await choose("Go on with it", ["yes", "no"])) === "yes") return me.returnTo;
   }
   for (;;) {
-    say("1. Play against the simple rival", "2. Create a room", "3. Join a room with its code", "4. Quit");
-    const choice = await choose("What do you want to do", ["1", "2", "3", "4"]);
-    if (choice === "4") return quit(0);
-    const place = await { 1: () => newGame(null), 2: newRoom, 3: joinRoom }[choice]();
+    say(
+      "1. Play against the simple rival",
+      "2. Play against the AI, if the server has a key of OpenAI",
+      "3. Create a room",
+      "4. Join a room with its code",
+      "5. Quit",
+    );
+    const choice = await choose("What do you want to do", ["1", "2", "3", "4", "5"]);
+    if (choice === "5") return quit(0);
+    const starts = { 1: () => newGame("simple", null), 2: () => newGame("ai", null), 3: newRoom, 4: joinRoom };
+    const place = await starts[choice]();
     if (place) return place;
   }
 }
@@ -255,6 +262,8 @@ async function sendAll(messages: readonly Message[]): Promise<boolean> {
       return false;
     }
     const reply = await send(message);
+    const isOffensive = !reply.ok && reply.error.code === "may_be_offensive";
+    now = { ...now, offensive: isOffensive && message.name === "act" ? message.data.action : null };
     if (reply.ok) continue;
     say(explain(reply.error, now.game));
     return false;
@@ -264,7 +273,7 @@ async function sendAll(messages: readonly Message[]): Promise<boolean> {
 
 /** Until the person goes out. Returns the next place after a rematch against the simple rival. */
 async function play(place: Place): Promise<Place | null> {
-  now = { place, room: null, game: null, at: 0 };
+  now = { place, room: null, game: null, offensive: null, at: 0 };
   playing = new AbortController();
   const { signal } = playing;
   socket.io.opts.extraHeaders = { cookie };
@@ -277,7 +286,7 @@ async function play(place: Place): Promise<Place | null> {
       say(...lines);
       if (!(await sendAll(messages)) || !then) continue;
       if (then === "quit") quit(0);
-      const next = then === "playAgain" ? await newGame(now.game) : null;
+      const next = then === "playAgain" ? await newGame(now.game?.rival.type === "ai" ? "ai" : "simple", now.game) : null;
       if (next || then === "menu") return next;
     }
   } catch (error) {

@@ -1,10 +1,28 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { expectNoLeak } from "../src/games/testing";
 import { Browser, endAll, openSocket, send, until } from "./browser";
-import { FINE, health, redisCable, type Server, startedServer, stopped } from "./servers";
+import { FINE, health, redisCable, type Server, sqlite, startedServer, stopped } from "./servers";
 
 const ASK = { type: "ask", text: "Is it female?" } as const;
 const failed = (code: string) => ({ ok: false, error: { code } });
+const WITHOUT_AI = {
+  ai_model: null,
+  ai_prompt_version: null,
+  ai_calls: null,
+  ai_failures: null,
+  ai_input_tokens: null,
+  ai_output_tokens: null,
+  ai_cost: null,
+  ai_simple_took_over: null,
+};
+
+/** Waits for the line of a game in SQLite. */
+const finishedGame = (id: string, timeout?: number) =>
+  until(() => {
+    const [line] = sqlite("SELECT * FROM finished_games WHERE id = ?", id);
+    expect(line).toBeDefined();
+    return line;
+  }, timeout);
 
 let one: Server;
 let two: Server;
@@ -25,6 +43,18 @@ describe.concurrent("a game through the server", { timeout: 80_000 }, () => {
     expectNoLeak(ana.games);
     expect(summary?.secrets.player).toBe(view.own.secret);
     expect((await ana.me(two)).returnTo).toBeNull();
+    const { winner, reason } = summary!.result;
+    expect(await finishedGame(gameId)).toEqual({
+      id: gameId,
+      ended_at: expect.any(Number) as unknown,
+      rival: "simple",
+      call_mode: 0,
+      language: "en",
+      winner: winner === "player" ? "person" : winner,
+      reason,
+      turns: view.turnNumber,
+      ...WITHOUT_AI,
+    });
     // The connection stays open for the next game.
     const next = await ana.newGame(two, gameId);
     await ana.watch(next);
@@ -39,6 +69,19 @@ describe.concurrent("a game through the server", { timeout: 80_000 }, () => {
     expect(await send(ana.socket, "leave", {})).toEqual({ ok: true });
 
     await until(() => expect(ana.game.summary?.result).toEqual({ winner: "rival", reason: "abandoned" }));
+  });
+
+  it("is also kept when its server can't open SQLite, because another one does it", async () => {
+    const without = await startedServer({ DATABASE_URL: "file:/missing/whox-that.db" });
+    const ana = new Browser();
+    const gameId = await ana.enter(without);
+    await ana.untilMyTurn();
+
+    expect(await send(ana.socket, "leave", {})).toEqual({ ok: true });
+
+    await until(() => expect(ana.game.view.phase).toBe("ended"));
+    // The servers look at what is missing every 30 seconds.
+    expect(await finishedGame(gameId, 40_000)).toMatchObject({ winner: "rival", reason: "abandoned" });
   });
 
   it("applies the actions in the order they were sent, without waiting for each reply", async () => {
@@ -234,14 +277,16 @@ describe.concurrent("the server refuses", { timeout: 20_000 }, () => {
     });
   });
 
-  it("what isn't there yet", async () => {
+  it("what a game against the simple rival doesn't have, and the AI without a key of OpenAI", async () => {
     const ana = new Browser();
+    expect(await ana.cantPlayAi(one)).toEqual({ status: 409, code: "not_available" });
     await ana.enter(one);
 
     for (const [name, data] of [
       ["start", {}],
       ["rematch", {}],
       ["report", { reason: "wrong_answer" }],
+      ["report", { messageId: "m3" }],
       ["rivalChoice", { choice: "simple" }],
     ] as const) {
       expect(await send(ana.socket, name, data)).toEqual(failed("not_available"));

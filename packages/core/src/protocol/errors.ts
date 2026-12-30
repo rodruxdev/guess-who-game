@@ -10,7 +10,7 @@ export const ERROR_CODES = [
   "room_not_found",
   /** The room already has two people. */
   "room_full",
-  /** The nickname may be offensive, so the person has to type another one. */
+  /** The nickname may be offensive or has a link, so the person has to type another one. */
   "offensive_nickname",
   /** This person has used their AI games of the day. The simple rival has no limit. */
   "no_ai_games_left",
@@ -18,6 +18,8 @@ export const ERROR_CODES = [
   "ai_budget_spent",
   /** The game or the room doesn't allow it, or not yet: a rematch before the end, for example. */
   "not_available",
+  /** This person, or everybody in their network, has started or joined too much in the last minutes. */
+  "too_many_requests",
   /** Something broke in the server. */
   "server_error",
 
@@ -49,6 +51,7 @@ export const HTTP_STATUS = {
   no_ai_games_left: 429,
   ai_budget_spent: 503,
   not_available: 409,
+  too_many_requests: 429,
   server_error: 500,
 } as const satisfies Partial<Record<ErrorCode, number>>;
 

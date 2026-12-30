@@ -1,4 +1,4 @@
-import type { Phase } from "@whox-that/core/game";
+import type { Phase, PlayerAction } from "@whox-that/core/game";
 import type { GameMessage, RoomMessage, ToServer } from "@whox-that/core/protocol";
 
 /** A game by its id, or a room by its code. */
@@ -9,6 +9,8 @@ export interface Situation {
   readonly place: Place;
   readonly room: RoomMessage | null;
   readonly game: GameMessage | null;
+  /** The last message that wasn't sent because it may be offensive. */
+  readonly offensive: PlayerAction | null;
   /** The time in the clock of the server. */
   readonly at: number;
 }
@@ -29,7 +31,9 @@ export function withGame(now: Situation, game: GameMessage): Situation {
 }
 
 export const nameOf = (person: { readonly name: string | null } | null) => person?.name ?? "Guest";
-export const rivalOf = ({ rival }: GameMessage) => (rival.type === "person" ? nameOf(rival) : "Your rival");
+const RIVALS = { ai: "The AI", simple: "The simple rival" };
+export const rivalOf = ({ rival }: GameMessage) => (rival.type === "person" ? nameOf(rival) : RIVALS[rival.type]);
+export const hasStopped = ({ game }: Situation) => game?.rival.type === "ai" && game.rival.hasStopped;
 
 /** The name of a character, with the number of its card on the board of this person. */
 export function cardOf({ characters, view }: GameMessage, id: string): string {
@@ -54,9 +58,13 @@ const STEPS: Record<Exclude<Phase, "choosing">, readonly [own: string, rival: st
 };
 
 /** Null while the game hasn't arrived. */
-export function waitingFor({ room, game }: Situation): string | null {
+export function waitingFor(now: Situation): string | null {
+  const { room, game } = now;
   if (room && !room.rival) return `Waiting for a friend, who can join with the code ${room.code}.`;
   if (!game) return null;
+  if (hasStopped(now)) {
+    return "The AI doesn't answer. Ask it again with /tryagain, go on with /simple, or use /quit and come back within 24 hours.";
+  }
   const { phase, toAct, own } = game.view;
   const rival = rivalOf(game);
   if (phase !== "choosing") return toAct === "rival" ? `${rival} ${STEPS[phase][1]}.` : STEPS[phase][0];

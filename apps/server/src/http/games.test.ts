@@ -3,25 +3,48 @@ import { CAST } from "@whox-that/core/rival/testing";
 import type { InjectOptions } from "fastify";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Place } from "../games";
-import { MemoryStore, newGames, seen } from "../games/testing";
+import { aiLike, instantRival, MemoryBudget, MemoryStore, newGames, seen } from "../games/testing";
 import { createGuests } from "../players";
 import { MemoryRoomStore, newRooms } from "../rooms/testing";
-import { addGames, createApp } from "./index";
+import { addGames, createApp, type Limits } from "./index";
 
 const apps: ReturnType<typeof createApp>[] = [];
 afterEach(async () => {
   await Promise.all(apps.splice(0).map((app) => app.close()));
 });
 
-function start() {
+/** Counts as Redis does, but forever. */
+function newLimits() {
+  const counts = new Map<string, number>();
+  const limits: Limits = {
+    take(name, max) {
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+      return Promise.resolve(counts.get(name)! <= max);
+    },
+  };
+  return { counts, limits };
+}
+
+interface Options {
+  readonly proxies?: number;
+  readonly mayBeOffensive?: (text: string) => Promise<boolean>;
+  /** What the AI has already spent today. Without it, there is no AI. */
+  readonly spent?: number;
+}
+
+const AI_LIMITS = { newGames: 100, calls: 200 };
+
+function start({ proxies, mayBeOffensive = () => Promise.resolve(false), spent }: Options = {}) {
   const lines: string[] = [];
   const places = new Map<string, Place>();
   const store = new MemoryStore(places);
-  const { games } = newGames({ store });
-  const { rooms } = newRooms({ store: new MemoryRoomStore(places) });
-  const app = createApp({ logLevel: "trace", logTo: { write: (line) => void lines.push(line) }, parts: {} });
+  const ai = spent === undefined ? null : aiLike(instantRival());
+  const { games } = newGames({ store, ai, budget: new MemoryBudget(spent), aiLimits: AI_LIMITS });
+  const { rooms } = newRooms({ store: new MemoryRoomStore(places), mayBeOffensive });
+  const app = createApp({ logLevel: "trace", logTo: { write: (line) => void lines.push(line) }, proxies, parts: {} });
   const players = createGuests();
-  addGames(app, { games, rooms, players });
+  const { counts, limits } = newLimits();
+  addGames(app, { games, rooms, players, limits, networksKey: Buffer.alloc(32, "k") });
   apps.push(app);
   const postTo = (url: string) => (payload: InjectOptions["payload"], headers: Record<string, string> = {}) =>
     app.inject({ method: "POST", url, payload, headers: { host: "game.test", ...headers } });
@@ -31,6 +54,7 @@ function start() {
     rooms,
     store,
     lines,
+    counts,
     post: postTo("/api/games"),
     create: postTo("/api/rooms"),
     join: (code: string, headers?: Record<string, string>, payload: InjectOptions["payload"] = {}) =>
@@ -111,10 +135,30 @@ describe("POST /api/games", () => {
     expect(new Set(firstTurns).size).toBe(2);
   });
 
-  it("isn't available against the AI yet", async () => {
-    const { post } = start();
+  it("starts a game against the AI while the budget of the day has room", async () => {
+    const { games, post, idOf } = start({ spent: 99 });
 
-    expectError(await post({ ...NEW, opponent: "ai" }), 409, "not_available");
+    const response = await post({ ...NEW, opponent: "ai" });
+
+    expect(response.statusCode).toBe(200);
+    const { gameId } = gamePlaceSchema.parse(response.json());
+    expect(await seen(games, idOf(cookieOf(response)), gameId)).toMatchObject({ rival: { type: "ai", hasStopped: false } });
+  });
+
+  it.each([
+    ["the server has no AI", undefined, 409, "not_available"],
+    ["the budget of the day is spent", 100, 503, "ai_budget_spent"],
+  ])("starts nothing against the AI when %s, and the person stays where they were", async (_why, spent, status, code) => {
+    const { post, counts, returnTo } = start({ spent });
+    const former = await post(NEW);
+    const cookie = cookieOf(former);
+    const before = [...counts];
+
+    expectError(await post({ ...NEW, opponent: "ai" }, { cookie }), status, code);
+
+    expect(await returnTo(cookie)).toEqual(former.json());
+    expect([...counts]).toEqual(before);
+    expect((await post(NEW, { cookie })).statusCode).toBe(200);
   });
 
   it.each<[string, InjectOptions["payload"], Record<string, string>]>([
@@ -306,6 +350,102 @@ describe("a person who enters another place", () => {
 
     expect(await returnTo(cookie)).toEqual({ roomCode: code });
     expect(await rooms.messagesFor(idOf(cookie), other)).toBeNull();
+  });
+});
+
+describe("a nickname that may be offensive or has a link", () => {
+  it.each(["SECRET", "Ben.gg"])("such as %s is refused before the person enters", async (nickname) => {
+    const mayBeOffensive = (text: string) => Promise.resolve(text.includes("SECRET"));
+    const { rooms, lines, create, join, post, returnTo } = start({ mayBeOffensive });
+    const code = codeOf(await create({ ...NEW_ROOM, nickname: "Ana" }));
+    const game = await post(NEW);
+    const cookie = cookieOf(game);
+    const saving = vi.spyOn(rooms, "create");
+
+    for (const response of [await create({ ...NEW_ROOM, nickname }, { cookie }), await join(code, { cookie }, { nickname })]) {
+      expectError(response, 422, "offensive_nickname");
+      expect(response.headers).not.toHaveProperty("set-cookie");
+    }
+
+    expect(saving).not.toHaveBeenCalled();
+    expect(await returnTo(cookie)).toEqual(game.json());
+    expect(lines.join("")).not.toContain(nickname);
+    // Nobody took the place.
+    expect((await join(code, { cookie }, { nickname: "Ben" })).statusCode).toBe(200);
+  });
+});
+
+describe("too many requests", () => {
+  /** Behind a proxy, which writes the address. */
+  const from = (address: string, cookie?: string) => ({ "x-forwarded-for": address, ...(cookie && { cookie }) });
+  const repeat = async (times: number, run: (index: number) => Promise<{ statusCode: number }>) => {
+    const statuses = [];
+    for (let index = 0; index < times; index++) statuses.push((await run(index)).statusCode);
+    return new Set(statuses);
+  };
+
+  it("are more than 30 new games and rooms of a person, who stays where they were", async () => {
+    const { post, create, returnTo } = start({ proxies: 1 });
+    // Before this one, nobody knows them.
+    const cookie = cookieOf(await post(NEW, from("203.0.113.1")));
+    const enter = (index: number) =>
+      index % 2 === 0 ? create(NEW_ROOM, from("203.0.113.1", cookie)) : post(NEW, from("203.0.113.2", cookie));
+    expect(await repeat(30, enter)).toEqual(new Set([200]));
+    const place = await returnTo(cookie);
+
+    for (const index of [0, 1]) expectError(await enter(index), 429, "too_many_requests");
+
+    expect(await returnTo(cookie)).toEqual(place);
+    expect((await post(NEW, from("203.0.113.1"))).statusCode).toBe(200);
+  });
+
+  it("are more than 120 in a network, also for people without a cookie", async () => {
+    const { post } = start({ proxies: 1 });
+    expect(await repeat(120, (index) => post(NEW, from(`2001:db8:1:2::${index}`)))).toEqual(new Set([200]));
+
+    const response = await post(NEW, from("2001:db8:1:2:9::1"));
+
+    expectError(response, 429, "too_many_requests");
+    expect(response.headers).not.toHaveProperty("set-cookie");
+    expect((await post(NEW, from("2001:db8:1:3::1"))).statusCode).toBe(200);
+  });
+
+  it("are more than 20 joins of a person, or 60 in a network, also with the right code", async () => {
+    const { create, join, post } = start({ proxies: 1 });
+    const code = codeOf(await create(NEW_ROOM, from("203.0.113.1")));
+    const cookie = cookieOf(await post(NEW, from("203.0.113.1")));
+    expect(await repeat(20, () => join("ZZZZZZ", from("203.0.113.1", cookie)))).toEqual(new Set([404]));
+
+    expectError(await join(code, from("203.0.113.1", cookie)), 429, "too_many_requests");
+    expect((await post(NEW, from("203.0.113.1", cookie))).statusCode).toBe(200);
+
+    expect(await repeat(40, () => join("ZZZZZZ", from("203.0.113.1")))).toEqual(new Set([404]));
+    expectError(await join(code, from("203.0.113.1")), 429, "too_many_requests");
+    expect((await join(code, from("203.0.113.2"))).statusCode).toBe(200);
+  });
+
+  it.each([
+    [0, (index: number) => `203.0.113.${index}`],
+    [1, (index: number) => `203.0.113.${index}, 198.51.100.7`],
+    [2, (index: number) => `203.0.113.${index}, 198.51.100.7, 192.0.2.1`],
+  ])("with %i proxies can't be avoided by writing another address in the header", async (proxies, headerOf) => {
+    const { post, counts, lines } = start({ proxies });
+
+    await repeat(3, (index) => post(NEW, from(headerOf(index))));
+
+    expect([...counts.values()]).toEqual([3]);
+    const kept = [...counts.keys(), ...lines].join("");
+    for (const address of ["203.0.113", "198.51.100.7", "127.0.0.1"]) expect(kept).not.toContain(address);
+  });
+
+  it("don't include the wrong ones", async () => {
+    const { post, create, join, counts } = start();
+
+    expect(await repeat(1, () => post({}))).toEqual(new Set([400]));
+    expect(await repeat(1, () => create({}))).toEqual(new Set([400]));
+    expect(await repeat(1, () => join("O0O0O0"))).toEqual(new Set([404]));
+
+    expect([...counts]).toEqual([]);
   });
 });
 

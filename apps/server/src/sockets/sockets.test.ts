@@ -1,6 +1,7 @@
+import type { Reply } from "@whox-that/core/protocol";
 import { describe, expect, it, vi } from "vitest";
-import { MemoryStore, newGames } from "../games/testing";
-import { type Browser, connect, newPerson, newRedis, newServer, NOT_WATCHING, OK } from "./testing";
+import { aiLike, instantRival, MemoryStore, newGames, settled, startedGame } from "../games/testing";
+import { type Browser, connect, newPerson, newRedis, newServer, NOT_WATCHING, OK, refused } from "./testing";
 
 const ELSEWHERE = { reason: "opened_elsewhere" };
 
@@ -66,6 +67,40 @@ describe("the connections of one person", () => {
   });
 });
 
+describe("who measures the messages", () => {
+  it("goes around each answer, also of an unknown message and of too many of them, and nothing changes", async () => {
+    let time = 0;
+    const measured: [string, Reply][] = [];
+    const measure = async (name: string, answer: () => Promise<Reply>) => {
+      const reply = await answer();
+      measured.push([name, reply]);
+      return reply;
+    };
+    const server = await newServer({ measure, now: () => time });
+    const browser = await connect(server, newPerson());
+    expect(server.count()).toBe(1);
+
+    expect(await browser.send("leave", {})).toEqual(NOT_WATCHING);
+    expect(await browser.send("dance", {})).toEqual(refused("invalid_request"));
+    const many = await Promise.all(Array.from({ length: 200 }, () => browser.send("leave", {})));
+    time = 10_000;
+    expect(await browser.send("leave", {})).toEqual(NOT_WATCHING);
+
+    expect(measured.slice(0, 2)).toEqual([
+      ["leave", NOT_WATCHING],
+      ["unknown", refused("invalid_request")],
+    ]);
+    expect(measured).toHaveLength(203);
+    const tooMany = refused("too_many_messages");
+    const isTooMany = (reply: unknown) => JSON.stringify(reply) === JSON.stringify(tooMany);
+    expect(many.some(isTooMany)).toBe(true);
+    expect(measured.filter(([, reply]) => isTooMany(reply))).toHaveLength(many.filter(isTooMany).length);
+
+    browser.socket.disconnect();
+    await vi.waitFor(() => expect(server.count()).toBe(0));
+  });
+});
+
 describe("when Redis comes back", () => {
   it("tells a person that their game was lost, and they can play another one", async () => {
     const store = new MemoryStore();
@@ -93,5 +128,29 @@ describe("when Redis comes back", () => {
     expect(await browser.send("watch", { gameId: next })).toEqual(OK);
     expect(browser.games.map(({ id }) => id)).toEqual([lost, next]);
     expect(server.logs).toEqual([]);
+  });
+});
+
+describe("a game against the AI", () => {
+  it("receives the report of one answer, and the choice of the person when the AI stops", async () => {
+    // There is money for one call.
+    const { games } = newGames({ ai: aiLike(instantRival()), aiLimits: { newGames: 1, calls: 250_000 } });
+    const server = await newServer({ games });
+    const ana = newPerson();
+    const gameId = await startedGame(games, ana.id, "player", "ai");
+    const { send } = await connect(server, ana);
+    expect(await send("watch", { gameId })).toEqual(OK);
+    expect(await send("act", { action: { type: "ask", text: "Is it female?" } })).toEqual(OK);
+    await settled(games, ana.id, gameId);
+
+    // The m3 is the first answer. A whole game can only be reported with a friend.
+    expect(await send("report", { messageId: "m3", reason: "wrong_answer" })).toEqual(OK);
+    expect(await send("report", { reason: "wrong_answer" })).toEqual(refused("not_available"));
+    expect(await send("rivalChoice", { choice: "simple" })).toEqual(refused("not_available"));
+
+    expect(await send("act", { action: { type: "endTurn" } })).toEqual(OK);
+    expect(await settled(games, ana.id, gameId)).toMatchObject({ rival: { type: "ai", hasStopped: true } });
+    expect(await send("rivalChoice", { choice: "simple" })).toEqual(OK);
+    expect(await settled(games, ana.id, gameId)).toMatchObject({ rival: { type: "simple" }, view: { phase: "answering" } });
   });
 });

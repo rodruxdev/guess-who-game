@@ -1,22 +1,40 @@
 import { describe, expect, it } from "vitest";
 import { readConfig } from "./config";
 
+const REPORTS_KEY = Buffer.alloc(32, "k").toString("base64");
+/** The ones without a default. */
+const REQUIRED = { DATABASE_URL: "file:test.db", REPORTS_KEY };
+
+const ENDPOINT_MESSAGE = "OTEL_EXPORTER_OTLP_ENDPOINT must be an address, such as https://otlp.example/otlp.";
+const HEADERS_MESSAGE = "OTEL_EXPORTER_OTLP_HEADERS must be headers, such as Authorization=Basic%20abc.";
+
 function messageFor(environment: Record<string, string>) {
   try {
-    readConfig(environment);
+    readConfig({ ...REQUIRED, ...environment });
   } catch (error) {
     return (error as Error).message;
   }
 }
 
 describe("readConfig", () => {
-  it("works without any variable", () => {
-    expect(readConfig({})).toEqual({
+  it("only needs the database and the key of the reports", () => {
+    expect(readConfig(REQUIRED)).toEqual({
       port: 3000,
       host: "127.0.0.1",
       redisUrl: "redis://127.0.0.1:6379",
       logLevel: "info",
+      databaseUrl: "file:test.db",
+      reportsKey: Buffer.alloc(32, "k"),
+      openAiKey: null,
+      openAiUrl: "https://api.openai.com/v1",
+      aiDailyUsd: 0.16,
+      proxies: 0,
+      monitoring: null,
     });
+    expect(() => readConfig({})).toThrow(
+      "DATABASE_URL must be an address, such as file:whox-that.db or libsql://database.example.\n" +
+        "REPORTS_KEY must be 32 random bytes in base64, such as the ones of `openssl rand -base64 32`.",
+    );
   });
 
   it("takes the values of the variables and ignores the others", () => {
@@ -25,6 +43,14 @@ describe("readConfig", () => {
       HOST: "0.0.0.0",
       REDIS_URL: "rediss://user:password@redis.example:6380/1",
       LOG_LEVEL: "warn",
+      DATABASE_URL: "libsql://database.example?authToken=secret",
+      REPORTS_KEY,
+      OPENAI_API_KEY: "sk-secret",
+      OPENAI_BASE_URL: "http://127.0.0.1:4000/v1",
+      AI_DAILY_USD: "1.5",
+      PROXIES: "2",
+      OTEL_EXPORTER_OTLP_ENDPOINT: "https://otlp.example/otlp",
+      OTEL_EXPORTER_OTLP_HEADERS: "Authorization=Basic%20c2VjcmV0==, X-Other=1",
       HOME: "/home/someone",
     };
 
@@ -33,8 +59,45 @@ describe("readConfig", () => {
       host: "0.0.0.0",
       redisUrl: "rediss://user:password@redis.example:6380/1",
       logLevel: "warn",
+      databaseUrl: "libsql://database.example?authToken=secret",
+      reportsKey: Buffer.alloc(32, "k"),
+      openAiKey: "sk-secret",
+      openAiUrl: "http://127.0.0.1:4000/v1",
+      aiDailyUsd: 1.5,
+      proxies: 2,
+      monitoring: {
+        endpoint: "https://otlp.example/otlp",
+        headers: { Authorization: "Basic c2VjcmV0==", "X-Other": "1" },
+      },
     });
   });
+
+  it("doesn't send the secret of the monitoring without encryption", () => {
+    const address = { OTEL_EXPORTER_OTLP_ENDPOINT: "http://otlp.example" };
+    expect(messageFor(address)).toBeUndefined();
+    expect(messageFor({ ...address, OTEL_EXPORTER_OTLP_HEADERS: "Authorization=secret" })).toBe(
+      "OTEL_EXPORTER_OTLP_ENDPOINT must start with https:, because the headers are a secret.",
+    );
+  });
+
+  it("takes an empty key of OpenAI as none", () => {
+    for (const key of ["", " "]) expect(readConfig({ ...REQUIRED, OPENAI_API_KEY: key }).openAiKey).toBeNull();
+  });
+
+  it("has no monitoring without an address, also when both are empty", () => {
+    const both = { OTEL_EXPORTER_OTLP_ENDPOINT: "", OTEL_EXPORTER_OTLP_HEADERS: "" };
+    expect(readConfig({ ...REQUIRED, ...both }).monitoring).toBeNull();
+    expect(readConfig({ ...REQUIRED, OTEL_EXPORTER_OTLP_HEADERS: "A=1" }).monitoring).toBeNull();
+    const monitoring = { endpoint: "http://127.0.0.1:4318", headers: {} };
+    expect(readConfig({ ...REQUIRED, ...both, OTEL_EXPORTER_OTLP_ENDPOINT: monitoring.endpoint })).toMatchObject({ monitoring });
+  });
+
+  it.each(["file:/data/whox-that.db", "file:///data/whox%20that.db", "https://database.example?authToken=secret"])(
+    "accepts the database %s",
+    (address) => {
+      expect(readConfig({ ...REQUIRED, DATABASE_URL: address }).databaseUrl).toBe(address);
+    },
+  );
 
   it.each([
     ["PORT", "secret", "PORT must be a number from 1 to 65535."],
@@ -53,8 +116,60 @@ describe("readConfig", () => {
       "secret",
       "LOG_LEVEL must be one of these: fatal, error, warn, info, debug, trace, silent.",
     ],
-  ])("names %s when it is %j, and never its value", (name, value, message) => {
+    ...["", "secret", "http://secret.example/v1", "https://user:secret@openai.example/v1", "file:///secret"].map(
+      (address) => ["OPENAI_BASE_URL", address, "OPENAI_BASE_URL must be an address, such as https://api.openai.com/v1."],
+    ),
+    ...["", "secret", "-1", "0,16", "1e3", "$1"].map(
+      (amount) => ["AI_DAILY_USD", amount, "AI_DAILY_USD must be an amount of dollars, such as 0.16."],
+    ),
+    ["PROXIES", "", "PROXIES must be a number from 0 to 9."],
+    ["PROXIES", "-1", "PROXIES must be a number from 0 to 9."],
+    ["PROXIES", "10", "PROXIES must be a number from 0 to 9."],
+    ["PROXIES", "secret", "PROXIES must be a number from 0 to 9."],
+    ["OTEL_EXPORTER_OTLP_ENDPOINT", "secret", ENDPOINT_MESSAGE],
+    ["OTEL_EXPORTER_OTLP_ENDPOINT", "ftp://secret.example", ENDPOINT_MESSAGE],
+    ["OTEL_EXPORTER_OTLP_ENDPOINT", "https://otlp.example/otlp?secret", ENDPOINT_MESSAGE],
+    ["OTEL_EXPORTER_OTLP_HEADERS", "secret", HEADERS_MESSAGE],
+    ["OTEL_EXPORTER_OTLP_HEADERS", "=secret", HEADERS_MESSAGE],
+    ["OTEL_EXPORTER_OTLP_HEADERS", "Authorization=", HEADERS_MESSAGE],
+    ["OTEL_EXPORTER_OTLP_HEADERS", "Authorization=secret%zz", HEADERS_MESSAGE],
+    ["OTEL_EXPORTER_OTLP_HEADERS", "Authorization=secret%0A", HEADERS_MESSAGE],
+    ["OTEL_EXPORTER_OTLP_HEADERS", "se cret=1", HEADERS_MESSAGE],
+  ] as [string, string, string][])("names %s when it is %j, and never its value", (name, value, message) => {
     expect(messageFor({ [name]: value })).toBe(message);
+  });
+
+  it.each([
+    "",
+    "secret",
+    "file:",
+    "file:/secret/",
+    // Here "secret" would be another computer.
+    "file://secret/whox-that.db",
+    "file:whox-that.db?mode=secret",
+    "file:%zz.db",
+    "http://secret.example",
+    "https://user:secret@database.example",
+    "libsql:",
+    "libsql://database.example?token=secret",
+    "libsql://database.example?authToken=secret%zz",
+    "libsql://database.example#secret",
+  ])("refuses the database %j without repeating it", (address) => {
+    expect(messageFor({ DATABASE_URL: address })).toBe(
+      "DATABASE_URL must be an address, such as file:whox-that.db or libsql://database.example.",
+    );
+  });
+
+  it.each([
+    ["", "nothing"],
+    [Buffer.alloc(31).toString("base64"), "31 bytes"],
+    [Buffer.alloc(33).toString("base64"), "33 bytes"],
+    [`${REPORTS_KEY} `, "a space at the end"],
+    ["secret".repeat(8), "another text"],
+  ])("refuses the key %j, with %s, without repeating it", (key) => {
+    expect(messageFor({ REPORTS_KEY: key })).toBe(
+      "REPORTS_KEY must be 32 random bytes in base64, such as the ones of `openssl rand -base64 32`.",
+    );
   });
 
   it("names all the wrong variables at once", () => {

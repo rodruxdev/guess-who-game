@@ -4,6 +4,7 @@ import { CAST } from "@whox-that/core/rival/testing";
 import { expect } from "vitest";
 import type { Place, Plan } from "../games";
 import { MemorySaved, newParts } from "../games/testing";
+import { createReporter, decrypt, type Report, type ReportContent, reportContentSchema } from "../records";
 import { newCode } from "./code";
 import type { RoomMessages } from "./messages";
 import type { Room } from "./room";
@@ -33,17 +34,27 @@ export class MemoryRoomStore extends MemorySaved<Room, "room"> implements RoomSt
   };
 }
 
-/** The part of a server that runs rooms, with everything it logs. Every server is alive. */
+const REPORTS_KEY = Buffer.alloc(32, 1);
+
+export const contentOf = ({ id, text }: Report): ReportContent =>
+  reportContentSchema.parse(JSON.parse(decrypt(REPORTS_KEY, id, text)));
+
+/**
+ * The part of a server that runs rooms, with everything it logs and delivers. Every server is alive, and no text
+ * is offensive.
+ */
 export function newRooms({ random, ...options }: Partial<RoomsOptions> = {}) {
-  const { logs, parts } = newParts(random);
+  const { logs, delivered, parts } = newParts(random);
   const rooms = createRooms({
     store: new MemoryRoomStore(),
     newCode,
+    mayBeOffensive: () => Promise.resolve(false),
     aliveAmong: (servers) => Promise.resolve(new Set(servers)),
+    newReport: createReporter(REPORTS_KEY),
     ...parts,
     ...options,
   });
-  return { rooms, logs };
+  return { rooms, logs, delivered };
 }
 
 export const ANA = "id-of-ana";

@@ -1,12 +1,13 @@
 import { type Character, namesFor } from "../characters";
 import { type GameView, mentions, type QuestionEntry } from "../game";
-import type { Language } from "../shared";
+import { type Language, LANGUAGES, toWords } from "../shared";
 import { claimTruth, conceptTruth, groupsTruth } from "./facts";
 import { PHRASES, questionAbout, shortAnswer, statement } from "./phrases";
 import type { Rival, RivalContext, RivalMove, RivalReply } from "./rival";
 import {
   conceptsFor,
   describeFact,
+  isDontKnow,
   type Meaning,
   understandAnswer,
   understandQuestion,
@@ -30,7 +31,8 @@ const GOOD_QUESTIONS = 4;
 
 /**
  * A rival without a service, for release 1. It keeps no state: everything comes
- * from the view, so a reloaded or retried game continues the same way.
+ * from the view, so a reloaded or retried game continues the same way. It can also
+ * go on with the game of another rival, whose texts are free.
  */
 export function createScriptedRival({
   random = Math.random,
@@ -79,10 +81,9 @@ function answerQuestion({ view, characters, language }: RivalContext): RivalRepl
   const { meaning, language: spoken } = understandQuestion(question.text, language, concepts);
   const phrases = PHRASES[spoken];
   const request = question.requests.at(-1);
-  const isInvalidRequest =
-    request !== undefined &&
-    understandQuestion(request, language, concepts).meaning.type === "invalid";
-  if (meaning.type === "invalid" || isInvalidRequest) return { type: "invalidMessage" };
+  const last = request === undefined ? meaning : understandQuestion(request, language, concepts).meaning;
+  // Only the last message. A question with an answer was valid, also if another rival gave it.
+  if (last.type === "invalid") return { type: "invalidMessage" };
   if (meaning.type === "unclear" && view.clarificationsLeft > 0) {
     return { type: "askToClarify", text: phrases.unclear };
   }
@@ -198,14 +199,24 @@ interface Clue {
   readonly isTrue: boolean;
 }
 
-/** Its own questions read back, so nothing has to be stored besides the chat. */
+/** All that a question talks about. */
+function conceptsIn(text: string, language: Language, concepts: readonly Concept[]): Concept[] {
+  const { meaning } = understandQuestion(text, language, concepts);
+  return meaning.type === "claims" ? meaning.groups.flat().map(({ concept }) => concept) : [];
+}
+
+/**
+ * Its own questions read back, so nothing has to be stored besides the chat. Null if the text isn't
+ * one that it writes: in "Is your character a friend of the Avatar?", a yes doesn't mean the Avatar.
+ */
 function conceptAsked(
   text: string,
   language: Language,
   concepts: readonly Concept[],
 ): Concept | null {
-  const { meaning } = understandQuestion(text, language, concepts);
-  return meaning.type === "claims" ? (meaning.groups[0]?.[0]?.concept ?? null) : null;
+  const isAbout = (concept: Concept) =>
+    LANGUAGES.some((spoken) => toWords(questionAbout(concept, spoken)) === toWords(text));
+  return conceptsIn(text, language, concepts).find(isAbout) ?? null;
 }
 
 /** Every yes or no it got. The last clear answer to a question counts. */
@@ -236,8 +247,11 @@ function candidatesFor(context: RivalContext, concepts: readonly Concept[]): Cha
     entry.type === "guess" && entry.side === view.side ? [entry.character] : [],
   );
   const possible = characters.filter(({ id }) => !wrongGuesses.includes(id));
+  const isDown = ({ id }: Character) => view.own.cards.some(({ character, down }) => character === id && down);
+  // Another rival lowered the cards that are down without a clue against them, for an answer that this
+  // one can't read. They come back only before the ones that have a clue against them.
   const misses = (character: Character) =>
-    clues.filter((clue) => contradicts(character, clue)).length;
+    clues.filter((clue) => contradicts(character, clue)).length || (isDown(character) ? 0.5 : 0);
   const fewest = Math.min(...possible.map(misses));
   return possible.filter((character) => misses(character) === fewest);
 }
@@ -255,7 +269,7 @@ function chooseMove(context: RivalContext, random: () => number): RivalMove {
 
   const asked = questionsOf(view)
     .filter(({ side }) => side === view.side)
-    .map(({ text }) => conceptAsked(text, language, concepts));
+    .flatMap(({ text }) => conceptsIn(text, language, concepts));
   const allNames = Object.values(namesFor(characters)).flat();
   const useful = [...HAIR_COLORS.values(), ...EYE_COLORS.values(), ...concepts]
     .filter((concept) => concept.ask && !asked.includes(concept))
@@ -280,9 +294,13 @@ function reviewAnswer(context: RivalContext): RivalMove {
   const question = questionsOf(view).at(-1);
   if (question?.side !== view.side) throw new Error("There is no answer to review");
   const concept = conceptAsked(question.text, language, concepts);
+  const answer = question.answers.at(-1) ?? "";
+  // Another rival asked the others, so a clearer answer wouldn't help.
   const verdict = concept
-    ? understandAnswer(question.answers.at(-1) ?? "", concept, language, concepts)
-    : "unclear";
+    ? understandAnswer(answer, concept, language, concepts)
+    : isDontKnow(answer)
+      ? "dontKnow"
+      : "partly";
   if (verdict === "dontKnow") return { type: "notAnAnswer", as: "dontKnow" };
   if (verdict === "invalid") return { type: "notAnAnswer", as: "invalidMessage" };
   if (verdict === "unclear" && view.phase === "reviewing" && view.requestsLeft > 0) {

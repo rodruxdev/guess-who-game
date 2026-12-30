@@ -17,9 +17,9 @@ These buttons only explain that they are not ready:
 - Playing with a friend, and room codes
 - Signing in
 
-A real AI rival needs a server and is planned for later. See the [brief](docs/release-1-brief.md) and the [backend design](docs/backend-design.md).
+A real AI rival needs a server. See the [brief](docs/release-1-brief.md) and the [backend design](docs/backend-design.md).
 
-The server can already run a complete game against the scripted rival or between two friends, but the web app doesn't use it yet. Until then, the rival's character is saved in your browser with the game, so anyone who opens the browser's tools can find it.
+The server can already run a complete game against the AI, against the scripted rival or between two friends, but the web app doesn't use it yet. Until then, the rival's character is saved in your browser with the game, so anyone who opens the browser's tools can find it.
 
 ## Run it
 
@@ -40,6 +40,8 @@ docker compose up --build
 
 This starts the web app at <http://localhost:8080/guess-who-game/>, the server at <http://localhost:3000/health>, and Redis. The web app doesn't use the server yet. Ctrl+C stops them, and `docker compose down` removes them. Redis keeps nothing on the disk, so stopping it loses the games in progress.
 
+The finished games and the reports are in SQLite, in a volume that stays after `docker compose down`. To delete it too, use `docker compose down --volumes`.
+
 If a port is busy, choose another one with `WEB_PORT`, `SERVER_PORT` or `REDIS_PORT`: `WEB_PORT=9000 docker compose up`.
 
 Each container has a limit of memory and of processor. The memory limit always works. The processor limit only works where Docker is allowed to control the processor. Without that, as in some rootless installations, Docker shows a warning and ignores the limit.
@@ -53,7 +55,7 @@ docker compose up redis
 npm run dev:server
 ```
 
-The server reads these variables. All of them are optional.
+The server reads these variables. The last two have no default, and without them it doesn't start. For work on your computer, the commands of this page already give them: a file `apps/server/whox-that.db`, which Git ignores, and a key that isn't secret.
 
 | Variable | What it is | Default |
 |---|---|---|
@@ -61,6 +63,14 @@ The server reads these variables. All of them are optional.
 | `HOST` | The address where it listens | `127.0.0.1` |
 | `REDIS_URL` | Where Redis is | `redis://127.0.0.1:6379` |
 | `LOG_LEVEL` | How much it logs: `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent` | `info` |
+| `OPENAI_API_KEY` | A secret. With it, the AI can play, which costs money. OpenAI also checks if the messages between friends and their nicknames may be offensive, for free. `docker compose up` also takes it from the file `.env`. | The AI doesn't play, and nobody checks the messages |
+| `AI_DAILY_USD` | How many dollars the AI can spend each day, in all the games together. After that, new games can't have it until the next day in UTC. The ones that have already started can go on until twice this amount. With `0`, the AI doesn't play. | `0.16`, about $5 per month |
+| `OPENAI_BASE_URL` | Where OpenAI is. The tests put a fake one there. | `https://api.openai.com/v1` |
+| `PROXIES` | How many proxies of ours are in front of the server, from 0 to 9. Some [limits](docs/architecture.md#limits) need the address of each person, and a proxy hides it. With a wrong number, everybody shares those limits, or anybody can avoid them. | `0` |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | Where the server sends [how it works](#see-how-the-server-works), such as `http://127.0.0.1:4318` | It sends nothing |
+| `OTEL_EXPORTER_OTLP_HEADERS` | A secret. What that address asks for to let the server in, such as `Authorization=Basic%20abc`. | None |
+| `DATABASE_URL` | Where SQLite is. A file, such as `file:/data/whox-that.db`, or a hosted database, such as `libsql://database.example?authToken=...`. An address with `https:` also works. The token is a secret. | |
+| `REPORTS_KEY` | A secret that encrypts the reports: 32 bytes in base64. `openssl rand -base64 32` makes one. If you lose it, nobody can read the reports that it encrypted. | |
 
 ### Play in a terminal
 
@@ -71,7 +81,7 @@ npm run play
 npm run play -- --as friend
 ```
 
-You can play against the scripted rival, create a room, or join one with its code. What you write is a question or an answer, and commands start with `/`. `/help` shows the ones that you can use at that moment:
+You can play against the scripted rival or the AI, create a room, or join one with its code. The AI needs a server with `OPENAI_API_KEY`. What you write is a question or an answer, and commands start with `/`. `/help` shows the ones that you can use at that moment:
 
 | Command | What it does |
 |---|---|
@@ -84,7 +94,9 @@ You can play against the scripted rival, create a room, or join one with its cod
 | `/end` | Ends your turn |
 | `/cards` | Shows your cards |
 | `/claim` | Wins, when your friend doesn't play for a while |
-| `/report`, `/giveup` | Ends the game, without a winner or with a loss |
+| `/report`, `/giveup` | Ends the game, without a winner or with a loss. Against the AI, `/report` reports its last answer, and the game goes on. |
+| `/tryagain`, `/simple` | When the AI has stopped: asks it again, or goes on with the scripted rival |
+| `/anyway` | Sends a message that may be offensive, with a mark |
 | `/rematch`, `/leave` | Plays again, or goes back to the menu |
 | `/quit` | Closes the client. The next time, it offers to go on. |
 
@@ -106,10 +118,13 @@ Enter without a text shows what the game waits for, and how long is left.
 | `npm test` | Runs the tests once |
 | `npm run test:watch` | Runs the tests on every change |
 | `npm run coverage` | Runs the tests with a coverage report |
-| `npm run test:server` | Builds the server and tests it with a real Redis. It needs Docker. |
+| `npm run test:server` | Builds the server and tests it with a real Redis and a new SQLite. It needs Docker. |
 | `npm run test:e2e` | Builds the game and plays it in a real browser, with limits so the computer stays usable |
 | `npm run test:e2e:ci` | The same without limits; it only runs in CI |
 | `npm run evals` | Measures how well the AI plays, with the real OpenAI. It costs money, so only the owner runs it. |
+| `npm run tables` | After a change in `apps/server/src/data/tables.ts`, writes the SQL that changes the real tables. Commit it too. |
+| `npm run reports` | Shows what people reported, already decrypted |
+| `npm run grafana` | Sends the charts and the alerts to [Grafana Cloud](#in-grafana-cloud) |
 | `npm run deploy` | Publishes `apps/web/dist` to GitHub Pages; build first |
 
 The browser tests in `apps/web/e2e` play on the real 3D board against the real rival, and check accessibility. Before the first run, install their browser. The variable keeps the browsers that other projects use:
@@ -144,6 +159,46 @@ It shows an estimate of the cost before the first call, and stops before it goes
 
 The summary goes to the screen, and everything else to a file in `apps/server/evals/results`, which Git also ignores. To improve the AI, change `apps/server/src/ai/prompts.ts` and its `PROMPT_VERSION`, and compare two runs.
 
+### Read the reports
+
+`npm run reports` shows the reports of the last 30 days: the date, the reason, the language and what was reported. For a friend, that is their nickname and what they wrote. For an answer of the AI, it is the question, the answer and the character that the AI had. Without anything else, it reads the database of `npm run dev:server`. To read the real ones, put the `DATABASE_URL` and the `REPORTS_KEY` of that server in a file `.env` at the root, and remove them afterwards. The first line says which database it is reading. If no server has used that database yet, the answer is `no such table`.
+
+### See how the server works
+
+The server can send its numbers, its logs and what it did for each request to [Grafana](https://grafana.com/), a website that shows them in charts. They never have anything private. [`docs/architecture.md`](docs/architecture.md#monitoring) explains what is there.
+
+#### On your computer
+
+It is optional and needs Docker. The first time, it downloads about 1 GB, and then it can use up to 2 GB of memory. Use one terminal for each command:
+
+```sh
+docker compose --profile monitoring up redis grafana
+OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 npm run dev:server
+```
+
+Open <http://localhost:3001>. It takes about a minute to start, and the numbers arrive once a minute. The first page has the charts. For the rest, open "Explore" in the menu, and choose "Loki" for the logs or "Tempo" for the traces.
+
+Ctrl+C stops it, and `docker compose --profile monitoring down` removes it with all that it had. If a port is busy, choose another one with `GRAFANA_PORT` or `OTLP_PORT`. This Grafana also has the alerts, but it can't send emails.
+
+#### In Grafana Cloud
+
+The owner does this once. The free plan is enough:
+
+1. Create an account at <https://grafana.com/auth/sign-up/create-user>. It comes with a **stack**, which is your own Grafana, with an address such as `https://yourname.grafana.net`.
+2. In <https://grafana.com>, open your stack and choose "Configure" in the box "OpenTelemetry". Create a token there. It shows some variables: copy `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_EXPORTER_OTLP_HEADERS` to the variables of the server on the internet. The others aren't needed.
+3. When that server is running, open your own Grafana. In "Administration", "Users and access", "Service accounts", add one with the role "Editor". Then add a token to it.
+4. Put both in the file `.env` at the root, which Git ignores:
+
+   ```sh
+   GRAFANA_URL=https://yourname.grafana.net
+   GRAFANA_TOKEN=glsa_...
+   ```
+
+   Then `npm run grafana` sends the charts and the alerts. Run it again when a file of the folder `monitoring` changes. It replaces what is there.
+5. In "Alerts & IRM", "Alerting", "Notification configuration", "Contact points", open `grafana-default-email`, write your email and choose "Test". Without this, no alert arrives.
+
+If step 4 comes before the server sends anything, the alert "The server is down" arrives, and it is right.
+
 ## Change it
 
 - **Title:** `apps/web/src/app/title.ts` is the only place with the name of the game.
@@ -156,7 +211,7 @@ The summary goes to the screen, and everything else to a file in `apps/server/ev
 
   [`packages/core/src/characters/README.md`](packages/core/src/characters/README.md) explains how to review the characters and what to do when a picture is broken.
 - **Rival:** another rival implements `Rival` in `packages/core/src/rival/rival.ts` and also goes in `apps/web/src/App.tsx`.
-- **Server:** it picks its own character set and rival, in `apps/server/src/main.ts`.
+- **Server:** it picks its own character set and rivals, in `apps/server/src/main.ts`.
 
 [`docs/architecture.md`](docs/architecture.md) explains how these folders work together. There are three npm packages: `packages/core` has the rules, `apps/web` is the web app and `apps/server` is the server.
 
@@ -170,7 +225,9 @@ The summary goes to the screen, and everything else to a file in `apps/server/ev
 | `apps/web/src/i18n` | The texts in the three languages |
 | `apps/web/src/scene` | The 3D board and the flat one |
 | `apps/web/src/app` | Screens, chat and dialogs |
-| `apps/server/src` | The server. It runs games against the scripted rival, and rooms for two friends. |
+| `apps/server/src` | The server. It runs games against the AI or the scripted rival, and rooms for two friends. |
+| `apps/server/migrations` | The SQL that creates and changes the tables. `npm run tables` writes it. |
+| `monitoring` | The charts and the alerts of Grafana |
 
 ## Unofficial fan project
 

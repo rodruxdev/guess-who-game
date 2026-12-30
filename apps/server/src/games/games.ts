@@ -12,9 +12,13 @@ import {
 import type { GameMessage, Reply } from "@whox-that/core/protocol";
 import type { Rival } from "@whox-that/core/rival";
 import type { Language } from "@whox-that/core/shared";
+import type { AnswerReporter, Entry, Recorder, ReportReason } from "../records";
+import type { AiBudget, AiLimits, NewAi } from "./ai";
+import { answerIn } from "./answers";
 import type { Cards } from "./cards";
 import { Draft } from "./draft";
-import { currentState, type Game, wakeRival } from "./game";
+import { finishedGame } from "./finishedGame";
+import { currentState, type Game, hadAi, hasStopped, wakeRival } from "./game";
 import type { Log } from "./log";
 import { lookForWork } from "./pendingWork";
 import { createRivalWork, LEASE_MS } from "./rivalWork";
@@ -23,43 +27,73 @@ import type { GameStore, GameWork, Plan, Work } from "./store";
 
 /** Later than this without an action, the person loses. */
 const RESUME_MS = RESUME_HOURS * 60 * 60_000;
-/** Then the game stays a little more, so that a person who is still there sees the end. */
-const LAST_LOOK_MS = 10 * 60_000;
+/** More time for a server to end it. If none does, Redis deletes it. */
+const LATE_MS = 10 * 60_000;
+/** After its end, a game stays for a rematch or a last look. */
+const ENDED_MS = 60 * 60_000;
 
 /** How many times a change starts again because another one came first. */
 const MAX_TRIES = 5;
 
 export interface GamesOptions {
   readonly store: GameStore;
+  /** The simple one. */
   readonly rival: Rival;
+  /** A new one for each try, so each call belongs to a game. Null if this server has no AI. */
+  readonly ai: NewAi | null;
+  readonly budget: AiBudget;
+  readonly aiLimits: AiLimits;
   readonly cards: Cards;
   readonly now: () => number;
   /** Numbers in [0, 1). They choose the rival's character, so nobody may be able to guess them. */
   readonly random: () => number;
+  /** Receives the games that have ended, already saved in the outbox. */
+  readonly deliver: Recorder["deliver"];
+  /** Encrypts them, so nothing outside a game has the reported answer in clear. */
+  readonly newReport: AnswerReporter;
   readonly log: Log;
 }
 
 export interface NewGame {
   readonly language: Language;
+  /** The simple one by default. */
+  readonly opponent?: "ai" | "simple";
   /** For a rematch, so that the first turn alternates. */
   readonly previousGameId?: string;
 }
 
+/** Returns the next game, the same one if there is nothing to change, or a reply that refuses it. */
+type Step = (game: Game) => Game | Reply;
+/** What else goes to the outbox with the next game. */
+type EntriesFor = (game: Game) => readonly Entry[];
+
 const OK: Reply = { ok: true };
 const NOT_FOUND: Reply = { ok: false, error: { code: "game_not_found" } };
+const NOT_AVAILABLE: Reply = { ok: false, error: { code: "not_available" } };
 const rejected = (rejection: Rejection): Reply => ({ ok: false, error: { code: "rejected", rejection } });
 
+/** What is kept of a game against the simple rival or the AI, if it has just ended. */
+const finishedIn = (before: Game, after: Game, at: number) =>
+  finishedGame(before, after, {
+    rival: hadAi(after) ? "ai" : "simple",
+    language: after.language,
+    endedAt: at,
+    ...(after.ai && { ai: { ...after.ai, simpleTookOver: after.rival.type === "simple" } }),
+  });
+
 /** Runs the games of all the people. Who asks has already been recognized. */
-export function createGames({ store, rival, cards, now, random, log }: GamesOptions) {
-  const rivalWork = createRivalWork({ rival, store, now, log, change });
+export function createGames(options: GamesOptions) {
+  const { store, rival, ai, budget, aiLimits, cards, now, random, deliver, newReport, log } = options;
+  const rivalWork = createRivalWork({ rival, ai, budget, aiLimits, store, now, log, change });
   const stopping = new AbortController();
   let looking = Promise.resolve();
 
   /** `previous` is null for a new game. */
   function planFor(game: Game, previous: Game | null): Plan<GameWork> {
+    const hasEnded = game.state.phase === "ended";
     const endsAt = game.lastActionAt + RESUME_MS;
-    const end = game.state.phase === "ended" ? null : endsAt;
-    const deleteAt = endsAt + LAST_LOOK_MS;
+    const end = hasEnded ? null : endsAt;
+    const deleteAt = hasEnded ? now() + ENDED_MS : endsAt + LATE_MS;
     // While the rival thinks, its work may belong to another server.
     if (game.rivalSince === (previous?.rivalSince ?? null)) return { deleteAt, work: { end } };
     // This server starts it now.
@@ -67,10 +101,10 @@ export function createGames({ store, rival, cards, now, random, log }: GamesOpti
   }
 
   /**
-   * Applies a step to the newest version of a game and saves it. The step returns the next game, the
-   * same one if there is nothing to change, or a reply that refuses it. It can run several times.
+   * Applies a step to the newest version of a game and saves it. It can try several times, because another
+   * change may come first.
    */
-  async function change(id: string, step: (game: Game) => Game | Reply): Promise<Reply> {
+  async function change(id: string, step: Step, entriesFor: EntriesFor = () => []): Promise<Reply> {
     for (let tries = 0; tries < MAX_TRIES; tries++) {
       const game = await store.load(id);
       if (!game) return NOT_FOUND;
@@ -78,15 +112,17 @@ export function createGames({ store, rival, cards, now, random, log }: GamesOpti
       if ("ok" in result) return result;
       if (result === game) return OK;
       const next = { ...result, version: game.version + 1 };
-      if (!(await store.save(next, planFor(next, game)))) continue;
+      const entries = [...finishedIn(game, next, now()), ...entriesFor(next)];
+      if (!(await store.save(next, { ...planFor(next, game), entries }))) continue;
+      deliver(entries);
       if (next.rivalSince !== game.rivalSince) await rivalWork.start(next);
       return OK;
     }
     throw new Error("Other changes always came first");
   }
 
-  const changeOwn = (personId: string, id: string, step: (game: Game) => Game | Reply) =>
-    change(id, (game) => (game.personId === personId ? step(game) : NOT_FOUND));
+  const changeOwn = (personId: string, id: string, step: Step, entriesFor?: EntriesFor) =>
+    change(id, (game) => (game.personId === personId ? step(game) : NOT_FOUND), entriesFor);
 
   /** The person left the game, or didn't come back in time. */
   function abandon(game: Game): Game | Reply {
@@ -100,7 +136,7 @@ export function createGames({ store, rival, cards, now, random, log }: GamesOpti
   }
 
   /** A game where the rival has already chosen. */
-  async function deal(personId: string, language: Language, previous: Game | null): Promise<Game> {
+  async function deal(personId: string, { language, opponent }: NewGame, previous: Game | null): Promise<Game> {
     const characters = await cards.draw();
     const cast = { characters: characters.map(({ id }) => id), names: namesFor(characters) };
     const state =
@@ -112,6 +148,8 @@ export function createGames({ store, rival, cards, now, random, log }: GamesOpti
       version: 1,
       personId,
       language,
+      rival: opponent === "ai" ? { type: "ai", hasStopped: false } : { type: "simple" },
+      ai: null,
       characters,
       state,
       pending: null,
@@ -134,7 +172,7 @@ export function createGames({ store, rival, cards, now, random, log }: GamesOpti
       characters: cards.withPictures(game.characters),
       view,
       messages: messagesFor(game, "player"),
-      rival: { type: "simple" },
+      rival: game.rival,
       // Nobody waits for its check after the end.
       rivalTyping: game.rivalSince !== null && view.phase !== "ended",
       summary: summaryOf(game.state, "player", game.mismatches ?? []),
@@ -163,12 +201,18 @@ export function createGames({ store, rival, cards, now, random, log }: GamesOpti
       await Promise.all([looking, rivalWork.stop()]);
     },
 
+    /** Why a new game can't have the AI now. The ones that have already started can go on for longer. */
+    async whyNoAi(): Promise<"not_available" | "ai_budget_spent" | null> {
+      if (!ai) return "not_available";
+      return (await budget.spent()) < aiLimits.newGames ? null : "ai_budget_spent";
+    },
+
     /** Starts a game and returns its id. The unfinished one of this person ends as a loss. */
-    async start(personId: string, { language, previousGameId }: NewGame): Promise<string> {
+    async start(personId: string, newGame: NewGame): Promise<string> {
       for (let tries = 0; tries < MAX_TRIES; tries++) {
         const place = await store.placeOf(personId);
         if (place?.type === "game") await change(place.id, abandon);
-        const game = await deal(personId, language, await loadOwn(personId, previousGameId));
+        const game = await deal(personId, newGame, await loadOwn(personId, newGame.previousGameId));
         if (await store.create(game, place, planFor(game, null))) return game.id;
       }
       throw new Error("Other games of this person always came first");
@@ -197,6 +241,33 @@ export function createGames({ store, rival, cards, now, random, log }: GamesOpti
       }),
 
     leave: (personId: string, id: string) => changeOwn(personId, id, abandon),
+
+    /** When the AI has stopped: asks it again, or goes on with the simple rival, its character and its cards. */
+    chooseRival: (personId: string, id: string, choice: "simple" | "tryAgain") =>
+      changeOwn(personId, id, (game) => {
+        if (!hasStopped(game) || game.state.phase === "ended") return NOT_AVAILABLE;
+        const next: Game = { ...game, rival: { type: "ai", hasStopped: false }, lastActionAt: now() };
+        if (choice === "tryAgain") return wakeRival(next, now());
+        // The turns of the AI without lowering a card aren't its own, or the game could end as a draw at once.
+        const state = { ...game.state, aiIdleTurns: 0 };
+        return wakeRival({ ...next, rival: { type: "simple" }, state }, now());
+      }),
+
+    /** Reports one answer of a game with the AI, also after the end. The game stays as it was. */
+    report: (personId: string, id: string, messageId: string, reason: ReportReason | null) =>
+      changeOwn(
+        personId,
+        id,
+        // The copy makes it save the game, and the report goes with it.
+        (game) => (hadAi(game) && answerIn(game, messageId) ? { ...game } : NOT_AVAILABLE),
+        (game) => {
+          const answered = answerIn(game, messageId);
+          const character = game.characters.find((card) => card.id === game.state.sides.rival.secret)?.name ?? "";
+          return answered
+            ? [newReport({ gameId: id, messageId, reason, language: game.language, character, ...answered, at: now() })]
+            : [];
+        },
+      ),
   };
 }
 

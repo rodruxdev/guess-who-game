@@ -1,3 +1,4 @@
+import { createHash, randomInt } from "node:crypto";
 import type { PlayerAction } from "@whox-that/core/game";
 import {
   errorBodySchema,
@@ -52,6 +53,8 @@ const people: Browser[] = [];
 /** A person with a browser. Keeps everything that arrives, for `endAll`. */
 export class Browser {
   cookie = "";
+  /** The address of their home. With only one for all the tests, they would go over its limits. */
+  readonly network = ["10", ...Array.from({ length: 3 }, () => randomInt(256))].join(".");
   readonly games: GameMessage[] = [];
   readonly rooms: RoomMessage[] = [];
   readonly closed: string[] = [];
@@ -79,34 +82,52 @@ export class Browser {
     return last;
   }
 
-  /** What nobody may find in the logs. */
+  /** What nobody may find in the logs, or in what goes to Grafana. */
   get secrets(): string[] {
     // A shorter one, such as "No", is part of other words.
     const texts = [...this.texts].filter((text) => text.length > 3);
     const names = this.games.flatMap(({ characters }) => characters.map(({ name }) => name));
-    const own = [this.cookie.split("=")[1], this.nickname].filter((value) => value !== undefined);
+    const guest = this.cookie.split("=")[1];
+    // How the server knows them.
+    const id = guest && createHash("sha256").update(guest).digest("base64url");
+    const own = [this.network, guest, id, this.nickname].filter((value) => value !== undefined);
     return [...own, ...this.codes, ...texts, ...names];
   }
 
+  /** With what the proxy adds. */
+  private get headers() {
+    return { cookie: this.cookie, "x-forwarded-for": this.network };
+  }
+
   async me(server: Address) {
-    const response = await fetch(`${server.address}/api/me`, { headers: { cookie: this.cookie } });
+    const response = await fetch(`${server.address}/api/me`, { headers: this.headers });
     return meSchema.parse(await response.json());
   }
 
   private async post({ address }: Address, path: string, body: object) {
     const response = await fetch(`${address}${path}`, {
       method: "POST",
-      headers: { "content-type": "application/json", cookie: this.cookie, origin: address },
+      headers: { ...this.headers, "content-type": "application/json", origin: address },
       body: JSON.stringify(body),
     });
     this.cookie = response.headers.get("set-cookie")?.split(";", 1)[0] ?? this.cookie;
     return { status: response.status, body: await response.json() };
   }
 
-  async newGame(server: Address, previousGameId?: string): Promise<string> {
-    const { status, body } = await this.post(server, "/api/games", { opponent: "simple", language: "en", previousGameId });
+  private askForGame(server: Address, opponent: "ai" | "simple", previousGameId?: string) {
+    return this.post(server, "/api/games", { opponent, language: "en", previousGameId });
+  }
+
+  async newGame(server: Address, previousGameId?: string, opponent: "ai" | "simple" = "simple"): Promise<string> {
+    const { status, body } = await this.askForGame(server, opponent, previousGameId);
     expect(status).toBe(200);
     return gamePlaceSchema.parse(body).gameId;
+  }
+
+  /** The error of a game against the AI that can't start. */
+  async cantPlayAi(server: Address) {
+    const { status, body } = await this.askForGame(server, "ai");
+    return { status, code: errorBodySchema.parse(body).error.code };
   }
 
   /** Returns its code. */
@@ -135,7 +156,7 @@ export class Browser {
   }
 
   async connect(server: Address): Promise<Socket> {
-    const socket = openSocket(server, { extraHeaders: { cookie: this.cookie, origin: server.address } });
+    const socket = openSocket(server, { extraHeaders: { ...this.headers, origin: server.address } });
     socket.onAny((name: keyof typeof toBrowserSchemas, message: unknown) => {
       const { success, error } = toBrowserSchemas[name]?.safeParse(message) ?? {};
       if (!success) this.wrong.push(`${name}: ${error?.message}`);
@@ -164,8 +185,8 @@ export class Browser {
   }
 
   /** A new game, connected and watching it. */
-  async enter(server: Address): Promise<string> {
-    const gameId = await this.newGame(server);
+  async enter(server: Address, opponent?: "ai" | "simple"): Promise<string> {
+    const gameId = await this.newGame(server, undefined, opponent);
     await this.connect(server);
     await this.watch(gameId);
     return gameId;
@@ -180,7 +201,7 @@ export class Browser {
     expect(await send(this.socket, name, {})).toEqual({ ok: true });
   }
 
-  /** Waits for a view after this version where the simple rival has nothing to do. */
+  /** Waits for a view after this version where the rival has nothing to do. */
   async settled(after: number, timeout?: number): Promise<GameMessage> {
     return until(() => {
       expect(this.game.version).toBeGreaterThan(after);
@@ -242,8 +263,8 @@ function expectNoEarlySecret(person: Browser) {
 
 export function expectPrivate(logs: string) {
   for (const secret of new Set(people.flatMap(({ secrets }) => secrets))) expect(logs).not.toContain(secret);
-  // Only where the server itself listens.
-  expect(logs.replace(/^.*Server listening.*$/m, "")).not.toContain("127.0.0.1");
+  // Where the server, Redis and what receives the monitoring are.
+  expect(logs).not.toContain("127.0.0.1");
 }
 
 /**

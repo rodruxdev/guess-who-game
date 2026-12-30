@@ -1,6 +1,6 @@
 import { CHARACTER_COUNT, type Phase, type PlayerAction } from "@whox-that/core/game";
 import type { ToServer } from "@whox-that/core/protocol";
-import { board, type Situation, status } from "./situation";
+import { board, hasStopped, type Situation, status } from "./situation";
 
 export type Message = {
   [Name in keyof ToServer]: { readonly name: Name; readonly data: Parameters<ToServer[Name]>[0] };
@@ -79,7 +79,24 @@ function leave(_: string, now: Situation): Step {
   return { ...(now.room && tell("leave")), then: "menu" };
 }
 
-function report(typed: string): Step {
+/** The last answer of the rival. In the turn of the person, only the rival answers. */
+function lastAnswer({ game }: Situation): string | null {
+  let isMyTurn = false;
+  let last: string | null = null;
+  for (const message of game?.messages ?? []) {
+    if (message.role === "system") {
+      if (message.key === "event.turnStarted") isMyTurn = message.params.side === "player";
+    } else if (isMyTurn && message.role === "rival" && "text" in message) last = message.id;
+  }
+  return last;
+}
+
+function report(typed: string, now: Situation): Step {
+  if (!now.room) {
+    const messageId = lastAnswer(now);
+    if (messageId === null) return say("There is no answer to report yet.");
+    return { say: ["If the server accepts it, the last answer is reported."], send: [{ name: "report", data: { messageId, reason: "wrong_answer" } }] };
+  }
   const reason = (["offensive", "unfair"] as const).find((one) => one === typed);
   if (typed !== "" && !reason) return say("The reason can be offensive or unfair, or nothing.");
   return { send: [{ name: "report", data: { reason } }] };
@@ -90,6 +107,8 @@ function rematch(_: string, now: Situation): Step {
   // Against the simple rival it is a new game, and this one would be a loss.
   return hasEnded(now) ? { then: "playAgain" } : say("This game hasn't ended.");
 }
+
+const choose = (choice: "simple" | "tryAgain"): Step => ({ send: [{ name: "rivalChoice", data: { choice } }] });
 
 const COMMANDS: Record<string, Command> = {
   choose: {
@@ -153,10 +172,18 @@ const COMMANDS: Record<string, Command> = {
   },
   report: {
     use: "[reason]",
-    help: "End the game without a winner, because your friend is offensive or unfair",
-    isUseful: (now) => now.room !== null && isPlaying(now),
+    help: "With a friend, end the game without a winner, because they are offensive or unfair. Against the AI, report its last answer.",
+    isUseful: (now) => (now.room ? isPlaying(now) : now.game?.rival.type === "ai" && lastAnswer(now) !== null),
     run: report,
   },
+  anyway: {
+    help: "Send the message that may be offensive, with a mark",
+    isUseful: ({ offensive }) => offensive !== null,
+    run: (_, { offensive }) =>
+      offensive ? { send: [{ name: "act", data: { action: offensive, sendAnyway: true } }] } : say("There is no such message."),
+  },
+  tryagain: { help: "Ask the AI again", isUseful: hasStopped, run: () => choose("tryAgain") },
+  simple: { help: "Go on with the simple rival", isUseful: hasStopped, run: () => choose("simple") },
   giveup: { help: "Lose the game", isUseful: isPlaying, run: giveUp },
   rematch: {
     help: "Play again",

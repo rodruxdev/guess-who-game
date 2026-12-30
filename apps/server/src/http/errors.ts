@@ -2,8 +2,16 @@ import { HTTP_STATUS } from "@whox-that/core/protocol";
 import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { logFailure } from "./logs";
 
-export const sendError = (reply: FastifyReply, code: keyof typeof HTTP_STATUS, status: number = HTTP_STATUS[code]) =>
-  reply.code(status).send({ error: { code } });
+type Code = keyof typeof HTTP_STATUS;
+
+const sent = new WeakMap<FastifyReply, Code>();
+/** The code of the error that a request got, for who measures it. */
+export const errorOf = (reply: FastifyReply) => sent.get(reply);
+
+export function sendError(reply: FastifyReply, code: Code, status: number = HTTP_STATUS[code]) {
+  sent.set(reply, code);
+  return reply.code(status).send({ error: { code } });
+}
 
 /** The browser gets a code. The text of an error may repeat what it sent, or say how the server works. */
 export function answerError(error: FastifyError, request: FastifyRequest, reply: FastifyReply) {

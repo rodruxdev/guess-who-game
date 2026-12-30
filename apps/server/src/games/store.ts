@@ -1,3 +1,4 @@
+import type { Entry } from "../records";
 import type { Game } from "./game";
 
 /** Where a person is: in a game by its id, or in a room by its code. */
@@ -17,6 +18,8 @@ export interface Plan<Type extends string> {
   readonly deleteAt: number;
   /** When each work is due. Null removes it, and one that is missing here stays as it was. */
   readonly work: Readonly<Partial<Record<Type, number | null>>>;
+  /** What goes to the outbox in the same step. */
+  readonly entries?: readonly Entry[];
 }
 
 export interface WorkStore<Type extends string> {

@@ -194,12 +194,20 @@ export function disconnect(room: Room, side: Side, connection: string, now: numb
   return tellRules(countEmpty(changePerson(room, side, { connection: null, awaySince: now }), now), side, now);
 }
 
-export function act(room: Room, side: Side, action: PlayerAction, now: number): Room | Refusal {
+/** With `mayBeOffensive`, the text of the action has a mark. */
+export function act(
+  room: Room,
+  side: Side,
+  action: PlayerAction,
+  mayBeOffensive: boolean,
+  now: number,
+): Room | Refusal {
   const { game } = room;
   if (!game) return refusal("not_available");
   const attempt = applyPlayerAction(game.state, side, action, { now });
   if (!attempt.ok) return rejected(attempt.rejection);
-  return withGame(room, apply(showAction(game, side, action), side, action, now), now);
+  const said = showAction(game, side, action, mayBeOffensive ? "may_be_offensive" : "sent");
+  return withGame(room, apply(said, side, action, now), now);
 }
 
 export function start(room: Room, side: Side, now: number): Room | Refusal {

@@ -4,7 +4,7 @@
 
 The server runs every game. It keeps both hidden characters, checks every action and sends each person only what they may see. The rules are the ones the frontend already uses.
 
-Already built, and described in [architecture.md](architecture.md#server): complete games against the simple rival, friend rooms with call mode and rematches, the sockets, Redis, guests, and several servers at the same time.
+Already built, and described in [architecture.md](architecture.md#server): complete games against the AI and the simple rival, the budget of the AI, friend rooms with call mode and rematches, the sockets, Redis, guests, several servers at the same time, finished games and reports in SQLite, the check of offensive messages and links, the limits, and the monitoring.
 
 The [brief](release-1-brief.md) says what the game does. The [task document](../odd/tasks/backend-mvp.md) says who builds each part and in what order.
 
@@ -39,14 +39,9 @@ graph TD
 
 `web` and `server` never import each other. Lint enforces it, along with the borders that exist today.
 
-### Folders of the server that are missing
+### What the folders of the server still need
 
-| Folder | Its job |
-|---|---|
-| `moderation` | Checks a text before it is delivered |
-| `monitoring` | OpenTelemetry setup and the list of numbers we record |
-
-`games` also needs to play with the AI, which is built in `ai`. `data` needs SQLite, and `players` needs the accounts and the limits. As today, each folder receives interfaces (such as `Reports` and `Moderator`), and `main.ts` picks the real pieces.
+`players` needs the accounts and the AI games of each day, with their tables in `data`. As today, each folder receives interfaces (such as `Archive`), and `main.ts` picks the real pieces.
 
 ## Messages that are missing
 
@@ -56,21 +51,14 @@ The [others](architecture.md#messages) are built.
 |---|---|
 | `/api/auth/*` | Login, handled by Better Auth |
 | `GET /api/me` | The name of the account, and how many AI games are left |
-| `POST /api/games` | A game against the AI, with its limits and its budget |
-| `report` | Keeping the text of the report. In an AI game, reporting one answer. |
-| `rivalChoice` | After the AI fails: continue with the simple rival, or try again |
+| `POST /api/games` | The AI games of each person and day |
 
 ## Offensive messages
 
-Only in friend games with chat. OpenAI's moderation is free and checks each text, before the server loads the room.
+The server [does its part](architecture.md#offensive-messages-and-links). These screens are missing:
 
-1. A flagged message isn't delivered yet. The person who wrote it sees a warning and can edit it or send it anyway.
-2. If they send it, the friend receives it with an alert: it may be offensive, and they can leave and report.
-3. "Leave and report" ends the game without a winner and saves the report.
-
-The server marks the message itself. A browser that skips the warning can't remove the alert. If OpenAI doesn't answer in time, the message is delivered without a mark.
-
-There is no mute and nobody is banned.
+1. The person who wrote a message that may be offensive sees a warning, and can edit it or send it anyway.
+2. If they send it, the friend sees an alert with it: it may be offensive, and they can leave and report.
 
 ## Data
 
@@ -78,21 +66,19 @@ Redis only has [what is happening now](architecture.md#what-redis-has), and that
 
 ### SQLite: only what must last
 
+Finished games and reports [are built](architecture.md#what-lasts). These are missing:
+
 | Table | What it has | Kept |
 |---|---|---|
 | Accounts and sessions | What Better Auth needs, the name and the language | Until the account is deleted |
 | Totals | Wins, losses and draws per account | With the account |
-| Daily use | AI games per person and day, and AI cost per day | 30 days |
-| Finished games | Date, mode, result, turns and language. AI games also have the model, the version of the prompt, the calls, tokens, failures and cost, and whether the simple rival took over. No names, chat or characters. | No limit |
-| Reports | The reported text, encrypted, with the reason and the date | 30 days |
+| Daily use | AI games per person and day | 30 days |
 
-The key that encrypts the reports is a secret of the server and never goes in the database. Encryption protects the text if someone steals the database. We can still read it, and players are told so.
-
-On a computer, SQLite is a file. Until the release, a change in the tables just creates the file again.
+Players must be told that we can read what is reported.
 
 ## AI
 
-The rival and its evals are built, and [architecture.md](architecture.md#ai-rival) explains them. The server doesn't use them yet.
+The rival, its evals and its games are built. architecture.md explains [the rival](architecture.md#ai-rival), [the games](architecture.md#games-against-the-ai) and [the money](architecture.md#the-money-of-the-ai).
 
 ### How it improves
 
@@ -107,31 +93,19 @@ Start with the least information and add more only if the evals ask for it.
 
 The first run of the evals is the baseline. The owner then decides which result is good enough.
 
-### When the AI fails
+### What is missing when the AI fails
 
-The server retries twice by itself. Then the player chooses to continue with the simple rival, or to come back within 24 hours. That game doesn't use a daily game. When the daily AI budget runs out, new games offer the simple rival.
+- A game where the AI stopped doesn't use a daily game of the person.
+- The screen to choose between the simple rival and trying again.
+- When the budget of the day is spent, the screen of a new game offers the simple rival.
 
 ## Monitoring
 
-| Area | Numbers |
-|---|---|
-| Server | Requests, errors, response time, memory, open connections |
-| Games | Started, finished and left, by mode; time per action; conflicts while saving |
-| AI | Calls, failures, time, tokens, cost of the day, blocked answers |
-| Services | Response time and errors of Redis, SQLite and OpenAI |
+It [is built](architecture.md#monitoring), and also the numbers of the AI. The server only has to give them when it uses the AI: each call, and how much of today's money is spent.
 
-Grafana keeps 14 days and shows how things work now. SQLite has what the server needs to decide, such as the AI cost of the day, and what we compare months later, such as two versions of the prompt.
-
-Alerts go by email: the server is down, errors rise, the AI fails, or the daily AI budget is almost gone.
-
-Logs, traces and numbers never have messages, nicknames, room codes, cookies, emails or characters. A test plays a game with known words and searches for them in everything the server sends.
+Grafana keeps 14 days and shows how things work now. SQLite has what we compare months later, such as two versions of the prompt.
 
 ## Run it on a computer
 
-The [README](../README.md#everything-with-docker) explains it. Still missing: a screen that uses the server, and a local Grafana, optional and off by default.
+The [README](../README.md#everything-with-docker) explains it. Still missing: a screen that uses the server.
 
-## Tests
-
-| What | How |
-|---|---|
-| AI | A fake OpenAI for failures and odd replies. The real one only in the evals. |

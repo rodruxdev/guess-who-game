@@ -116,7 +116,7 @@ it("tells the cards of the simple rival, who won and both characters", () => {
   const won = play(first, ["player", { type: "guess", character: BRAM.id }]);
 
   expect(tell(GAME, gameOf(first), gameOf(won, { version: 2, messages }))[1]).toEqual([
-    "Your rival lowered 2 cards and raised 1 card, and has 23 up.",
+    "The simple rival lowered 2 cards and raised 1 card, and has 23 up.",
     "You guessed Bram Oldfield. Right!",
     "The game has ended. You won!",
     "Your character was Mira Vale (card 1). The one of your rival was Bram Oldfield (card 2).",

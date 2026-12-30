@@ -53,6 +53,7 @@ export const situationOf = (changes: Partial<Situation> = {}): Situation => ({
   place: { roomCode: "AB2XYZ" },
   room: null,
   game: null,
+  offensive: null,
   at: 0,
   ...changes,
 });
