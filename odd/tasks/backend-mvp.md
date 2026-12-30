@@ -76,7 +76,7 @@ Tasks of the same step touch different folders and run at the same time, except 
 
 - [x] T4 | S5, S9, S11-S13, S15, S21 | worker | Rules in `packages/core`: admin start, call mode, giving up, ending by report, sides for the second person, names | PR 28
 - [x] T5 | S1, S5-S7, S17 | worker | `games`, `sockets`, `data` (Redis): a complete game against the simple rival, deadlines, reconnection, two servers sharing one Redis | PR 30
-- [ ] T5b | A8 | worker | `npm run play`: a terminal client to try the games | after T5
+- [x] T5b | A8 | worker | `npm run play`: a terminal client to try the games | PR 34
 - [x] T6 | S5, S16, S22 | worker | `ai`: `OpenAiRival`, its prompts, and the `npm run evals` command with a spending limit | PR 29
 - [x] T7 | S16 | inline | About 150 eval questions in the three languages, taken from the wiki, for the owner to review | PR 29
 

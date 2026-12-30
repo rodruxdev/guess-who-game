@@ -14,6 +14,7 @@
   "scripts": {
     "dev": "npm run dev --workspace=@whox-that/web --",
     "dev:server": "node scripts/dev-server.js",
+    "play": "vite build apps/server --ssr play/main.ts --outDir play/dist --logLevel warn && node apps/server/play/dist/main.js",
     "build": "tsc -b && npm run build --workspace=@whox-that/server && npm run build --workspace=@whox-that/web --",
     "deploy": "gh-pages -d apps/web/dist",
     "lint": "eslint . --max-warnings 0",

@@ -4,6 +4,6 @@
     "lib": ["ES2023"],
     "types": ["node"]
   },
-  "include": ["src", "test", "evals", "reports"],
+  "include": ["src", "test", "evals", "play", "reports"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }
