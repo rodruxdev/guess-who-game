@@ -1,22 +1,38 @@
 import { useState } from "react";
 import type { PlayerAction } from "@whox-that/core/game";
-import type { GameMessage } from "@whox-that/core/protocol";
-import type { GameSession, SendReply } from "../session";
+import type { GameSession, SendReply, SessionSnapshot } from "../session";
 import { type Refusal, refusalKey } from "./refusals";
 
 interface Refused {
-  readonly gameId: string;
+  readonly part: string;
   readonly version: number;
   readonly refusal: Refusal;
   readonly isCard: boolean;
 }
 
-/** Sends what the person does in this game, and keeps why the last one was refused. */
-export function useActions(session: GameSession, game: GameMessage | null) {
+type Situation = Pick<SessionSnapshot, "game" | "room">;
+
+/** The part of the game or of the room. The errors of one say nothing in the next. */
+function partOf({ game, room }: Situation): string {
+  if (!game) return room?.code ?? "";
+  const { phase } = game.view;
+  return `${game.id}/${phase === "choosing" || phase === "ended" ? phase : "playing"}`;
+}
+const versionOf = ({ game, room }: Situation): number => room?.version ?? game?.version ?? 0;
+
+/** Something had just changed, or nobody knew if the server had done it. So the next message shows how it is now. */
+const isOver = (refusal: Refusal): boolean =>
+  "rejection" in refusal
+    ? refusal.rejection.code === "claim_not_available"
+    : ["unreachable", "not_available", "not_admin"].includes(refusal.code);
+
+/** Sends what the person does in this game or room, and keeps why the last one was refused. */
+export function useActions(session: GameSession, situation: Situation) {
   const [isSending, setSending] = useState(false);
   const [refused, setRefused] = useState<Refused | null>(null);
 
   async function follow(send: () => Promise<SendReply>, isCard = false): Promise<SendReply> {
+    const part = partOf(session.getSnapshot());
     if (!isCard) {
       setSending(true);
       setRefused(null);
@@ -25,17 +41,18 @@ export function useActions(session: GameSession, game: GameMessage | null) {
     if (!isCard) setSending(false);
     // This card worked, so the problem of another one is over.
     if (isCard && reply.ok) setRefused((last) => (last?.isCard ? null : last));
-    const now = session.getSnapshot().game;
-    if (!reply.ok && now && refusalKey(reply.error) !== null) {
-      setRefused({ gameId: now.id, version: now.version, refusal: reply.error, isCard });
+    const now = session.getSnapshot();
+    // Without the room, its page says it.
+    const isSaid = !reply.ok && reply.error.code !== "room_not_found" && refusalKey(reply.error) !== null;
+    if (isSaid) {
+      setRefused({ part, version: versionOf(now), refusal: reply.error, isCard });
     }
     return reply;
   }
 
   function errorNow() {
-    if (!refused || refused.gameId !== game?.id) return null;
-    // Nobody knew if the server had done it. The game has changed, so it had.
-    if (refused.refusal.code === "unreachable" && game.version > refused.version) return null;
+    if (!refused || refused.part !== partOf(situation)) return null;
+    if (isOver(refused.refusal) && versionOf(situation) > refused.version) return null;
     return refusalKey(refused.refusal);
   }
 
@@ -43,6 +60,9 @@ export function useActions(session: GameSession, game: GameMessage | null) {
     // Each card is another action, so the others don't wait for it, and neither do the buttons.
     act: (action: PlayerAction) => follow(() => session.act(action), action.type === "setCard"),
     chooseRival: (choice: "simple" | "tryAgain") => follow(() => session.chooseRival(choice)),
+    start: () => follow(session.start),
+    rematch: () => follow(session.rematch),
+    leaveRoom: () => follow(session.leaveRoom),
     isSending,
     error: errorNow(),
     forgetError: () => setRefused(null),

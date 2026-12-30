@@ -3,18 +3,19 @@ import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
 import { namesFor } from "@whox-that/core/characters";
 import { createGame, type GameState, summarize, viewFor } from "@whox-that/core/game";
-import type { ChatMessage, GameMessage } from "@whox-that/core/protocol";
+import type { ChatMessage, GameMessage, RoomMessage } from "@whox-that/core/protocol";
 import { CAST, play, startedWith } from "@whox-that/core/rival/testing";
 import type { Language } from "@whox-that/core/shared";
 import { createI18n } from "../i18n";
 import { createGameSession } from "../session";
-import { adapterFor, FakeHttp, FakeSocket, gameMessage, guest } from "../session/testing";
+import { adapterFor, FakeHttp, FakeSocket, gameMessage, guest, roomMessage } from "../session/testing";
 import { GameApp } from "./GameApp";
 
 export const MINE = CAST[0]!;
 /** The character of the rival. */
 export const HIDDEN = CAST[1]!;
 export const GAME = { gameId: "game-1" };
+export const ROOM = { roomCode: "AB2XYZ" };
 
 /** A new game, where the rival has already chosen. */
 export const choosing = () =>
@@ -25,6 +26,31 @@ export const choosing = () =>
 /** A game that has started, with the first turn of this side. */
 export const started = (first: "player" | "rival" = "player") =>
   startedWith(first, { player: MINE.id, rival: HIDDEN.id });
+
+/** With a friend. Nobody has chosen yet. */
+export const friendGame = () =>
+  createGame({ characters: CAST.map(({ id }) => id), names: namesFor(CAST), mode: "human" }, () => 0);
+/** The same, with both characters. */
+export const bothChose = () =>
+  play(
+    friendGame(),
+    ["player", { type: "choose", character: MINE.id }],
+    ["rival", { type: "choose", character: HIDDEN.id }],
+  );
+/** The same, already started. The person has the first turn. */
+export const friendStarted = () => play(bothChose(), ["player", { type: "start" }]);
+
+/** One of the two people of a room. */
+export const person = (name: string | null, changes: Partial<RoomMessage["player"]> = {}) => ({
+  name,
+  connected: true,
+  hasChosen: false,
+  wantsRematch: false,
+  ...changes,
+});
+export const ANA = person("Ana");
+/** The person is the admin, and alone. */
+export const WAITING = { state: "waiting", gameId: null, rival: null } as const satisfies Partial<RoomMessage>;
 
 export const refused = (code: string, rejection?: object) => ({ ok: false, error: { code, ...rejection } });
 export const rejected = (code: string, characters?: string[]) =>
@@ -71,6 +97,16 @@ function createServer() {
         ...changes,
       });
       return done(() => socket.receive("game", game));
+    },
+
+    /** The next message about the room, and then the one about its game, if there is one. */
+    async showRoom(changes: Partial<RoomMessage>, state?: GameState, game: Partial<GameMessage> = {}) {
+      const room = roomMessage({ version: ++version, ...changes });
+      await done(() => socket.receive("room", room));
+      if (!state) return;
+      const rival = { type: "person", name: room.rival?.name ?? null } as const;
+      version--;
+      await this.show(state, { id: room.gameId!, sentAt: room.sentAt, rival, rivalTyping: false, ...game });
     },
 
     /** To the last message of the page. */
@@ -131,6 +167,20 @@ export async function openGame(
   await app.user.click(button("Continue game"));
   await app.server.open();
   await app.server.show(state, { ...(language && { language }), ...changes });
+  await app.server.reply();
+  return app;
+}
+
+/** Back in a room, as it is now. */
+export async function openRoom(
+  room: Partial<RoomMessage> = {},
+  state?: GameState,
+  { game, ...options }: Omit<Options, "me"> & { game?: Partial<GameMessage> } = {},
+) {
+  const app = await openApp({ ...options, me: guest(ROOM) });
+  await app.user.click(screen.getByRole("button", { name: /^(Go back to the room|Volver a la sala|Voltar para a sala)$/ }));
+  await app.server.open();
+  await app.server.showRoom(room, state, game);
   await app.server.reply();
   return app;
 }

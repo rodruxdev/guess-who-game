@@ -1,8 +1,8 @@
 import { useMemo } from "react";
-import { useTranslation } from "react-i18next";
 import type { Character } from "@whox-that/core/characters";
 import { CHARACTER_COUNT, type GameView } from "@whox-that/core/game";
 import { BoardScene, type BoardSceneProps, CARD_COUNT, pickLayout } from "../../scene";
+import { useGameTexts } from "../friend";
 import { useReducedMotion, useWindowSize } from "../hooks";
 
 export interface GameBoardProps {
@@ -38,7 +38,7 @@ const NONE: ReadonlySet<number> = new Set();
 
 /** Turns the player's view into the props of the scene. Loaded apart from the first screen. */
 export default function GameBoard({ view, characters, picked, canPress, isSmall, onPressCard, onReady }: Props) {
-  const { t } = useTranslation();
+  const t = useGameTexts();
   const reducedMotion = useReducedMotion();
   const { width, height } = useWindowSize();
 

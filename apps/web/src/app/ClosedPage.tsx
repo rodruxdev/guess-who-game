@@ -18,7 +18,9 @@ export function ClosedPage({ reason, language, onPlayHere, onHome }: Props) {
       ? (["otherPlace", t("otherTab.playHere"), onPlayHere] as const)
       : reason === "new_version"
         ? (["newVersion", t("board.reload"), () => location.reload()] as const)
-        : (["gameLost", t("action.home"), onHome] as const);
+        : reason === "room_closed" || reason === "room_not_found"
+          ? (["roomClosed", t("action.home"), onHome] as const)
+          : (["gameLost", t("action.home"), onHome] as const);
   return (
     <MessagePage language={language} title={t(`${name}.title`)} button={button} onClick={onClick}>
       <p>{t(`${name}.text`)}</p>

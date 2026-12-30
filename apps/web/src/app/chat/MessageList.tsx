@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
-import { useTranslation } from "react-i18next";
+import { useGameTexts } from "../friend";
 import { FallingTile } from "../ui/icons";
 import { type ChatLine, messageText } from "./messageText";
 
@@ -13,7 +13,7 @@ interface Props {
 const NEAR_THE_END_PX = 48;
 
 export function MessageList({ messages, isTyping, noteFor }: Props) {
-  const { t } = useTranslation();
+  const t = useGameTexts();
   const list = useRef<HTMLDivElement>(null);
   /** Someone reading older messages is not moved. */
   const followsEnd = useRef(true);
@@ -102,7 +102,7 @@ interface BubbleProps {
 }
 
 function Bubble({ isMine, isFirst, isLast, isInvalid, text, note }: BubbleProps) {
-  const { t } = useTranslation();
+  const t = useGameTexts();
   const gap = isFirst ? "mt-3" : "mt-[3px]";
   return (
     <div

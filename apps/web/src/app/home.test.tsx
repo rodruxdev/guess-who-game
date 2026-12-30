@@ -25,7 +25,8 @@ describe("home", () => {
     expect(screen.queryByRole("button", { name: "Continue game" })).toBeNull();
   });
 
-  it.each(["Play with a friend", "Sign in", "Join"])("is honest that %s is not ready", async (name) => {
+  it("is honest that signing in is not ready", async () => {
+    const name = "Sign in";
     const { user, server } = await openApp();
     await user.click(button(name));
     const dialog = screen.getByRole("dialog", { name: "Coming soon" });

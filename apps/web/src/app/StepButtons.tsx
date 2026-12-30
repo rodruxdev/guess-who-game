@@ -1,6 +1,6 @@
 import type { Ref } from "react";
-import { useTranslation } from "react-i18next";
-import { type GameView, UNKNOWN_DRAW } from "@whox-that/core/game";
+import { type GameView, SURRENDER_FROM, UNKNOWN_DRAW } from "@whox-that/core/game";
+import { useGameTexts } from "./friend";
 import { isChoosingRival, isWaiting, type Step, writingAt } from "./step";
 import { once, type StepAction, type StepActions } from "./stepActions";
 import { Button } from "./ui/Button";
@@ -33,11 +33,11 @@ interface ChatButtonsProps {
 
 /** Next to the field: everything the step offers, with the main button last. */
 export function ChatButtons({ step, view, actions: { main, others }, isBlocked, onToBoard }: ChatButtonsProps) {
-  const { t } = useTranslation();
+  const t = useGameTexts();
   const needsBoard = step === "lower" || step === "lastCard";
   return (
     <div className="mx-auto flex max-w-[680px] flex-wrap justify-end gap-2 pt-1 pb-2.5 text-[15px] empty:hidden land:pb-1.5 tight:hidden">
-      {writingAt(step) === "answer" && view.own.canSurrender && (
+      {writingAt(step) === "answer" && view.own.unknownCount >= SURRENDER_FROM && (
         <p className="w-full text-[15px] text-muted">
           {t("surrenderOffer", { count: view.own.unknownCount, limit: UNKNOWN_DRAW })}
         </p>
@@ -72,7 +72,7 @@ interface BoardButtonsProps {
  */
 export function BoardButtons(props: BoardButtonsProps) {
   const { ref, step, actions, isBlocked, unread, isCovered, onOpenChat } = props;
-  const { t } = useTranslation();
+  const t = useGameTexts();
   const main = actions.main?.isReply ? undefined : actions.main;
   const others = actions.others.filter(({ isReply }) => !isReply);
   const buttonOf = (action: StepAction) => (
@@ -85,7 +85,7 @@ export function BoardButtons(props: BoardButtonsProps) {
       key="chat"
       look={main || isWaiting(step) ? "outline" : "primary"}
       // With more buttons after it, it takes its own line on a portrait phone.
-      className={!main && others.length > 0 ? "min-h-12 basis-full! land:basis-auto!" : "min-h-12"}
+      className={`min-h-12 wrap-anywhere ${!main && others.length > 0 ? "basis-full! land:basis-auto!" : ""}`}
       data-next={!main || undefined}
       onClick={onOpenChat}
     >

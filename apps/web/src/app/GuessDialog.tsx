@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { useTranslation } from "react-i18next";
 import type { Character } from "@whox-that/core/characters";
+import { useGameTexts } from "./friend";
 import { Button } from "./ui/Button";
 import { Dialog } from "./ui/Dialog";
 import { Portrait } from "./ui/Portrait";
@@ -20,7 +20,7 @@ interface Props {
 
 export function GuessDialog(props: Props) {
   const { options, downIds, fromQuestion, isBlocked, isLost, onGuess, onClose } = props;
-  const { t } = useTranslation();
+  const t = useGameTexts();
   const only = options.length === 1 ? options[0] : undefined;
   const [pickedId, setPickedId] = useState<string | null>(null);
   const picked = only ?? options.find(({ id }) => id === pickedId);

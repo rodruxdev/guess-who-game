@@ -1,6 +1,6 @@
 # Architecture
 
-How the game is built and which patterns it uses. The [server](#server) runs every game, and the web app shows it. The screens have the games against the AI and against the simple rival. The server can already do more: games between two friends.
+How the game is built and which patterns it uses. The [server](#server) runs every game, and the web app shows it. The screens have the games against the AI, against the simple rival and between two friends. The server can already do more: the timer and the call mode of a room, reports between friends, and accounts.
 
 ## The main idea
 
@@ -113,10 +113,15 @@ Inside `session` and `app`, these files hold the main jobs:
 | `session/requests.ts` | Every HTTP request to the server |
 | `session/connection.ts` | The socket: watches a game or a room, and sends the actions |
 | `session/homeCards.ts` | The 24 cards that decorate the home screen, with their pictures |
-| `app/GameApp.tsx` | Decides which screen to show |
+| `app/GameApp.tsx` | Puts the screens together |
+| `app/shown.ts` | Decides which screen to show, and notices what the friend does |
+| `app/RoomForm.tsx` | The dialog to create a room or to join one |
+| `app/StartGame.tsx`, `app/AwayNotice.tsx`, `app/Rematch.tsx` | What the friend is doing before the game, during it and after it |
 | `app/GameScreen.tsx` | The chat and the buttons of a game |
 | `app/useActions.ts` | Sends what the person does, and keeps why the last action was refused |
 | `app/refusals.ts` | The text of each refusal |
+| `app/friend.ts` | Puts the name of the friend in the texts |
+| `app/timeLeft.ts` | Every countdown |
 | `app/answers.ts` | Which messages are answers that can be reported |
 | `app/stepActions.ts` | Which buttons each step offers, for every screen size |
 | `app/useGameFocus.ts` | Where the keyboard focus goes |
@@ -128,13 +133,13 @@ The snapshot of the session is all that the screens know. `place`, `connection`,
 
 | Field | What it is |
 |---|---|
-| `place` | The game that is on the screen. Null on the home screen. |
+| `place` | The game or the room that is on the screen. Null on the home screen. |
 | `connection` | If something can be sent now: only when it is `connected` |
-| `game`, `room` | The last messages that arrived, complete. The screens don't have games with friends yet, so `room` is always null. |
-| `clock` | What the session needs to know the time of the server, for the countdowns |
+| `game`, `room` | The last messages that arrived, complete. Against a rival, `room` is null. |
+| `clock` | What the session needs to know [the time of the server](#the-countdowns) |
 | `closed` | Why the game can't go on here |
-| `me` | The answer of `GET /api/me`, such as the unfinished game to go back to and the AI games that are left. The session asks again each time that the person goes home. |
-| `entering` | If a new game is on its way, or why the server refused it. It is `withoutAi` when only the AI can't play. |
+| `me` | The answer of `GET /api/me`, such as the unfinished game or the room to go back to, and the AI games that are left. The session asks again each time that the person goes home. |
+| `entering` | If a new game or room is on its way, or why the server refused it. It is `withoutAi` when only the AI can't play. |
 | `homeCards` | Only decoration. The server draws other cards for the game. |
 
 **The browser decides nothing about the game.** It doesn't have the rules or the rival, it saves nothing, and it doesn't end a step. To know which buttons to show, `app/step.ts` reads the fields that the server has already worked out, such as `view.phase` and `view.toAct`.
@@ -143,7 +148,7 @@ The snapshot of the session is all that the screens know. `place`, `connection`,
 
 **Nothing that the person wrote is lost.** The field is only emptied when the server accepts the text, and if it still has the same one.
 
-**Leaving only closes the connection.** The message `leave` would lose the game. So "Leave" and closing the page send nothing, and the game waits in the server.
+**Leaving a game against a rival only closes the connection.** The message `leave` would lose the game. So "Leave" and closing the page send nothing, and the game waits in the server. [A room is different](#a-room-on-the-screens), because somebody else is there.
 
 **A failure never throws an error.** `requests.ts` and `connection.ts` check everything that arrives, and give a code. `unreachable` is the only one that the server doesn't have. It means that nobody answered, so the server may have done it or not. Then the session asks again for what there is, and the next `game` shows it.
 
@@ -169,9 +174,10 @@ When it is `closed`, a page explains it (`app/ClosedPage.tsx`):
 |---|---|
 | `opened_elsewhere` | "Play here". It never connects by itself, or both places would take the game from each other forever. |
 | `lost`, `game_not_found` | "Home". The server no longer has the game. |
+| `room_closed`, `room_not_found` | "Home". Nobody used the room for 30 minutes. |
 | `new_version` | "Reload the page". Something that arrived doesn't fit its schema, so the page and the server have different versions. |
 
-The final screen stays in all these cases, because it needs nothing else from the server.
+The final screen stays in all these cases, because it needs nothing else from the server. After a game with a friend, a line on it says why there won't be another one.
 
 ### The AI on the screens
 
@@ -191,6 +197,35 @@ If the simple rival goes on, one line of the chat says it. The server has no mes
 **Reporting an answer.** Each answer of the rival to a question of the person has a small button, in the chat and in the history of the final screen. The history doesn't have the ids of the messages, so `app/answers.ts` finds them in the same way as the server. The server tells nobody what was reported, so the page only remembers it while it is open (`app/useReports.ts`).
 
 **What happens with what you write** is a dialog of the home screen (`app/WritingDialog.tsx`). It tells in plain words what OpenAI receives and what we delete. If [what lasts](#what-lasts) changes, change it too.
+
+### A room on the screens
+
+`nextShown` of `app/shown.ts` decides the screen each time that something arrives:
+
+| `room.state` | The screen |
+|---|---|
+| `waiting` | The code and the link of the room (`app/WaitingRoom.tsx`) |
+| `choosing` | `app/ChooseScreen.tsx`, with what the friend is doing (`app/StartGame.tsx`). Only the admin has the button to start. |
+| `playing` | The same as against a rival. The only way out is to give up. |
+| `ended` | The final screen, with who wants to play again (`app/Rematch.tsx`) |
+
+- **The final screen stays until the person wants something else.** If the friend leaves and somebody new joins, a new game arrives by itself. Then a line says who joined, and "Go on" goes to it. If the person had asked for a rematch and the friend accepts it, the new game comes at once.
+- **The server doesn't say what the friend did**, only how the room is now. So `shown.ts` compares each `room` with the one before. That is how the page can say that the friend left, joined, went away or came back. During a game, these are lines of the chat. The server has no message for them, so they aren't there after a reload.
+- **The cards that the friend moves** can be seen on the board. `app/MovedCards.tsx` tells them to a screen reader, all together when the friend stops for a moment.
+- **Leaving a room sends `leave`**, and the reply is enough to go home. Without a connection, it goes home anyway. Then the server still has the person there, and the home screen offers "Go back to the room". While playing, `leave` only gives up, so "Give up" sends the action `surrender`, which can never take the person out of the room.
+- **Two people can act at the same moment.** The refusal shows its text and the buttons work again. An error such as `not_admin` or `not_available` goes away with the next message, which already shows the new situation. No error goes from one screen to the next (`app/useActions.ts`).
+
+**The link** to a room is the address of the page and `#room=7KD2MX`. What goes after `#` never reaches a server or its logs. It opens the form with the code, also in the middle of a game, and never joins by itself, because joining ends the game that the person had. The page takes the code out of the address once it has read it, so a reload doesn't ask again (`app/roomCode.ts`).
+
+**The name of the friend** comes from another person, so it is only text. A text about the rival can have another version that ends in `_friend`, with the name in it: `step.rivalThinks` is "The rival is choosing what to do", and `step.rivalThinks_friend` is "Ana is choosing what to do". `useGameTexts` of `app/friend.ts` chooses the right one. A friend without a name is "Guest". The nickname of the person stays in `localStorage`, to write it in the next form.
+
+**Each person has the screens in their language**, but the chat has only one. "Yes" and "No" are sent in the language of the chat.
+
+### The countdowns
+
+Every time from the server uses its own clock, and the clock of a computer can be wrong. So each message says when it was sent (`sentAt`), and `serverNow()` of the session counts from there with `performance.now()`, which only knows how long the page has been open.
+
+`useSecondsLeft` of `app/timeLeft.ts` gives the seconds that are left. It only draws again the small component that uses it. A screen reader can find a countdown, but it never reads each second. At zero the countdown stops, and only the server decides what happens then. The page shows the button "Claim the win" by itself, because no message arrives at that moment.
 
 ## What happens when you ask a question
 
@@ -874,6 +909,6 @@ The 3D code loads after the first screen. Without WebGL, the same props go to a 
 | `apps/server/test/accounts.test.ts` | With a small email server on the same computer: a guest starts a game, signs in with the link that arrives, and goes on in another browser and another server. A guest who opens the link of somebody else keeps the game. |
 | `apps/server/test/monitoring.test.ts` | Everything that a server sends to Grafana during complete games, and that nothing in it is private. Also a server that can't send it. |
 | `apps/server/test/server.test.ts` | How the process starts and ends, and a Redis that stops, hangs and returns. |
-| `apps/web/e2e` | Three tests in a real browser, with the built web app and server, a real Redis, the 3D board and the simple rival: a turn with the mouse, a phone with reload and a second tab, and a whole game with the keyboard. They also check accessibility. |
+| `apps/web/e2e` | Four tests in a real browser, with the built web app and server, a real Redis and the 3D board. Three are against the simple rival: a turn with the mouse, a phone with reload and a second tab, and a whole game with the keyboard. In the other one, two people play a whole game in a room and choose again. They also check accessibility. |
 
 The games, the rooms and the accounts in `apps/server/test` have a last check that is the same for all their tests. Everything that a person received must follow the schemas and, before the end, not have the character of the other side. The logs of every server, also of one that died, must not have a text, a name, a room code, a cookie, an email, the token of a link or the address of a person.

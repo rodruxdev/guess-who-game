@@ -1,10 +1,18 @@
 import type { TFunction } from "i18next";
 import { MAX_INVALID_MESSAGES } from "@whox-that/core/game";
 import type { ChatMessage } from "@whox-that/core/protocol";
+import type { FriendNews } from "../shown";
 
 /** Where the simple rival took over. The server has no message for it, so only this page knows it. */
 export const TOOK_OVER = { id: "took-over", role: "system", key: "page.simpleTookOver" } as const;
-export type ChatLine = ChatMessage | typeof TOOK_OVER;
+/** The friend goes away or comes back. The page notices it too. */
+export interface FriendLine {
+  readonly id: string;
+  readonly role: "system";
+  readonly key: "page.friend";
+  readonly params: Pick<FriendNews, "what" | "name">;
+}
+export type ChatLine = ChatMessage | typeof TOOK_OVER | FriendLine;
 
 /** The text of a message in the player's language. */
 export function messageText(t: TFunction, message: ChatLine): string {
@@ -29,6 +37,8 @@ export function messageText(t: TFunction, message: ChatLine): string {
     }
     case "page.simpleTookOver":
       return t("chat.simpleTookOver");
+    case "page.friend":
+      return t(`friend.${message.params.what}`, { friend: message.params.name ?? t("guest") });
     case "event.ended":
       return t("chat.ended");
     case "chat.invalidMessage":
