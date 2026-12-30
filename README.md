@@ -8,17 +8,17 @@ The board is a 3D scene drawn for this game. It works on desktop and phones, in 
 
 - A full game against an **AI**: questions, answers, guesses, surrender, draws and rematches. It needs a server with a [key of OpenAI](#the-server), and each person has a limit of games. You can report an answer that is wrong.
 - The same against the **simple rival**, without a limit. It follows a script and isn't an AI, so it only understands questions about looks, home, abilities and similar facts. If the AI stops in the middle of a game, the simple rival can go on.
+- A game with a **friend**, in a room with a code or a link. The chat has the language that you choose. If your friend goes away, you can wait or claim the win, and after the end you can play again.
 - The server runs the game, so nobody can find the rival's character in the browser. An unfinished game waits there for 24 hours, and a lost connection comes back by itself.
 - Without WebGL, a flat board replaces the 3D scene. Without pictures, the cards show names.
 
 ## Coming soon
 
-These buttons only explain that they are not ready:
+- A timer for each step, and a mode without chat for friends who talk in a call
+- The warning before an offensive message, and reporting a friend
+- Signing in. Its button only explains that it is not ready.
 
-- Playing with a friend, and room codes
-- Signing in
-
-The server can already do both, but the web app has no screens for them yet. [`docs/frontend-integration.md`](docs/frontend-integration.md) has the steps that are missing. See also the [brief](docs/release-1-brief.md) and the [backend design](docs/backend-design.md).
+The server can already do all of this, but the web app has no screens for it yet. [`docs/frontend-integration.md`](docs/frontend-integration.md) has the steps that are missing. See also the [brief](docs/release-1-brief.md) and the [backend design](docs/backend-design.md).
 
 ## Run it
 
@@ -159,7 +159,7 @@ Enter without a text shows what the game waits for, and how long is left.
 | `npm run grafana` | Sends the charts and the alerts to [Grafana Cloud](#in-grafana-cloud) |
 | `npm run deploy` | Publishes `apps/web/dist` to GitHub Pages; build first. **Don't use it now:** there is no server there, so nobody could start a game. |
 
-The browser tests in `apps/web/e2e` play on the real 3D board against the simple rival of the built server, and check accessibility. They use their own ports and remove their Redis at the end. Before the first run, install their browser. The variable keeps the browsers that other projects use:
+The browser tests in `apps/web/e2e` play on the real 3D board with the built server, against the simple rival and between two friends, and check accessibility. They use their own ports and remove their Redis at the end. Before the first run, install their browser. The variable keeps the browsers that other projects use:
 
 ```sh
 PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright install --only-shell chromium

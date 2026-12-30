@@ -308,11 +308,11 @@ describe("dialogs that can lose something", () => {
 
   it("offer to surrender after 5 unknown answers, and ask first", async () => {
     const { user, server } = await openGame(unknown(4));
-    expect(screen.queryByRole("button", { name: "Surrender" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Give up" })).toBeNull();
     await server.show(unknown(5));
-    await user.click(button("Surrender"));
-    expectSafe("Keep playing", "Yes, surrender");
-    await user.click(button("Yes, surrender"));
+    await user.click(button("Give up"));
+    expectSafe("Keep playing", "Give up");
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Give up" }));
     expect(server.actions()).toEqual([{ type: "surrender" }]);
   });
 

@@ -24,10 +24,10 @@ describe("which rival plays", () => {
   it("is said in the title and next to its cards", async () => {
     const { server } = await openGame(MY_TURN, { rival: PLAYING });
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Your game against the AI");
-    expect(screen.getByText("AI: up")).toBeVisible();
+    expect(screen.getByRole("main")).toHaveTextContent("AI: 24 up");
     await server.show(MY_TURN, { rival: SIMPLE });
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Your game against the simple rival");
-    expect(screen.getByText("Simple rival: up")).toBeVisible();
+    expect(screen.getByRole("main")).toHaveTextContent("Simple rival: 24 up");
   });
 
   it("is said in the chat of a small screen", async () => {

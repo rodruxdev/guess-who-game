@@ -31,7 +31,7 @@ const SENTENCES: Record<Language, Sentences> = {
     messages: "The chat reached its limit of 100 messages.",
     leave: "You can continue it within 24 hours. After that, it counts as a loss.",
     surrender:
-      'You have answered "I don\'t know" 5 times. At 10, the game ends in a draw. You can also surrender.',
+      'You have answered "I don\'t know" 5 times. At 10, the game ends in a draw. You can also give up.',
     invalid:
       "Let's keep to the game: ask or answer about the characters, without asking for the name. Three messages like that in one turn end it.",
   },
@@ -111,7 +111,8 @@ describe.each(["en", "es", "pt"] as const)("the numbers of the rules in %s", (la
     render(
       <I18nextProvider i18n={i18n}>
         <GameScreen
-          game={gameMessage({ view })}
+          news={[]}
+        game={gameMessage({ view })}
           isSmall={false}
           isChatOpen={false}
           isBlocked={false}

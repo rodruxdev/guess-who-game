@@ -6,26 +6,26 @@ import type { RequestFailure, SendReply } from "../session";
 export type Refusal = Extract<SendReply, { ok: false }>["error"];
 export type ErrorKey = `error.${keyof (typeof TRANSLATIONS)["en"]["error"]}` | "connection.lost";
 
-/** Null where there is nothing to say. NoAiDialog has the ones of a new game without the AI, and no screen has rooms yet. */
+/** Null where there is nothing to say. NoAiDialog has the ones of a new game without the AI. */
 const ERRORS: Record<Exclude<ErrorCode, "rejected"> | RequestFailure, ErrorKey | null> = {
   invalid_request: "error.ours",
   // Its page says it.
   game_not_found: null,
-  room_not_found: "error.notPossible",
-  room_full: "error.notPossible",
-  offensive_nickname: "error.notPossible",
+  room_not_found: "error.noRoom",
+  room_full: "error.roomFull",
+  offensive_nickname: "error.nickname",
   no_ai_games_left: "error.notPossible",
   ai_budget_spent: "error.notPossible",
   not_available: "error.notPossible",
   too_many_requests: "error.tooManyTries",
   server_full: "error.full",
   server_error: "error.server",
-  may_be_offensive: "error.notPossible",
-  link_not_allowed: "error.notPossible",
+  may_be_offensive: "error.offensive",
+  link_not_allowed: "error.link",
   too_many_messages: "error.tooFast",
   // The connection says it to the server again.
   not_watching: null,
-  not_admin: "error.notPossible",
+  not_admin: "error.notAdmin",
   unreachable: "error.unreachable",
 };
 
@@ -43,8 +43,8 @@ const REJECTIONS: Record<RejectionCode, ErrorKey | null> = {
   card_unchanged: null,
   // Their button is disabled.
   empty_message: null,
+  claim_not_available: "error.friendBack",
   // The others only happen with a mistake of ours.
-  claim_not_available: "error.notPossible",
   clarify_not_available: "error.notPossible",
   surrender_not_offered: "error.notPossible",
   unknown_character: "error.notPossible",

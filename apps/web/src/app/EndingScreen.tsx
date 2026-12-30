@@ -1,5 +1,4 @@
 import { type ReactNode, useState } from "react";
-import { useTranslation } from "react-i18next";
 import type { Character } from "@whox-that/core/characters";
 import {
   type GameSummary,
@@ -10,10 +9,10 @@ import {
 } from "@whox-that/core/game";
 import type { GameMessage } from "@whox-that/core/protocol";
 import { answersToReport, type RivalAnswer } from "./answers";
+import { useGameTexts } from "./friend";
 import type { ErrorKey } from "./refusals";
 import { ReportButton } from "./ReportButton";
 import { ReportDialog } from "./ReportDialog";
-import { Button } from "./ui/Button";
 import { Portrait } from "./ui/Portrait";
 import { SendButton } from "./ui/SendButton";
 import type { Reports } from "./useReports";
@@ -31,6 +30,10 @@ interface Props {
   isBlocked: boolean;
   isLost: boolean;
   onAgain: () => void;
+  /** With a friend, instead of "Play again". */
+  rematch?: ReactNode;
+  /** The person is already leaving. */
+  isLeaving?: boolean;
   onHome: () => void;
 }
 
@@ -44,8 +47,9 @@ function reasonKey({ result: { winner, reason } }: GameSummary, view: GameView) 
     case "surrender":
       return winner === "player" ? "winSurrender" : "loseSurrender";
     case "abandoned":
-    case "claimed":
       return winner === "player" ? "winLeft" : "loseLeft";
+    case "claimed":
+      return winner === "player" ? "winClaimed" : "loseClaimed";
     case "unknown_answers":
       return view.own.unknownCount >= UNKNOWN_DRAW ? "drawUnknownYou" : "drawUnknownRival";
     case "no_discards":
@@ -59,7 +63,8 @@ function reasonKey({ result: { winner, reason } }: GameSummary, view: GameView) 
 
 export function EndingScreen(props: Props) {
   const { game, summary, isEntering, error, reports, isClosed, isBlocked, isLost, onAgain, onHome } = props;
-  const { t } = useTranslation();
+  const { rematch, isLeaving = false } = props;
+  const t = useGameTexts();
   const { view, characters } = game;
   const { winner } = summary.result;
   const [reporting, setReporting] = useState<RivalAnswer | null>(null);
@@ -82,7 +87,7 @@ export function EndingScreen(props: Props) {
         <h1 tabIndex={-1} className="text-[44px] small:text-4xl">
           {t(winner === null ? "end.draw" : winner === "player" ? "end.win" : "end.lose")}
         </h1>
-        <p className="mt-2 text-lg">
+        <p className="mt-2 text-lg wrap-anywhere">
           {t(`end.why.${reasonKey(summary, view)}`, { count: view.messageLimit ?? 0, ...LIMITS })}
         </p>
 
@@ -116,12 +121,14 @@ export function EndingScreen(props: Props) {
             {t(error)}
           </p>
         )}
-        <SendButton look="primary" isBlocked={isEntering} className="min-h-12 flex-1 text-lg small:max-w-80" onClick={onAgain}>
-          {t("action.playAgain")}
-        </SendButton>
-        <Button look="outline" className="min-h-12" onClick={onHome}>
+        {rematch ?? (
+          <SendButton look="primary" isBlocked={isEntering} className="min-h-12 flex-1 text-lg small:max-w-80" onClick={onAgain}>
+            {t("action.playAgain")}
+          </SendButton>
+        )}
+        <SendButton look="outline" isBlocked={isLeaving} className="min-h-12 self-start" onClick={onHome}>
           {t("action.home")}
-        </Button>
+        </SendButton>
       </div>
       {reporting && (
         <ReportDialog
@@ -137,13 +144,13 @@ export function EndingScreen(props: Props) {
 }
 
 function Reveal({ label, character }: { label: string; character: Character | undefined }) {
-  const { t } = useTranslation();
+  const t = useGameTexts();
   return (
     <figure aria-label={label} className="min-w-0">
       {character && <Portrait character={character} className="h-44 w-full max-w-40 text-6xl small:h-36 land:h-28 land:max-w-28" />}
-      <figcaption className="mt-2 leading-tight">
+      <figcaption className="mt-2 leading-tight wrap-anywhere">
         <span className="block text-[15px] text-muted">{label}</span>
-        <span className="block text-lg font-semibold wrap-anywhere">
+        <span className="block text-lg font-semibold">
           {character?.name ?? t("end.notChosen")}
         </span>
       </figcaption>
@@ -159,7 +166,7 @@ interface EntryProps {
 }
 
 function Entry({ entry, nameOf, noteFor }: EntryProps) {
-  const { t } = useTranslation();
+  const t = useGameTexts();
   const isMine = entry.side === "player";
   const frame = `border-t border-line py-3 wrap-anywhere`;
   if (entry.type === "guess") {

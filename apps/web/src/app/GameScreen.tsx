@@ -4,23 +4,38 @@ import type { PlayerAction } from "@whox-that/core/game";
 import type { GameMessage } from "@whox-that/core/protocol";
 import type { SendReply } from "../session";
 import { answersToReport } from "./answers";
+import { AwayNotice } from "./AwayNotice";
 import { Composer } from "./chat/Composer";
 import { MessageList } from "./chat/MessageList";
 import { type ChatLine, messageText, TOOK_OVER } from "./chat/messageText";
+import { useGameTexts } from "./friend";
 import { GameDialogs, type OpenDialog } from "./GameDialogs";
 import { BoardHeader, ChatHeader, GameMenu } from "./GameHeader";
 import { useBackToClose, useEscape, useVisibleArea } from "./hooks";
+import { MovedCards } from "./MovedCards";
 import type { ErrorKey } from "./refusals";
 import { ReportButton } from "./ReportButton";
-import { stepOf, writingAt } from "./step";
+import type { FriendNews } from "./shown";
+import { isAway, isChoosingRival, stepOf, writingAt } from "./step";
 import { actionsOf } from "./stepActions";
 import { BoardButtons, ChatButtons } from "./StepButtons";
 import { Notice } from "./ui/Notice";
 import { useGameFocus } from "./useGameFocus";
 import type { Reports } from "./useReports";
 
+/** The messages, with what only this page noticed in the middle. `after` is how many messages come before it. */
+function withLines(messages: GameMessage["messages"], extra: readonly { after: number; line: ChatLine }[]) {
+  const all = [
+    ...messages.map((line, index) => ({ after: index, line })),
+    ...extra.map(({ after, line }) => ({ after: after - 0.5, line })),
+  ];
+  return all.sort((one, other) => one.after - other.after).map(({ line }) => line);
+}
+
 interface Props {
   game: GameMessage;
+  /** What the friend did, if there is one. */
+  news: readonly FriendNews[];
   isSmall: boolean;
   isChatOpen: boolean;
   /** Nothing can be sent now. */
@@ -40,9 +55,10 @@ interface Props {
 
 /** The chat and the buttons of a game. On a small screen, the chat opens over the board. */
 export function GameScreen(props: Props) {
-  const { game, isSmall, isChatOpen, isBlocked, isLost, error, reports } = props;
+  const { game, news, isSmall, isChatOpen, isBlocked, isLost, error, reports } = props;
   const { onAct, onChooseRival, onForgetError, onChatOpen, onTryAgain, onLeave } = props;
-  const { t, i18n } = useTranslation();
+  const { i18n } = useTranslation();
+  const t = useGameTexts();
   const { view, characters, messages } = game;
   const step = stepOf(game);
   const writing = writingAt(step);
@@ -56,8 +72,14 @@ export function GameScreen(props: Props) {
     setRivalType(game.rival.type);
     if (game.rival.type === "simple") setTookOverAt(messages.length);
   }
-  const lines: readonly ChatLine[] =
-    tookOverAt === null ? messages : [...messages.slice(0, tookOverAt), TOOK_OVER, ...messages.slice(tookOverAt)];
+  const lines = withLines(messages, [
+    ...(tookOverAt === null ? [] : [{ after: tookOverAt, line: TOOK_OVER }]),
+    ...news.flatMap(({ what, name, after }, index) =>
+      what === "away" || what === "back"
+        ? [{ after, line: { id: `friend-${index}`, role: "system", key: "page.friend", params: { what, name } } } as const]
+        : [],
+    ),
+  ]);
   const isChatShown = !isSmall || isChatOpen;
   const isCovering = isSmall && isChatOpen;
 
@@ -66,7 +88,13 @@ export function GameScreen(props: Props) {
     onChatOpen(false);
   };
   const closeDialog = () => setDialog(null);
-  const { chat, boardButtons } = useGameFocus({ step, isSmall, isChatShown, isDialogOpen: dialog !== null });
+  const { chat, boardButtons } = useGameFocus({
+    step,
+    isSmall,
+    isChatShown,
+    isDialogOpen: dialog !== null,
+    isAway: isAway(view),
+  });
   useBackToClose(isCovering, closeChat);
   useEscape(isCovering && !dialog, closeChat);
   useVisibleArea(chat, isCovering);
@@ -132,17 +160,22 @@ export function GameScreen(props: Props) {
   const unread = isChatShown
     ? 0
     : messages.slice(seenCount).filter(({ role }) => role === "rival").length;
-  const news = messages.filter(({ role }) => role !== "player").at(-1);
+  const latest = lines.filter(({ role }) => role !== "player").at(-1);
+  const away = <AwayNotice view={view} isBlocked={isBlocked} onClaim={() => void act({ type: "claimWin" })} />;
 
   return (
     <main className="contents">
       <h1 tabIndex={-1} className="sr-only">
         {t(`game.title.${game.rival.type}`)}
       </h1>
+      {game.rival.type === "person" && <MovedCards down={view.other.down} />}
 
       {isSmall && (
         <>
-          <BoardHeader view={view} step={step} isCovered={isCovering} />
+          <div className={`row-start-1 min-w-0 ${isChoosingRival(step) ? "land:col-span-2" : ""}`}>
+            <BoardHeader view={view} step={step} isCovered={isCovering} />
+            {!isChatOpen && away}
+          </div>
           <BoardButtons
             ref={boardButtons}
             step={step}
@@ -153,7 +186,7 @@ export function GameScreen(props: Props) {
             onOpenChat={() => onChatOpen(true)}
           />
           <p aria-live="polite" className="sr-only">
-            {!isChatOpen && news ? messageText(t, news) : ""}
+            {!isChatOpen && latest ? messageText(t, latest) : ""}
           </p>
         </>
       )}
@@ -180,6 +213,7 @@ export function GameScreen(props: Props) {
           onSurrender={() => setDialog({ type: "surrender" })}
           onLeave={() => setDialog({ type: "leave" })}
         />
+        {isChatShown && away}
         {isLost && isSmall && <Notice text="connection.lost" className="mx-4 mt-2" />}
         <MessageList messages={lines} isTyping={game.rivalTyping} noteFor={reportButtonFor} />
         <div className="flex-none px-5 pt-1 pb-4 small:px-4 small:pb-[max(10px,env(safe-area-inset-bottom))]">

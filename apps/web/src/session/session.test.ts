@@ -2,11 +2,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CAST } from "@whox-that/core/rival/testing";
 import { createGameSession, type GameSessionOptions } from "./gameSession";
-import { adapterFor, FakeHttp, FakeSocket, gameMessage, guest } from "./testing";
+import { adapterFor, FakeHttp, FakeSocket, gameMessage, guest, roomMessage } from "./testing";
 import type { ErrorReport } from "./types";
 
 const GAME = { gameId: "game-1" };
 const NEXT = { gameId: "game-2" };
+const ROOM = { roomCode: "AB2XYZ" };
 const REFUSED = (code: string) => ({ error: { code } });
 
 let http: FakeHttp;
@@ -39,7 +40,7 @@ async function reply(body: unknown): Promise<void> {
 const asked = () => http.sent.map(({ path, body }) => (body ? [path, body] : path));
 const sent = () => socket.sent.map(({ name, data }) => [name, data]);
 
-async function atHome(returnTo: typeof GAME | null = null, options?: Partial<GameSessionOptions>) {
+async function atHome(returnTo: typeof GAME | typeof ROOM | null = null, options?: Partial<GameSessionOptions>) {
   const session = newSession(options);
   session.goHome();
   await answer(guest(returnTo));
@@ -223,6 +224,102 @@ describe("a game", () => {
     expect(socket.active).toBe(false);
     expect(sent()).toEqual([["watch", GAME]]);
     expect(asked()).toHaveLength(leave === "goHome" ? 2 : 1);
+  });
+});
+
+describe("a friend room", () => {
+  const SETTINGS = { language: "pt", timerMinutes: null, callMode: false, nickname: "Ana" } as const;
+
+  /** In a room where the friend is too, and the server has accepted it. */
+  async function inRoom() {
+    const session = await atHome(ROOM);
+    session.resume();
+    socket.open();
+    socket.receive("room", roomMessage());
+    socket.receive("game", gameMessage());
+    await reply({ ok: true });
+    return session;
+  }
+
+  it.each<[string, (session: ReturnType<typeof newSession>) => Promise<boolean>, unknown]>([
+    ["created", ({ newRoom }) => newRoom(SETTINGS), ["/api/rooms", SETTINGS]],
+    ["joined", ({ joinRoom }) => joinRoom("ab2xyz", "Ana"), ["/api/rooms/AB2XYZ/join", { nickname: "Ana" }]],
+  ])("is %s with HTTP, and then watched", async (_, enter, request) => {
+    const session = await atHome();
+    const entered = enter(session);
+    void enter(session);
+    expect(asked()).toEqual(["/api/me", request]);
+    expect(session.getSnapshot().entering).toEqual({ status: "asking" });
+    await answer(ROOM);
+    expect(await entered).toBe(true);
+    socket.open();
+    expect(sent()).toEqual([["watch", ROOM]]);
+    const room = roomMessage();
+    socket.receive("room", room);
+    await reply({ ok: true });
+    expect(session.getSnapshot()).toMatchObject({ place: ROOM, connection: "connected", room, entering: { status: "no" } });
+  });
+
+  it.each(["room_not_found", "room_full", "offensive_nickname"])("isn't entered with %s, and the former game goes on", async (code) => {
+    const { joinRoom, getSnapshot } = await playing();
+    const entered = joinRoom("AB2XYZ", "");
+    await answer(REFUSED(code), 409);
+    expect(await entered).toBe(false);
+    expect(getSnapshot()).toMatchObject({ entering: { status: "refused", code }, place: GAME, connection: "connected" });
+    expect(sent()).toEqual([["watch", GAME]]);
+  });
+
+  it.each(["start", "rematch"] as const)("sends %s, and gives the reply of the server", async (name) => {
+    const session = await inRoom();
+    const replied = session[name]();
+    expect(sent().at(-1)).toEqual([name, {}]);
+    const refusal = { ok: false, error: { code: "not_available" } };
+    await reply(refusal);
+    expect(await replied).toEqual(refusal);
+    expect(session.getSnapshot().place).toEqual(ROOM);
+  });
+
+  it.each([{ ok: true }, { ok: false, error: { code: "room_not_found" } }])("is left when the server replies %j", async (body) => {
+    const { leaveRoom, getSnapshot } = await inRoom();
+    void leaveRoom();
+    expect(sent().at(-1)).toEqual(["leave", {}]);
+    expect(getSnapshot().place).toEqual(ROOM);
+    await reply(body);
+    if (!body.ok) await settle();
+    expect(getSnapshot()).toMatchObject({ place: null, room: null, me: null, closed: null });
+    expect(socket.active).toBe(false);
+  });
+
+  it("isn't left if the server couldn't do it", async () => {
+    const { leaveRoom, getSnapshot } = await inRoom();
+    void leaveRoom();
+    await reply({ ok: false, error: { code: "server_error" } });
+    expect(getSnapshot()).toMatchObject({ place: ROOM, connection: "connected" });
+  });
+
+  it("can be gone back to when the person goes home without a connection", async () => {
+    const { leaveRoom, getSnapshot } = await inRoom();
+    socket.lose();
+    await leaveRoom();
+    expect(sent()).toEqual([["watch", ROOM]]);
+    expect(getSnapshot().place).toBeNull();
+    await answer(guest(ROOM));
+    expect(getSnapshot().me).toMatchObject({ value: { returnTo: ROOM } });
+  });
+
+  it("closes if the server no longer has it", async () => {
+    const { rematch, getSnapshot } = await inRoom();
+    void rematch();
+    await reply({ ok: false, error: { code: "room_not_found" } });
+    await reply({ ok: false, error: { code: "room_not_found" } });
+    expect(getSnapshot().closed).toBe("room_not_found");
+  });
+
+  it("says what time it is in the server", async () => {
+    const { serverNow } = await inRoom();
+    socket.receive("room", roomMessage({ version: 2, sentAt: 90_000 }));
+    expect(serverNow()).toBeGreaterThanOrEqual(90_000);
+    expect(serverNow()).toBeLessThan(100_000);
   });
 });
 

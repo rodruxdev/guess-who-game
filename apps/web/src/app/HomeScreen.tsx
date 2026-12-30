@@ -2,9 +2,13 @@ import { type ComponentProps, type FormEvent, type ReactNode, useId, useState } 
 import { useTranslation } from "react-i18next";
 import { TRANSLATIONS } from "../i18n";
 import { SYMBOL_AUTHOR, usesSymbolFiles } from "../scene/light";
+import { ROOM_CODE_LENGTH } from "@whox-that/core/protocol";
 import { type Language, LANGUAGES } from "@whox-that/core/shared";
 import type { Opponent, SessionSnapshot } from "../session";
 import { type ErrorKey, refusalKey } from "./refusals";
+import { ReplaceDialog } from "./ReplaceDialog";
+import { isRoomCode } from "./roomCode";
+import { RoomCodeField } from "./RoomCodeField";
 import { APP_TITLE } from "./title";
 import { Button } from "./ui/Button";
 import { Dialog } from "./ui/Dialog";
@@ -20,23 +24,30 @@ interface Props {
   error: ErrorKey | null;
   onLanguage: (language: Language) => void;
   onNewGame: (opponent: Opponent) => void;
+  /** Goes back to the unfinished game or to the room. */
   onResume: () => void;
+  onCreateRoom: () => void;
+  /** Opens the form, with this code. */
+  onJoinRoom: (code: string) => void;
   /** After `me` has failed. */
   onAskAgain: () => void;
 }
 
-type Open = "friend" | "code" | "signIn" | "writing" | null;
+type Open = "signIn" | "writing" | null;
 
 export function HomeScreen(props: Props) {
   const { language, me, isEntering, error, onLanguage, onNewGame, onResume, onAskAgain } = props;
+  const { onCreateRoom, onJoinRoom } = props;
   const { t } = useTranslation();
   const [open, setOpen] = useState<Open>(null);
   /** The rival of the next game, while it asks if the unfinished one can be lost. */
   const [replacing, setReplacing] = useState<Opponent | null>(null);
   const [code, setCode] = useState("");
   const mainNoteId = useId();
-  const codeId = useId();
-  const canResume = me?.ok === true && me.value.returnTo !== null;
+  const [isCodeWrong, setCodeWrong] = useState(false);
+  const returnTo = me?.ok ? me.value.returnTo : null;
+  const canResume = returnTo !== null;
+  const isRoom = returnTo !== null && "roomCode" in returnTo;
   // Without knowing if there is an unfinished game, a new one could lose it without a warning.
   const hasFailed = me?.ok === false;
   const aiGamesLeft = me?.ok ? me.value.aiGamesLeft : null;
@@ -55,7 +66,9 @@ export function HomeScreen(props: Props) {
   const close = () => setOpen(null);
   const join = (event: FormEvent) => {
     event.preventDefault();
-    setOpen("code");
+    const isRight = isRoomCode(code);
+    setCodeWrong(!isRight);
+    if (isRight) onJoinRoom(code);
   };
 
   return (
@@ -95,8 +108,11 @@ export function HomeScreen(props: Props) {
 
         <div className="grid gap-3">
           {canResume && (
-            <PlayButton {...propsOf("resume", t("home.continueNote"))} onClick={onResume}>
-              {t("home.continue")}
+            <PlayButton
+              {...propsOf("resume", t(isRoom ? "home.backToRoomNote" : "home.continueNote"))}
+              onClick={onResume}
+            >
+              {t(isRoom ? "home.backToRoom" : "home.continue")}
             </PlayButton>
           )}
           <p role="alert" className="text-error empty:hidden">
@@ -114,29 +130,22 @@ export function HomeScreen(props: Props) {
               {t("home.playSimple")}
             </PlayButton>
           )}
-          <Button look="outline" className="min-h-12 text-lg" onClick={() => setOpen("friend")}>
+          <Button look="outline" className="min-h-12 text-lg" onClick={onCreateRoom}>
             {t("home.friend")}
           </Button>
           <form onSubmit={join} className="mt-1">
-            <label htmlFor={codeId} className="mb-1.5 block text-[15px] text-muted">
-              {t("home.codeLabel")}
-            </label>
-            <div className="flex gap-2">
-              <input
-                id={codeId}
-                value={code}
-                onChange={(event) => setCode(event.target.value)}
-                placeholder={t("home.codePlaceholder")}
-                maxLength={8}
-                autoComplete="off"
-                autoCapitalize="characters"
-                spellCheck={false}
-                className="min-h-12 w-full min-w-0 rounded-md border-2 border-edge bg-white px-3.5 placeholder:text-hint"
-              />
+            <RoomCodeField
+              code={code}
+              error={isCodeWrong ? t("room.badCode", { count: ROOM_CODE_LENGTH }) : null}
+              onCode={(next) => {
+                setCode(next);
+                setCodeWrong(false);
+              }}
+            >
               <Button look="outline" type="submit" className="flex-none">
                 {t("home.join")}
               </Button>
-            </div>
+            </RoomCodeField>
           </form>
         </div>
       </main>
@@ -157,31 +166,17 @@ export function HomeScreen(props: Props) {
       </footer>
 
       {replacing && (
-        <Dialog
-          title={t("replace.title")}
+        <ReplaceDialog
+          losing={isRoom ? "room" : "game"}
+          onConfirm={() => {
+            setReplacing(null);
+            onNewGame(replacing);
+          }}
           onClose={() => setReplacing(null)}
-          actions={
-            <>
-              <Button look="primary" onClick={() => setReplacing(null)}>
-                {t("action.cancel")}
-              </Button>
-              <Button
-                look="outline"
-                onClick={() => {
-                  setReplacing(null);
-                  onNewGame(replacing);
-                }}
-              >
-                {t("replace.confirm")}
-              </Button>
-            </>
-          }
-        >
-          <p>{t("replace.text")}</p>
-        </Dialog>
+        />
       )}
       {open === "writing" && <WritingDialog onClose={close} />}
-      {open !== null && open !== "writing" && (
+      {open === "signIn" && (
         <Dialog
           title={t("soon.title")}
           onClose={close}
@@ -191,7 +186,7 @@ export function HomeScreen(props: Props) {
             </Button>
           }
         >
-          <p>{t(`soon.${open}`)}</p>
+          <p>{t("soon.signIn")}</p>
         </Dialog>
       )}
     </div>

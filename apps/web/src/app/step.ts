@@ -1,4 +1,4 @@
-import type { QuestionEntry } from "@whox-that/core/game";
+import type { GameView, QuestionEntry } from "@whox-that/core/game";
 import type { GameMessage } from "@whox-that/core/protocol";
 
 export type Step =
@@ -48,6 +48,9 @@ export const isWaiting = (step: Step): boolean =>
 
 /** Steps where the player chooses who goes on, because the AI has stopped. */
 export const isChoosingRival = (step: Step): boolean => step === "stopped" || step === "resting";
+
+/** The friend has no connection, or has missed too many turns. */
+export const isAway = ({ other, claimWinAt }: GameView): boolean => !other.connected || claimWinAt !== null;
 
 /** Steps where the player writes, and whether it is a question or an answer. */
 export function writingAt(step: Step): "question" | "answer" | null {

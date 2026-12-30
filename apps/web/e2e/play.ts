@@ -1,5 +1,5 @@
 import { AxeBuilder } from "@axe-core/playwright";
-import { type ConsoleMessage, expect, type Page, test as base } from "@playwright/test";
+import { type BrowserContext, type ConsoleMessage, expect, type Page, test as base } from "@playwright/test";
 
 /* What the tests share. They only know what a person can see, hear or touch. */
 
@@ -9,15 +9,31 @@ const OTHER_SITES =
 const isFromOtherSites = (message: ConsoleMessage): boolean =>
   OTHER_SITES.test(message.text()) || OTHER_SITES.test(message.location().url);
 
+function collectErrors(context: BrowserContext, errors: string[]): void {
+  context.on("weberror", (error) => errors.push(String(error.error())));
+  context.on("console", (message) => {
+    if (message.type() === "error" && !isFromOtherSites(message)) errors.push(message.text());
+  });
+}
+
+interface Fixtures {
+  pageErrors: string[];
+  /** Another person, who shares nothing with the one of `page`. */
+  friendPage: Page;
+}
+
 /** Any other error, in any tab, fails the test, even if the game goes on. */
-export const test = base.extend<{ pageErrors: string[] }>({
+export const test = base.extend<Fixtures>({
+  friendPage: async ({ browser, contextOptions, viewport, baseURL, locale, pageErrors }, run) => {
+    const context = await browser.newContext({ ...contextOptions, viewport, baseURL, locale });
+    collectErrors(context, pageErrors);
+    await run(await context.newPage());
+    await context.close();
+  },
   pageErrors: [
     async ({ context }, run) => {
       const errors: string[] = [];
-      context.on("weberror", (error) => errors.push(String(error.error())));
-      context.on("console", (message) => {
-        if (message.type() === "error" && !isFromOtherSites(message)) errors.push(message.text());
-      });
+      collectErrors(context, errors);
       await run(errors);
       expect(errors, "errors in the page").toEqual([]);
     },

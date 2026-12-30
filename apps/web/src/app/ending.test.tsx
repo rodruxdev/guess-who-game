@@ -33,7 +33,7 @@ describe("the ending", () => {
   it.each<[GameResult, number, string, string]>([
     [{ winner: "player", reason: "correct_guess" }, 0, "You win", "You found the rival's character."],
     [{ winner: "rival", reason: "correct_guess" }, 0, "You lose", "The rival found your character first."],
-    [{ winner: "rival", reason: "surrender" }, 0, "You lose", "You surrendered."],
+    [{ winner: "rival", reason: "surrender" }, 0, "You lose", "You gave up."],
     [{ winner: "rival", reason: "abandoned" }, 0, "You lose", "The game was left, so it counts as a loss."],
     [{ winner: null, reason: "unknown_answers" }, 10, "It's a draw", 'You answered "I don\'t know" 10 times.'],
     [{ winner: null, reason: "unknown_answers" }, 2, "It's a draw", 'The rival answered "I don\'t know" 10 times.'],

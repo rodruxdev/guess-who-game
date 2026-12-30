@@ -137,7 +137,7 @@ describe("a game that can't go on here", () => {
 
   it("because there is a new version, reloads the page", async () => {
     const reload = vi.fn();
-    vi.stubGlobal("location", { reload });
+    vi.stubGlobal("location", { reload, hash: "" });
     const { user, server } = await openGame();
     act(() => server.socket.receive("game", { secret: "Mira" }));
     await expectPage("There is a new version of the game", "Your game is kept.");
