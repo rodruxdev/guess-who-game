@@ -2,13 +2,13 @@ import { hkdfSync, randomInt } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { createAvatarAdapter } from "@whox-that/core/characters";
 import { createScriptedRival } from "@whox-that/core/rival";
-import { createModerator } from "./ai";
+import { createModerator, createOpenAiRival } from "./ai";
 import { readConfig } from "./config";
 import { createArchive, createRedis } from "./data";
-import { createCards, createGames } from "./games";
+import { createCards, createGames, type NewAi } from "./games";
 import { addGames, createApp } from "./http";
 import { createGuests } from "./players";
-import { createRecorder, createReporter } from "./records";
+import { createAnswerReporter, createRecorder, createReporter } from "./records";
 import { createRooms, newCode } from "./rooms";
 import { createSockets } from "./sockets";
 import { atMost, createStop } from "./stop";
@@ -43,21 +43,31 @@ const shared = {
   log: app.log,
 };
 const { deliver } = recorder;
-const { openAiKey } = config;
-if (!openAiKey) app.log.warn("There is no OPENAI_API_KEY, so nobody checks if a message is offensive");
-const cards = createCards({ adapter: createAvatarAdapter(), ...shared });
+/** All that uses OpenAI, or null without a key. */
+const openAi = config.openAiKey === null ? null : { apiKey: config.openAiKey, baseURL: config.openAiUrl };
+if (!openAi) app.log.warn("There is no OPENAI_API_KEY: nobody checks if a message is offensive, and the AI doesn't play");
+const adapter = createAvatarAdapter();
+const { name: series } = await adapter.loadSet();
+const newAi: NewAi | null = openAi && ((onCall) => createOpenAiRival({ ...openAi, series, onCall }));
+/** In millionths of a dollar. */
+const aiDaily = Math.round(config.aiDailyUsd * 1_000_000);
+const cards = createCards({ adapter, ...shared });
 const games = createGames({
   store: redis.gameStore(app.log),
   rival: createScriptedRival(),
+  ai: newAi,
+  budget: redis.budget(Date.now),
+  aiLimits: { newGames: aiDaily, calls: 2 * aiDaily },
   cards,
   deliver,
+  newReport: createAnswerReporter(config.reportsKey),
   ...shared,
 });
 const rooms = createRooms({
   store: redis.roomStore(app.log),
   cards,
   newCode,
-  mayBeOffensive: openAiKey ? createModerator({ apiKey: openAiKey, log: app.log }) : () => Promise.resolve(false),
+  mayBeOffensive: openAi ? createModerator({ ...openAi, log: app.log }) : () => Promise.resolve(false),
   aliveAmong: redis.aliveAmong,
   deliver,
   newReport: createReporter(config.reportsKey),

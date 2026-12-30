@@ -271,11 +271,15 @@ export function createSockets(options: SocketsOptions) {
       on(name, toServerSchemas[name], () => inPlace(notAvailable, (code) => rooms[name](personId, code)));
     }
     on("report", toServerSchemas.report, ({ messageId, reason = null }) =>
-      // One answer can only be reported in a game with the AI.
-      inPlace(notAvailable, (code) => (messageId ? notAvailable() : rooms.report(personId, code, reason))),
+      // One answer against the AI, and a whole game with a friend.
+      inPlace(
+        (id) => (messageId ? games.report(personId, id, messageId, reason) : notAvailable()),
+        (code) => (messageId ? notAvailable() : rooms.report(personId, code, reason)),
+      ),
     );
-    // For the AI, which doesn't play yet.
-    on("rivalChoice", toServerSchemas.rivalChoice, () => inPlace(notAvailable, notAvailable));
+    on("rivalChoice", toServerSchemas.rivalChoice, ({ choice }) =>
+      inPlace((id) => games.chooseRival(personId, id, choice), notAvailable),
+    );
     (socket as Socket).onAny((name: string, ...sent: unknown[]) => {
       if (Object.hasOwn(toServerSchemas, name)) return;
       parts(sent).reply(connection.fits() ? failed("invalid_request") : tooMany());

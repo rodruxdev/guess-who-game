@@ -5,6 +5,16 @@ import { FINE, health, redisCable, type Server, sqlite, startedServer, stopped }
 
 const ASK = { type: "ask", text: "Is it female?" } as const;
 const failed = (code: string) => ({ ok: false, error: { code } });
+const WITHOUT_AI = {
+  ai_model: null,
+  ai_prompt_version: null,
+  ai_calls: null,
+  ai_failures: null,
+  ai_input_tokens: null,
+  ai_output_tokens: null,
+  ai_cost: null,
+  ai_simple_took_over: null,
+};
 
 /** Waits for the line of a game in SQLite. */
 const finishedGame = (id: string, timeout?: number) =>
@@ -43,6 +53,7 @@ describe.concurrent("a game through the server", { timeout: 80_000 }, () => {
       winner: winner === "player" ? "person" : winner,
       reason,
       turns: view.turnNumber,
+      ...WITHOUT_AI,
     });
     // The connection stays open for the next game.
     const next = await ana.newGame(two, gameId);
@@ -266,14 +277,16 @@ describe.concurrent("the server refuses", { timeout: 20_000 }, () => {
     });
   });
 
-  it("what isn't there yet", async () => {
+  it("what a game against the simple rival doesn't have, and the AI without a key of OpenAI", async () => {
     const ana = new Browser();
+    expect(await ana.cantPlayAi(one)).toEqual({ status: 409, code: "not_available" });
     await ana.enter(one);
 
     for (const [name, data] of [
       ["start", {}],
       ["rematch", {}],
       ["report", { reason: "wrong_answer" }],
+      ["report", { messageId: "m3" }],
       ["rivalChoice", { choice: "simple" }],
     ] as const) {
       expect(await send(ana.socket, name, data)).toEqual(failed("not_available"));

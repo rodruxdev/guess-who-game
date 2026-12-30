@@ -17,9 +17,9 @@ These buttons only explain that they are not ready:
 - Playing with a friend, and room codes
 - Signing in
 
-A real AI rival needs a server and is planned for later. See the [brief](docs/release-1-brief.md) and the [backend design](docs/backend-design.md).
+A real AI rival needs a server. See the [brief](docs/release-1-brief.md) and the [backend design](docs/backend-design.md).
 
-The server can already run a complete game against the scripted rival or between two friends, but the web app doesn't use it yet. Until then, the rival's character is saved in your browser with the game, so anyone who opens the browser's tools can find it.
+The server can already run a complete game against the AI, against the scripted rival or between two friends, but the web app doesn't use it yet. Until then, the rival's character is saved in your browser with the game, so anyone who opens the browser's tools can find it.
 
 ## Run it
 
@@ -63,7 +63,9 @@ The server reads these variables. The last two have no default, and without them
 | `HOST` | The address where it listens | `127.0.0.1` |
 | `REDIS_URL` | Where Redis is | `redis://127.0.0.1:6379` |
 | `LOG_LEVEL` | How much it logs: `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent` | `info` |
-| `OPENAI_API_KEY` | A secret. With it, OpenAI checks if the messages between friends and their nicknames may be offensive, for free. `docker compose up` also takes it from the file `.env`. | Nobody checks them |
+| `OPENAI_API_KEY` | A secret. With it, the AI can play, which costs money. OpenAI also checks if the messages between friends and their nicknames may be offensive, for free. `docker compose up` also takes it from the file `.env`. | The AI doesn't play, and nobody checks the messages |
+| `AI_DAILY_USD` | How many dollars the AI can spend each day, in all the games together. After that, new games can't have it until the next day in UTC. The ones that have already started can go on until twice this amount. With `0`, the AI doesn't play. | `0.16`, about $5 per month |
+| `OPENAI_BASE_URL` | Where OpenAI is. The tests put a fake one there. | `https://api.openai.com/v1` |
 | `PROXIES` | How many proxies of ours are in front of the server, from 0 to 9. Some [limits](docs/architecture.md#limits) need the address of each person, and a proxy hides it. With a wrong number, everybody shares those limits, or anybody can avoid them. | `0` |
 | `DATABASE_URL` | Where SQLite is. A file, such as `file:/data/whox-that.db`, or a hosted database, such as `libsql://database.example?authToken=...`. An address with `https:` also works. The token is a secret. | |
 | `REPORTS_KEY` | A secret that encrypts the reports: 32 bytes in base64. `openssl rand -base64 32` makes one. If you lose it, nobody can read the reports that it encrypted. | |
@@ -123,7 +125,7 @@ The summary goes to the screen, and everything else to a file in `apps/server/ev
 
 ### Read the reports
 
-`npm run reports` shows the reports of the last 30 days: the date, the reason, the language, the nickname of the reported person and what they wrote. Without anything else, it reads the database of `npm run dev:server`. To read the real ones, put the `DATABASE_URL` and the `REPORTS_KEY` of that server in a file `.env` at the root, and remove them afterwards. The first line says which database it is reading. If no server has used that database yet, the answer is `no such table`.
+`npm run reports` shows the reports of the last 30 days: the date, the reason, the language and what was reported. For a friend, that is their nickname and what they wrote. For an answer of the AI, it is the question, the answer and the character that the AI had. Without anything else, it reads the database of `npm run dev:server`. To read the real ones, put the `DATABASE_URL` and the `REPORTS_KEY` of that server in a file `.env` at the root, and remove them afterwards. The first line says which database it is reading. If no server has used that database yet, the answer is `no such table`.
 
 ## Change it
 
@@ -137,7 +139,7 @@ The summary goes to the screen, and everything else to a file in `apps/server/ev
 
   [`packages/core/src/characters/README.md`](packages/core/src/characters/README.md) explains how to review the characters and what to do when a picture is broken.
 - **Rival:** another rival implements `Rival` in `packages/core/src/rival/rival.ts` and also goes in `apps/web/src/App.tsx`.
-- **Server:** it picks its own character set and rival, in `apps/server/src/main.ts`.
+- **Server:** it picks its own character set and rivals, in `apps/server/src/main.ts`.
 
 [`docs/architecture.md`](docs/architecture.md) explains how these folders work together. There are three npm packages: `packages/core` has the rules, `apps/web` is the web app and `apps/server` is the server.
 
@@ -151,7 +153,7 @@ The summary goes to the screen, and everything else to a file in `apps/server/ev
 | `apps/web/src/i18n` | The texts in the three languages |
 | `apps/web/src/scene` | The 3D board and the flat one |
 | `apps/web/src/app` | Screens, chat and dialogs |
-| `apps/server/src` | The server. It runs games against the scripted rival, and rooms for two friends. |
+| `apps/server/src` | The server. It runs games against the AI or the scripted rival, and rooms for two friends. |
 | `apps/server/migrations` | The SQL that creates and changes the tables. `npm run tables` writes it. |
 
 ## Unofficial fan project

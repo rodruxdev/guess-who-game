@@ -2,7 +2,7 @@ import type { FinishedGame } from "../records";
 import type { Match } from "./match";
 
 /** What the state of the rules doesn't have. */
-export type AboutGame = Pick<FinishedGame, "rival" | "language" | "endedAt">;
+export type AboutGame = Pick<FinishedGame, "rival" | "language" | "endedAt" | "ai">;
 
 /**
  * What is kept of the game that ended between these two moments, or nothing. A game that never started

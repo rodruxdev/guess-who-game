@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { MemoryStore, newGames } from "../games/testing";
-import { type Browser, connect, newPerson, newRedis, newServer, NOT_WATCHING, OK } from "./testing";
+import { aiLike, instantRival, MemoryStore, newGames, settled, startedGame } from "../games/testing";
+import { type Browser, connect, newPerson, newRedis, newServer, NOT_WATCHING, OK, refused } from "./testing";
 
 const ELSEWHERE = { reason: "opened_elsewhere" };
 
@@ -93,5 +93,29 @@ describe("when Redis comes back", () => {
     expect(await browser.send("watch", { gameId: next })).toEqual(OK);
     expect(browser.games.map(({ id }) => id)).toEqual([lost, next]);
     expect(server.logs).toEqual([]);
+  });
+});
+
+describe("a game against the AI", () => {
+  it("receives the report of one answer, and the choice of the person when the AI stops", async () => {
+    // There is money for one call.
+    const { games } = newGames({ ai: aiLike(instantRival()), aiLimits: { newGames: 1, calls: 250_000 } });
+    const server = await newServer({ games });
+    const ana = newPerson();
+    const gameId = await startedGame(games, ana.id, "player", "ai");
+    const { send } = await connect(server, ana);
+    expect(await send("watch", { gameId })).toEqual(OK);
+    expect(await send("act", { action: { type: "ask", text: "Is it female?" } })).toEqual(OK);
+    await settled(games, ana.id, gameId);
+
+    // The m3 is the first answer. A whole game can only be reported with a friend.
+    expect(await send("report", { messageId: "m3", reason: "wrong_answer" })).toEqual(OK);
+    expect(await send("report", { reason: "wrong_answer" })).toEqual(refused("not_available"));
+    expect(await send("rivalChoice", { choice: "simple" })).toEqual(refused("not_available"));
+
+    expect(await send("act", { action: { type: "endTurn" } })).toEqual(OK);
+    expect(await settled(games, ana.id, gameId)).toMatchObject({ rival: { type: "ai", hasStopped: true } });
+    expect(await send("rivalChoice", { choice: "simple" })).toEqual(OK);
+    expect(await settled(games, ana.id, gameId)).toMatchObject({ rival: { type: "simple" }, view: { phase: "answering" } });
   });
 });

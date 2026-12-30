@@ -23,6 +23,8 @@ describe("readConfig", () => {
       databaseUrl: "file:test.db",
       reportsKey: Buffer.alloc(32, "k"),
       openAiKey: null,
+      openAiUrl: "https://api.openai.com/v1",
+      aiDailyUsd: 0.16,
       proxies: 0,
     });
     expect(() => readConfig({})).toThrow(
@@ -40,6 +42,8 @@ describe("readConfig", () => {
       DATABASE_URL: "libsql://database.example?authToken=secret",
       REPORTS_KEY,
       OPENAI_API_KEY: "sk-secret",
+      OPENAI_BASE_URL: "http://127.0.0.1:4000/v1",
+      AI_DAILY_USD: "1.5",
       PROXIES: "2",
       HOME: "/home/someone",
     };
@@ -52,6 +56,8 @@ describe("readConfig", () => {
       databaseUrl: "libsql://database.example?authToken=secret",
       reportsKey: Buffer.alloc(32, "k"),
       openAiKey: "sk-secret",
+      openAiUrl: "http://127.0.0.1:4000/v1",
+      aiDailyUsd: 1.5,
       proxies: 2,
     });
   });
@@ -84,11 +90,17 @@ describe("readConfig", () => {
       "secret",
       "LOG_LEVEL must be one of these: fatal, error, warn, info, debug, trace, silent.",
     ],
+    ...["", "secret", "http://secret.example/v1", "https://user:secret@openai.example/v1", "file:///secret"].map(
+      (address) => ["OPENAI_BASE_URL", address, "OPENAI_BASE_URL must be an address, such as https://api.openai.com/v1."],
+    ),
+    ...["", "secret", "-1", "0,16", "1e3", "$1"].map(
+      (amount) => ["AI_DAILY_USD", amount, "AI_DAILY_USD must be an amount of dollars, such as 0.16."],
+    ),
     ["PROXIES", "", "PROXIES must be a number from 0 to 9."],
     ["PROXIES", "-1", "PROXIES must be a number from 0 to 9."],
     ["PROXIES", "10", "PROXIES must be a number from 0 to 9."],
     ["PROXIES", "secret", "PROXIES must be a number from 0 to 9."],
-  ])("names %s when it is %j, and never its value", (name, value, message) => {
+  ] as [string, string, string][])("names %s when it is %j, and never its value", (name, value, message) => {
     expect(messageFor({ [name]: value })).toBe(message);
   });
 

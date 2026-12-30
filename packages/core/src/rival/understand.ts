@@ -295,6 +295,9 @@ const NO =
   "no|nop|nope|nah|nao|n|not|never|nunca|jamas|negativo|negative|incorrecto|incorreto|false|falso|wrong|tampoco|neither|ninguno|ninguna|nenhum|nenhuma|(?:isn|doesn|hasn|can|aren) t|sin|sem";
 const BARE_YES = "tiene|tem|es|e|puede|pode|he does|she does|it does|he is|she is|it is|does|is|lo es|la tiene|lo tiene";
 
+/** Whether an answer says only that, whatever the question. "No se casó" isn't "no sé". */
+export const isDontKnow = (text: string): boolean => new RegExp(`^ (?:${DONT_KNOW}) $`).test(toWords(text));
+
 /** Reads a typed answer to a question about one concept. */
 export function understandAnswer(
   text: string,
