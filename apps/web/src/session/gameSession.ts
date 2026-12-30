@@ -3,6 +3,7 @@ import type { PlayerAction } from "@whox-that/core/game";
 import type { newGameSchema, ToServer } from "@whox-that/core/protocol";
 import type { Language } from "@whox-that/core/shared";
 import type { z } from "zod";
+import { createCardMoves } from "./cardMoves";
 import {
   type ConnectionOptions,
   createConnection,
@@ -35,8 +36,13 @@ export type Entering =
   /** The simple rival could play it. */
   | { readonly status: "withoutAi"; readonly code: NoAi };
 
-/** Immutable: the same object until something changes. Without a `place`, the person is on the home screen. */
+/**
+ * Immutable: the same object until something changes. Without a `place`, the person is on the home screen. In `game`,
+ * the cards that the person has just moved are already as they want them.
+ */
 export interface SessionSnapshot extends Watched {
+  /** The positions of the cards that went back, because the server refused them. Empty when the person moves another. */
+  readonly cardsBack: readonly number[];
   /** Who the person is, and what they can go back to. Null until the server answers, each time that they go home. */
   readonly me: Answer<Me> | null;
   readonly entering: Entering;
@@ -58,7 +64,8 @@ export interface GameSessionOptions extends Pick<ConnectionOptions, "io"> {
 const NOT_ENTERING: Entering = { status: "no" };
 
 /**
- * All that the screens know of the server. It decides nothing: it asks, and keeps the last that arrived.
+ * All that the screens know of the server. It decides nothing: it asks, and keeps the last that arrived. Only a card
+ * that the person moves doesn't wait for the server.
  * Works with React as `useSyncExternalStore(session.subscribe, session.getSnapshot)`.
  */
 export function createGameSession({ adapter, random = Math.random, fetch, io, onError }: GameSessionOptions) {
@@ -71,6 +78,7 @@ export function createGameSession({ adapter, random = Math.random, fetch, io, on
   };
   const requests = createRequests(fetch);
   const connection = createConnection({ report, io });
+  const cardMoves = createCardMoves();
   const homeCards = createHomeCards({
     adapter,
     random,
@@ -82,10 +90,16 @@ export function createGameSession({ adapter, random = Math.random, fetch, io, on
   /** Another one when the person goes home or away. The answers to the requests of before no longer matter. */
   let visit = {};
 
-  const { subscribe, getSnapshot, publish } = createPublisher(
-    (): SessionSnapshot => ({ ...connection.getSnapshot(), me, entering, homeCards: homeCards.cards }),
-  );
-  connection.subscribe(publish);
+  const { subscribe, getSnapshot, publish } = createPublisher((): SessionSnapshot => {
+    const watched = connection.getSnapshot();
+    const game = cardMoves.layOver(watched.game);
+    return { ...watched, game, cardsBack: cardMoves.back, me, entering, homeCards: homeCards.cards };
+  });
+  connection.subscribe(() => {
+    cardMoves.follow(connection.getSnapshot());
+    publish();
+  });
+  const canSend = () => connection.getSnapshot().connection === "connected";
 
   async function askMe(): Promise<void> {
     const current = visit;
@@ -105,6 +119,16 @@ export function createGameSession({ adapter, random = Math.random, fetch, io, on
     if (code === "invalid_request" || code === "not_watching") report({ code });
     // Then `closed` says it too.
     if (code === "game_not_found" || code === "room_not_found") connection.watchAgain();
+    return reply;
+  }
+
+  /** Shows the card at once, and puts it back if the server refuses it. */
+  async function moveCard(action: Extract<PlayerAction, { type: "setCard" }>): Promise<SendReply> {
+    const settle = cardMoves.add(action);
+    publish();
+    const reply = await send("act", { action });
+    settle(reply);
+    if (!reply.ok) publish();
     return reply;
   }
 
@@ -188,7 +212,9 @@ export function createGameSession({ adapter, random = Math.random, fetch, io, on
 
     /** With `sendAnyway`, only after `may_be_offensive`: the friend gets the text with a mark. */
     act: (action: PlayerAction, sendAnyway = false): Promise<SendReply> =>
-      send("act", sendAnyway ? { action, sendAnyway } : { action }),
+      action.type === "setCard" && canSend()
+        ? moveCard(action)
+        : send("act", sendAnyway ? { action, sendAnyway } : { action }),
 
     /** When the AI has stopped: asks it again, or goes on with the simple rival until the end. */
     chooseRival: (choice: "simple" | "tryAgain"): Promise<SendReply> => send("rivalChoice", { choice }),
@@ -214,8 +240,7 @@ export function createGameSession({ adapter, random = Math.random, fetch, io, on
      */
     async leaveRoom(this: void): Promise<SendReply> {
       const current = visit;
-      const canSend = connection.getSnapshot().connection === "connected";
-      const reply: SendReply = canSend ? await send("leave", {}) : { ok: true };
+      const reply: SendReply = canSend() ? await send("leave", {}) : { ok: true };
       if (visit === current && (reply.ok || reply.error.code === "room_not_found")) goHome();
       return reply;
     },

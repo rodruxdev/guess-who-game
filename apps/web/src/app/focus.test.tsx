@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { play } from "@whox-that/core/rival/testing";
-import { button, openGame, others, send, started } from "./testing";
+import { button, card, HIDDEN, MINE, openGame, others, positionOf, refused, send, started } from "./testing";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -76,6 +76,22 @@ describe("where the focus goes", () => {
     await server.show(play(started(), ["player", { type: "guess", character: id }]));
     await server.reply();
     expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
+  });
+
+  it.each([false, true])("isn't lost with the button of the last card, if a card goes back (small screen: %s)", async (small) => {
+    const [last, other, ...rest] = others;
+    const twoUp = play(
+      LOWERING,
+      ...[MINE, HIDDEN, ...rest].map(
+        ({ id }) => ["player", { type: "setCard", position: positionOf(LOWERING, id), down: true }] as const,
+      ),
+    );
+    const { user, server } = await openGame(twoUp, { small });
+    await user.click(await card(other!.name));
+    act(() => button(`Guess ${last!.name}`).focus());
+    await server.reply(refused("server_error"));
+    expect(screen.queryByRole("button", { name: `Guess ${last!.name}` })).toBeNull();
+    expect(button("End turn")).toHaveFocus();
   });
 
   it("leaves Close when the answer arrives in the chat of a small screen", async () => {

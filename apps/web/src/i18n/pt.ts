@@ -16,6 +16,8 @@ export const pt: Translation = {
     yours: "Suas cartas",
     cardUp: "{{name}}, em pé",
     cardDown: "{{name}}, abaixada",
+    backUp: "{{name}} está em pé de novo.",
+    backDown: "{{name}} está abaixada de novo.",
     rival: "Tabuleiro do rival: {{up}} de {{total}} cartas em pé",
     rival_friend: "Tabuleiro de {{friend}}: {{up}} de {{total}} cartas em pé",
     up: "Em pé",

@@ -41,6 +41,7 @@ const REJECTIONS: Record<RejectionCode, ErrorKey | null> = {
   not_ready: "error.movedOn",
   // Two quick clicks.
   already_chosen: null,
+  // The card is as the person wants it. The move before this one was refused.
   card_unchanged: null,
   // Their button is disabled.
   empty_message: null,

@@ -4,7 +4,7 @@ How the game is built and which patterns it uses. The [server](#server) runs eve
 
 ## The main idea
 
-The rules of the game don't know that a screen exists, and only the server applies them. The browser sends what the person does, and draws the game that comes back. It never receives the rival's character before the end.
+The rules of the game don't know that a screen exists, and only the server applies them. The browser sends what the person does, and draws the game that comes back. Only [a card that the person moves](#a-card-that-moves) is drawn before that. It never receives the rival's character before the end.
 In the browser, a layer called the **session** talks with the server, and the screens only talk with the session.
 
 ## Packages
@@ -109,9 +109,10 @@ Inside `session` and `app`, these files hold the main jobs:
 
 | File | Its job |
 |---|---|
-| `session/gameSession.ts` | Puts the next three together, and gives the screens one snapshot |
+| `session/gameSession.ts` | Puts the next four together, and gives the screens one snapshot |
 | `session/requests.ts` | Every HTTP request to the server |
 | `session/connection.ts` | The socket: watches a game or a room, and sends the actions |
+| `session/cardMoves.ts` | Shows a card that the person moves [before the server answers](#a-card-that-moves) |
 | `session/homeCards.ts` | The 24 cards that decorate the home screen, with their pictures |
 | `app/GameApp.tsx` | Puts the screens together |
 | `app/shown.ts` | Decides which screen to show, and notices what the friend does |
@@ -138,7 +139,8 @@ The snapshot of the session is all that the screens know. `place`, `connection`,
 |---|---|
 | `place` | The game or the room that is on the screen. Null on the home screen. |
 | `connection` | If something can be sent now: only when it is `connected` |
-| `game`, `room` | The last messages that arrived, complete. Against a rival, `room` is null. |
+| `game`, `room` | The last messages that arrived, complete. Against a rival, `room` is null. In `game`, the cards that the person has just moved are already in their place. |
+| `cardsBack` | The cards that went back, because the server refused them. A screen reader says it (`app/CardsBack.tsx`). |
 | `clock` | What the session needs to know [the time of the server](#the-countdowns) |
 | `closed` | Why the game can't go on here |
 | `me` | The answer of `GET /api/me`, such as the unfinished game or the room to go back to, and the AI games that are left. The session asks again each time that the person goes home. |
@@ -147,13 +149,29 @@ The snapshot of the session is all that the screens know. `place`, `connection`,
 
 **The browser decides nothing about the game.** It doesn't have the rules or the rival, it saves nothing, and it doesn't end a step. To know which buttons to show, `app/step.ts` reads the fields that the server has already worked out, such as `view.phase` and `view.toAct`.
 
-**A card moves when the server says it**, and not at the click. Each click is sent at once, so many cards can be on their way at the same time. The other buttons wait for the reply before they can send something else. Two quick clicks on the same card send the same action twice, and the refusal of the second one says nothing.
+**A card moves at the click**, and is [the only thing](#a-card-that-moves) that does. Everything else waits, because the server may refuse it for a reason that the page can't know. Its buttons wait for the reply before they can send something else.
 
 **Nothing that the person wrote is lost.** The field is only emptied when the server accepts the text, and if it still has the same one.
 
 **Leaving a game against a rival only closes the connection.** The message `leave` would lose the game. So "Leave" and closing the page send nothing, and the game waits in the server. [A room is different](#a-room-on-the-screens), because somebody else is there.
 
 **A failure never throws an error.** `requests.ts` and `connection.ts` check everything that arrives, and give a code. `unreachable` is the only one that the server doesn't have. It means that nobody answered, so the server may have done it or not. Then the session asks again for what there is, and the next `game` shows it.
+
+### A card that moves
+
+A person can move their cards at any moment of the game, and nobody else moves them. So the server almost never refuses it, and the page shows it at once. The page still applies no rule: it only shows what the person has asked for.
+
+`session/cardMoves.ts` has the cards that wait, and lays them over the last game of the server, which it never changes. The snapshot has the result. So the board, the number of cards up, the dialog to guess and a screen reader always say the same.
+
+| What arrives | What happens to the card |
+|---|---|
+| `ok` | It stays until a `game` has it too. One from before the card can still be on its way, and the card would jump. |
+| A `game` without the card | It stays, also if the turn has ended: the rules let a person move cards in any turn. |
+| A refusal | Only that card goes back, and the page says why. If the person moved it twice, the last time wins. |
+| Nothing, or the connection is lost | It stays until the server accepts [the connection](#when-the-connection-is-lost) again. The `game` that comes with it decides. |
+| The end, another game, or `closed` | Nothing waits any more |
+
+Each click is sent at once, so many cards can wait at the same time, and the server gets everything in the order of the person. The buttons don't wait for a card.
 
 ### When the connection is lost
 

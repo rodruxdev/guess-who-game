@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { play } from "@whox-that/core/rival/testing";
-import { button, card, GAME, HIDDEN, isBlocked, openGame, others, refused, started } from "./testing";
+import { button, card, GAME, HIDDEN, isBlocked, openGame, others, positionOf, refused, started } from "./testing";
 import { NOTICE_ID } from "./ui/SendButton";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -39,6 +39,22 @@ describe("without a connection", () => {
     expect(field()).toHaveValue("Is it bald?");
     await user.type(field(), "{Enter}");
     expect(server.actions()).toEqual([{ type: "ask", text: "Is it bald?" }]);
+  });
+
+  it("a card without a reply stays, and then goes back if the server doesn't have it", async () => {
+    const { user, server } = await openGame();
+    const [had, lost] = [others[0]!, others[1]!];
+    await user.click(await card(had.name));
+    await user.click(await card(lost.name));
+    await server.lose();
+    await server.open();
+    for (const { name } of [had, lost]) expect(await card(name)).toHaveAccessibleName(`${name}, down`);
+    const position = positionOf(started(), had.id);
+    await server.show(play(started(), ["player", { type: "setCard", position, down: true }]));
+    await server.reply();
+    expect(await card(had.name)).toHaveAccessibleName(`${had.name}, down`);
+    expect(await card(lost.name)).toHaveAccessibleName(`${lost.name}, up`);
+    expect(screen.getByText(/ again\.$/)).toHaveTextContent(`${lost.name} is up again.`);
   });
 
   it("a screen reader hears it once", async () => {
