@@ -91,7 +91,7 @@ Tasks of the same step touch different folders and run at the same time, except 
 
 ### Step 4: accounts
 
-- [ ] T14 | S6, S14, S23, S24 | worker | `players`: Better Auth, guests who sign in later, totals | after T9; fixing the warnings of its review
+- [x] T14 | S6, S14, S23, S24 | worker | `players`: Better Auth, guests who sign in later, totals | PR 38
 - [ ] T15 | S17, S19, S24 | worker | Limits for guests, accounts and the whole app | after T14
 
 ### Step 5: close
