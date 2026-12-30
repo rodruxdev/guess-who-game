@@ -1,12 +1,15 @@
 import { hkdfSync, randomInt } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createAvatarAdapter } from "@whox-that/core/characters";
+import type { Reply } from "@whox-that/core/protocol";
 import { createScriptedRival } from "@whox-that/core/rival";
-import { createModerator, createOpenAiRival } from "./ai";
+import { type AiCall, createModerator, createOpenAiRival, DEFAULT_MODEL } from "./ai";
 import { readConfig } from "./config";
 import { createArchive, createRedis } from "./data";
 import { createCards, createGames, type NewAi } from "./games";
 import { addAccounts, addGames, createApp, createPlaces } from "./http";
+import { createExporters, createMonitor } from "./monitoring";
 import { createAccounts, createEmailSender, createPlayers } from "./players";
 import { createAnswerReporter, createRecorder, createReporter } from "./records";
 import { createRooms, newCode } from "./rooms";
@@ -27,13 +30,24 @@ function configOrExit() {
 }
 
 const RANDOM_VALUES = 2 ** 32;
-/** The same place from the folder of this file, src, and from the one of the built server, dist. */
+/** The same places from the folder of this file, src, and from the one of the built server, dist. */
 const TABLES = fileURLToPath(new URL("../migrations", import.meta.url));
+const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
 
 const config = configOrExit();
-const redis = createRedis(config.redisUrl);
-const archive = createArchive({ url: config.databaseUrl, tables: TABLES });
-const app = createApp({ logLevel: config.logLevel, proxies: config.proxies, parts: { redis: redis.ping } });
+const exporters = config.monitoring && createExporters(config.monitoring.endpoint, config.monitoring.headers);
+const monitor = createMonitor({ exporters, version });
+const { count } = monitor;
+const redis = monitor.watch("redis", createRedis(config.redisUrl));
+const sqlite = createArchive({ url: config.databaseUrl, tables: TABLES });
+const archive = monitor.watch("sqlite", sqlite);
+const app = createApp({
+  logLevel: config.logLevel,
+  logTo: monitor.logTo,
+  proxies: config.proxies,
+  parts: { redis: redis.ping },
+  openRequest: monitor.request,
+});
 /** Another key from the same secret for each use, so one never tells anything about the others. */
 const keyFor = (use: string) => Buffer.from(hkdfSync("sha256", config.reportsKey, "", use, 32));
 const recorder = createRecorder({ outbox: redis.outbox, archive, now: Date.now, log: app.log });
@@ -43,44 +57,75 @@ const shared = {
   random: () => randomInt(RANDOM_VALUES) / RANDOM_VALUES,
   log: app.log,
 };
-const { deliver } = recorder;
+const deliver: typeof recorder.deliver = (entries) => {
+  count.finished(entries);
+  recorder.deliver(entries);
+};
+const countLost = (type: "game" | "room") => ({
+  save: (isSaved: boolean) => {
+    if (!isSaved) count.saveLost(type);
+  },
+});
+/** Only what went well. */
+const ifOk = (add: () => void) => (reply: Reply) => {
+  if (reply.ok) add();
+};
 /** All that uses OpenAI, or null without a key. */
 const openAi = config.openAiKey === null ? null : { apiKey: config.openAiKey, baseURL: config.openAiUrl };
 if (!openAi) app.log.warn("There is no OPENAI_API_KEY: nobody checks if a message is offensive, and the AI doesn't play");
 const adapter = createAvatarAdapter();
 const { name: series } = await adapter.loadSet();
-const newAi: NewAi | null = openAi && ((onCall) => createOpenAiRival({ ...openAi, series, onCall }));
+const newAi: NewAi | null =
+  openAi &&
+  ((onCall) => {
+    const countedCall = (call: AiCall) => {
+      count.aiCall(call);
+      onCall(call);
+    };
+    return monitor.watch("rival", createOpenAiRival({ ...openAi, series, onCall: countedCall }));
+  });
+if (newAi) count.aiStarts(DEFAULT_MODEL);
 /** In millionths of a dollar. */
 const aiDaily = Math.round(config.aiDailyUsd * 1_000_000);
+const budget = redis.budget(Date.now);
 const cards = createCards({ adapter, ...shared });
-const games = createGames({
-  store: redis.gameStore(app.log),
-  rival: createScriptedRival(),
-  ai: newAi,
-  budget: redis.budget(Date.now),
-  aiLimits: { newGames: aiDaily, calls: 2 * aiDaily },
-  cards,
-  deliver,
-  newReport: createAnswerReporter(config.reportsKey),
-  ...shared,
-});
-const rooms = createRooms({
-  store: redis.roomStore(app.log),
-  cards,
-  newCode,
-  mayBeOffensive: openAi ? createModerator({ ...openAi, log: app.log }) : () => Promise.resolve(false),
-  aliveAmong: redis.aliveAmong,
-  deliver,
-  newReport: createReporter(config.reportsKey),
-  ...shared,
-});
+const games = monitor.after(
+  createGames({
+    store: monitor.after(redis.gameStore(app.log), countLost("game")),
+    rival: monitor.watch("rival", createScriptedRival()),
+    ai: newAi,
+    budget,
+    aiLimits: { newGames: aiDaily, calls: 2 * aiDaily },
+    cards,
+    deliver,
+    newReport: createAnswerReporter(config.reportsKey),
+    ...shared,
+  }),
+  { start: (_id, _personId, { opponent = "simple" }) => count.gameStarted(opponent) },
+);
+const rooms = monitor.after(
+  createRooms({
+    store: monitor.after(redis.roomStore(app.log), countLost("room")),
+    cards,
+    newCode,
+    mayBeOffensive: monitor.moderator((fetch) =>
+      openAi ? createModerator({ ...openAi, log: app.log, fetch }) : () => Promise.resolve(false),
+    ),
+    aliveAmong: redis.aliveAmong,
+    deliver,
+    newReport: createReporter(config.reportsKey),
+    ...shared,
+  }),
+  { create: count.roomCreated, join: ifOk(count.roomJoined), start: ifOk(() => count.gameStarted("friend")) },
+);
 const places = createPlaces({ games, rooms });
 const { publicUrl, google, github, email } = config;
 /** Null if there is no way to sign in, and then everyone is a guest. */
 const accounts =
   google || github || email
     ? createAccounts({
-        database: archive.accounts,
+        // Without measuring it: Better Auth looks inside of this object.
+        database: sqlite.accounts,
         publicUrl,
         secret: keyFor("accounts").toString("base64"),
         google,
@@ -105,6 +150,12 @@ const sockets = createSockets({
   // Unlike the date, nobody can move it back, and then a person would wait for too long.
   now: () => performance.now(),
   log: app.log,
+  measure: monitor.message,
+});
+monitor.observe({
+  connections: sockets.count,
+  outbox: redis.outbox.count,
+  ...(newAi && aiDaily > 0 && { aiBudget: async () => (await budget.spent()) / aiDaily }),
 });
 
 const stop = createStop(
@@ -115,6 +166,8 @@ const stop = createStop(
     // After the last thing that can end a game. The recorder still needs Redis.
     atMost(1_000, () => recorder.stop().then(redis.close)),
     archive.close,
+    // What the steps before have written also goes.
+    monitor.stop,
   ],
   app.log,
   (code) => process.exit(code),
@@ -128,6 +181,7 @@ rooms.run();
 recorder.run();
 try {
   await app.listen({ host: config.host, port: config.port });
+  app.log.info({ port: config.port }, "The server is listening");
 } catch (error) {
   fail(`The server can't listen on HOST and PORT (${(error as { code?: string }).code}).`);
 }

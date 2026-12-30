@@ -128,6 +128,14 @@ describe("the logs of the requests", () => {
     expectNothingPrivate(lines);
   });
 
+  it("don't have the address where the server listens", async () => {
+    const { app, lines } = start();
+
+    await app.listen({ host: "127.0.0.1", port: 0 });
+
+    expect(lines.join("")).not.toContain("127.0.0.1");
+  });
+
   it("don't have what arrives in a request that isn't HTTP", async () => {
     const { app, lines, logs } = start();
     await app.listen({ host: "127.0.0.1", port: 0 });

@@ -1,3 +1,4 @@
+import { validateHeaderName, validateHeaderValue } from "node:http";
 import { z } from "zod";
 
 const LOG_LEVELS = ["fatal", "error", "warn", "info", "debug", "trace", "silent"] as const;
@@ -28,6 +29,29 @@ function isDatabaseUrl(text: string) {
     return /^(libsql|https):$/.test(protocol) && hostname !== "";
   } catch {
     return false;
+  }
+}
+
+const isMonitoringUrl = (text: string) =>
+  URL.canParse(text) && /^https?:$/.test(new URL(text).protocol) && !/[?#]/.test(text);
+
+/** Such as "Authorization=Basic%20abc", with a comma between two of them. Null if one of them can't be sent. */
+function headersIn(text: string): Record<string, string> | null {
+  try {
+    const pairs = text
+      .split(",")
+      .filter((pair) => pair.trim() !== "")
+      .map((pair): [string, string] => {
+        const [name = "", ...value] = pair.split("=");
+        return [name.trim(), decodeURIComponent(value.join("=").trim())];
+      });
+    for (const [name, value] of pairs) {
+      validateHeaderName(name);
+      validateHeaderValue(name, value);
+    }
+    return pairs.every(([, value]) => value !== "") ? Object.fromEntries(pairs) : null;
+  } catch {
+    return null;
   }
 }
 
@@ -118,6 +142,17 @@ const variablesSchema = z.object({
   GITHUB_CLIENT_SECRET: optionalText(),
   EMAIL_URL: optional(isEmailUrl, "must be an address, such as smtps://user:password@smtp.example"),
   EMAIL_FROM: optional(isSender, "must be an email address, such as game@example.com"),
+  // The standard names, as Grafana gives them. The first one can also be empty, for the same reason as the key.
+  OTEL_EXPORTER_OTLP_ENDPOINT: z
+    .string()
+    .trim()
+    .refine((text) => text === "" || isMonitoringUrl(text), "must be an address, such as https://otlp.example/otlp")
+    .default(""),
+  OTEL_EXPORTER_OTLP_HEADERS: z
+    .string()
+    .refine((text) => headersIn(text) !== null, "must be headers, such as Authorization=Basic%20abc")
+    .transform((text) => headersIn(text) ?? {})
+    .default({}),
 });
 
 const environmentSchema = variablesSchema.superRefine((variables, context) => {
@@ -126,6 +161,11 @@ const environmentSchema = variablesSchema.superRefine((variables, context) => {
     if (missing.length !== 1) continue;
     const other = pair.find((name) => name !== missing[0]);
     context.addIssue({ code: "custom", path: missing, message: `must be there too, because ${other} is there` });
+  }
+  const { OTEL_EXPORTER_OTLP_ENDPOINT: endpoint, OTEL_EXPORTER_OTLP_HEADERS: headers } = variables;
+  if (endpoint.startsWith("http:") && Object.keys(headers).length > 0) {
+    const message = "must start with https:, because the headers are a secret";
+    context.addIssue({ code: "custom", path: ["OTEL_EXPORTER_OTLP_ENDPOINT"], message });
   }
 });
 
@@ -140,6 +180,7 @@ export function readConfig(environment: Record<string, string | undefined>) {
     throw new Error(result.error.issues.map(({ path, message }) => `${path.join(".")} ${message}.`).join("\n"));
   }
   const { PORT, HOST, REDIS_URL, LOG_LEVEL, DATABASE_URL, REPORTS_KEY, PROXIES, ...others } = result.data;
+  const { OTEL_EXPORTER_OTLP_ENDPOINT: endpoint, OTEL_EXPORTER_OTLP_HEADERS: headers } = others;
   return {
     port: PORT,
     host: HOST,
@@ -159,5 +200,6 @@ export function readConfig(environment: Record<string, string | undefined>) {
     github: appOf(others.GITHUB_CLIENT_ID, others.GITHUB_CLIENT_SECRET),
     email:
       others.EMAIL_URL !== null && others.EMAIL_FROM !== null ? { url: others.EMAIL_URL, from: others.EMAIL_FROM } : null,
+    monitoring: endpoint === "" ? null : { endpoint, headers },
   };
 }

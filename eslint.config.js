@@ -122,8 +122,13 @@ const ONLY_THE_ADAPTER = {
   regex: "^(better-auth(?!/adapters/drizzle$)|@better-auth|nodemailer)(/|$)",
   message: PLAYERS_MESSAGE,
 };
+const ONLY_IN_MONITORING = {
+  regex: "^@opentelemetry/",
+  message: "Only monitoring knows OpenTelemetry: measure from main.ts, or export what you need from its index.",
+};
 /** Each library belongs to one folder of the server. */
-const LIBRARIES = [ONLY_IN_DATA, ONLY_IN_SOCKETS, ONLY_IN_AI, ONLY_IN_PLAYERS];
+const LIBRARIES = [ONLY_IN_DATA, ONLY_IN_SOCKETS, ONLY_IN_AI, ONLY_IN_PLAYERS, ONLY_IN_MONITORING];
+const librariesBut = (own) => LIBRARIES.filter((library) => library !== own);
 const RECORDS_ALONE =
   "The records only import the core, zod and node: modules. Describe what you need in an interface, and pass it from main.ts.";
 const GAMES_ALONE =
@@ -197,10 +202,11 @@ const borders = [
     ]),
   },
   serverBorder("src/*", LIBRARIES),
-  serverBorder("src/data", [ONLY_IN_SOCKETS, ONLY_IN_AI, ONLY_THE_ADAPTER]),
-  serverBorder("src/sockets", [ONLY_IN_DATA, ONLY_IN_AI, ONLY_IN_PLAYERS]),
-  serverBorder("src/ai", [ONLY_IN_DATA, ONLY_IN_SOCKETS, ONLY_IN_PLAYERS]),
-  serverBorder("src/players", [ONLY_IN_DATA, ONLY_IN_SOCKETS, ONLY_IN_AI]),
+  serverBorder("src/data", [ONLY_IN_SOCKETS, ONLY_IN_AI, ONLY_THE_ADAPTER, ONLY_IN_MONITORING]),
+  serverBorder("src/sockets", librariesBut(ONLY_IN_SOCKETS)),
+  serverBorder("src/ai", librariesBut(ONLY_IN_AI)),
+  serverBorder("src/monitoring", librariesBut(ONLY_IN_MONITORING)),
+  serverBorder("src/players", librariesBut(ONLY_IN_PLAYERS)),
   aloneBorder("records", [], RECORDS_ALONE, ["zod"]),
   aloneBorder("games", ["records"], GAMES_ALONE),
   aloneBorder("rooms", ["games", "records"], ROOMS_ALONE),

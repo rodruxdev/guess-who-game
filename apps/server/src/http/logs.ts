@@ -2,7 +2,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import { LogController } from "fastify";
 
 /** The pattern, such as /api/rooms/:code, because the real address may have the code of a private room. */
-const routeOf = (request: FastifyRequest) => request.routeOptions.url ?? "unknown";
+export const routeOf = (request: FastifyRequest) => request.routeOptions.url ?? "unknown";
 
 /** The lines of the stack right after the text of the error. None if the stack doesn't start with that text. */
 function placesOf({ message, stack = "" }: Error) {
@@ -31,6 +31,8 @@ export function logFailure(error: Error, request: FastifyRequest) {
 export class PrivateLogs extends LogController {
   override incomingRequest() {}
   override routeNotFound() {}
+  /** It has all the addresses of the computer. main.ts writes another line. */
+  override serverListening() {}
 
   override requestCompleted(_error: unknown, request: FastifyRequest, reply: FastifyReply) {
     const route = routeOf(request);

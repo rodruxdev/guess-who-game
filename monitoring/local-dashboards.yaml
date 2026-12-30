@@ -1,0 +1,10 @@
+# Only for the local Grafana of compose.yaml: where it finds dashboard.json.
+apiVersion: 1
+
+providers:
+  - name: whox-that
+    # The same folder as the alerts.
+    folder: whox-that
+    type: file
+    options:
+      path: /otel-lgtm/grafana/conf/provisioning/dashboards/whox-that

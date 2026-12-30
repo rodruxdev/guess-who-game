@@ -4,7 +4,7 @@
 
 The server runs every game. It keeps both hidden characters, checks every action and sends each person only what they may see. The rules are the ones the frontend already uses.
 
-Already built, and described in [architecture.md](architecture.md#server): complete games against the AI and the simple rival, the budget of the AI, friend rooms with call mode and rematches, the sockets, Redis, guests, accounts and their totals, several servers at the same time, finished games and reports in SQLite, the check of offensive messages and links, and the limits.
+Already built, and described in [architecture.md](architecture.md#server): complete games against the AI and the simple rival, the budget of the AI, friend rooms with call mode and rematches, the sockets, Redis, guests, accounts and their totals, several servers at the same time, finished games and reports in SQLite, the check of offensive messages and links, the limits, and the monitoring.
 
 The [brief](release-1-brief.md) says what the game does. The [task document](../odd/tasks/backend-mvp.md) says who builds each part and in what order.
 
@@ -38,11 +38,7 @@ graph TD
 
 `web` and `server` never import each other. Lint enforces it, along with the borders that exist today.
 
-### Folders of the server that are missing
-
-| Folder | Its job |
-|---|---|
-| `monitoring` | OpenTelemetry setup and the list of numbers we record |
+### What the folders of the server still need
 
 `players` needs the AI games of each day, with their table in `data`. As today, each folder receives interfaces (such as `Archive`), and `main.ts` picks the real pieces.
 
@@ -109,20 +105,11 @@ The first run of the evals is the baseline. The owner then decides which result 
 
 ## Monitoring
 
-| Area | Numbers |
-|---|---|
-| Server | Requests, errors, response time, memory, open connections |
-| Games | Started, finished and left, by mode; time per action; conflicts while saving |
-| AI | Calls, failures, time, tokens, cost of the day, blocked answers |
-| Services | Response time and errors of Redis, SQLite and OpenAI |
+It [is built](architecture.md#monitoring), and also the numbers of the AI. The server only has to give them when it uses the AI: each call, and how much of today's money is spent.
 
 Grafana keeps 14 days and shows how things work now. SQLite has what we compare months later, such as two versions of the prompt.
 
-Alerts go by email: the server is down, errors rise, the AI fails, or the daily AI budget is almost gone.
-
-Logs, traces and numbers never have messages, nicknames, room codes, cookies, emails or characters. A test plays a game with known words and searches for them in everything the server sends.
-
 ## Run it on a computer
 
-The [README](../README.md#everything-with-docker) explains it. Still missing: a screen that uses the server, and a local Grafana, optional and off by default.
+The [README](../README.md#everything-with-docker) explains it. Still missing: a screen that uses the server.
 

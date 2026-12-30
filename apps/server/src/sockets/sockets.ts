@@ -34,6 +34,8 @@ export interface SocketsOptions {
   /** In milliseconds, to know how long ago a message arrived. */
   readonly now: () => number;
   readonly log: { error(details: object, message: string): void };
+  /** Goes around each answer to measure it, and gives the same reply. An unknown message has the name "unknown". */
+  readonly measure?: (name: string, answer: () => Promise<Reply>) => Promise<Reply>;
 }
 
 /** One person in one browser. */
@@ -75,6 +77,7 @@ function parts(sent: readonly unknown[]) {
 /** Socket.IO on the same port as the app. It keeps who is connected here, and what they watch. */
 export function createSockets(options: SocketsOptions) {
   const { server, serverId, games, rooms, players, announcements, now, log } = options;
+  const { measure = (_name, answer) => answer() } = options;
   const personRates = createPersonRates(now);
   const connections = new Set<Connection>();
   /** The closed ones, until their rooms know it. */
@@ -84,6 +87,11 @@ export function createSockets(options: SocketsOptions) {
   /** The work must not fail. */
   function inOrder(connection: Connection, work: () => Promise<void>): void {
     connection.answered = connection.answered.then(work);
+  }
+
+  /** Without waiting for the messages before it. */
+  function answerNow(name: string, answer: Reply, reply: (reply: Reply) => void): void {
+    void measure(name, () => Promise.resolve(answer)).then(reply);
   }
 
   const nameOf = ({ socket }: Connection) => `${serverId}/${socket.id}`;
@@ -233,10 +241,10 @@ export function createSockets(options: SocketsOptions) {
       };
       (socket as Socket).on(name, (...sent: unknown[]) => {
         const { data, reply } = parts(sent);
-        if (connection.waiting === MAX_WAITING || !connection.fits()) return reply(tooMany());
+        if (connection.waiting === MAX_WAITING || !connection.fits()) return answerNow(name, tooMany(), reply);
         connection.waiting++;
         inOrder(connection, async () => {
-          const answered = await answer(data);
+          const answered = await measure(name, () => answer(data));
           connection.waiting--;
           reply(answered);
         });
@@ -300,7 +308,7 @@ export function createSockets(options: SocketsOptions) {
     );
     (socket as Socket).onAny((name: string, ...sent: unknown[]) => {
       if (Object.hasOwn(toServerSchemas, name)) return;
-      parts(sent).reply(connection.fits() ? failed("invalid_request") : tooMany());
+      answerNow("unknown", connection.fits() ? failed("invalid_request") : tooMany(), parts(sent).reply);
     });
   }
 
@@ -370,6 +378,9 @@ export function createSockets(options: SocketsOptions) {
   });
 
   return {
+    /** How many are open here now. */
+    count: () => connections.size,
+
     /**
      * Cuts the connections, so the browsers go to another server. Waits until what they sent is saved, and
      * their rooms know that they are away.
