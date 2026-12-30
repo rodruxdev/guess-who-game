@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { createAvatarAdapter } from "@whox-that/core/characters";
 import type { Reply } from "@whox-that/core/protocol";
 import { createScriptedRival } from "@whox-that/core/rival";
-import { type AiCall, createModerator, createOpenAiRival } from "./ai";
+import { type AiCall, createModerator, createOpenAiRival, DEFAULT_MODEL } from "./ai";
 import { readConfig } from "./config";
 import { createArchive, createRedis } from "./data";
 import { createCards, createGames, type NewAi } from "./games";
@@ -82,6 +82,7 @@ const newAi: NewAi | null =
     };
     return monitor.watch("rival", createOpenAiRival({ ...openAi, series, onCall: countedCall }));
   });
+if (newAi) count.aiStarts(DEFAULT_MODEL);
 /** In millionths of a dollar. */
 const aiDaily = Math.round(config.aiDailyUsd * 1_000_000);
 const budget = redis.budget(Date.now);

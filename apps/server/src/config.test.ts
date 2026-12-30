@@ -72,6 +72,14 @@ describe("readConfig", () => {
     });
   });
 
+  it("doesn't send the secret of the monitoring without encryption", () => {
+    const address = { OTEL_EXPORTER_OTLP_ENDPOINT: "http://otlp.example" };
+    expect(messageFor(address)).toBeUndefined();
+    expect(messageFor({ ...address, OTEL_EXPORTER_OTLP_HEADERS: "Authorization=secret" })).toBe(
+      "OTEL_EXPORTER_OTLP_ENDPOINT must start with https:, because the headers are a secret.",
+    );
+  });
+
   it("takes an empty key of OpenAI as none", () => {
     for (const key of ["", " "]) expect(readConfig({ ...REQUIRED, OPENAI_API_KEY: key }).openAiKey).toBeNull();
   });

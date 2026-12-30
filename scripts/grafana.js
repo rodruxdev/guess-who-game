@@ -10,8 +10,9 @@ import { readFile } from "node:fs/promises";
 const FOLDER = "whox-that";
 
 const { GRAFANA_URL = "", GRAFANA_TOKEN } = process.env;
-if (!URL.canParse(GRAFANA_URL) || !GRAFANA_TOKEN) {
-  console.error("GRAFANA_URL and GRAFANA_TOKEN are missing. README.md says where they come from.");
+// The token is a secret, so it only goes to an address with encryption.
+if (!URL.canParse(GRAFANA_URL) || new URL(GRAFANA_URL).protocol !== "https:" || !GRAFANA_TOKEN) {
+  console.error("GRAFANA_URL, which starts with https:, or GRAFANA_TOKEN is missing. README.md says where they come from.");
   process.exit(1);
 }
 

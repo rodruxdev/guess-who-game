@@ -31,7 +31,19 @@ const REASONS = Object.keys({
   reported: true,
 } satisfies Record<EndReason, true>);
 
+const JOBS = Object.keys({ answer: true, playTurn: true, findMismatches: true } satisfies Record<AiCall["job"], true>);
+
 const LOOP_CHECK_MS = 20;
+/** A reading that takes longer has failed. Without this, one that hangs would hold back all the numbers. */
+const READING_MS = 2_000;
+
+async function inTime(reading: number | Promise<number>): Promise<number> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error("The reading takes too long")), READING_MS);
+  });
+  return Promise.race([reading, late]).finally(() => clearTimeout(timer));
+}
 
 /** What is read once a minute, right before it is sent. If a reading fails, the others are sent. */
 export interface Readings {
@@ -99,7 +111,7 @@ export function createNumbers(meter: Meter) {
   }
 
   function gauge(name: string, options: MetricOptions, read: () => number | Promise<number>): void {
-    meter.createObservableGauge(name, options).addCallback(async (result) => result.observe(await read()));
+    meter.createObservableGauge(name, options).addCallback(async (result) => result.observe(await inTime(read())));
   }
 
   return {
@@ -122,6 +134,15 @@ export function createNumbers(meter: Meter) {
     roomJoined: () => joined.add(1),
     saveLost: (type: "game" | "room") => lost.add(1, { type }),
     textChecked: (result: "fine" | "flagged" | "not_checked") => texts.add(1, { result }),
+    /** Once, if the AI can play. For the same reason as the zeros above. */
+    aiStarts(model: string): void {
+      for (const ai_job of JOBS) {
+        const labels = { ai_job, model };
+        aiCalls.add(0, { ...labels, result: "ok" });
+        aiCost.add(0, labels);
+        for (const kind of ["input", "cached", "cache_writes", "output"]) aiTokens.add(0, { ...labels, kind });
+      }
+    },
     /** One request of the AI that plays. "job" is already the name of something else in Grafana. */
     aiCall({ job, model, result, ms, tokens, costUsd, mostUsd }: AiCall): void {
       const labels = { ai_job: job, model };

@@ -110,9 +110,15 @@ const environmentSchema = z.object({
     .default({}),
 });
 
+const configSchema = environmentSchema.refine(
+  ({ OTEL_EXPORTER_OTLP_ENDPOINT: endpoint, OTEL_EXPORTER_OTLP_HEADERS: headers }) =>
+    !endpoint.startsWith("http:") || Object.keys(headers).length === 0,
+  { path: ["OTEL_EXPORTER_OTLP_ENDPOINT"], message: "must start with https:, because the headers are a secret" },
+);
+
 /** Fails with the names of the wrong variables. Never with their values, because some are secrets. */
 export function readConfig(environment: Record<string, string | undefined>) {
-  const result = environmentSchema.safeParse(environment);
+  const result = configSchema.safeParse(environment);
   if (!result.success) {
     throw new Error(result.error.issues.map(({ path, message }) => `${path.join(".")} ${message}.`).join("\n"));
   }

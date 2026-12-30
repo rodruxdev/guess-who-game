@@ -494,7 +494,7 @@ Here the slow part is OpenAI. A request, a message and each call to the rival ar
 | Many answers fail | More than 5% end with `server_error`, for 10 minutes |
 | Redis or SQLite fails | Its calls fail, for 5 minutes |
 | Finished games don't get to SQLite | Something waits in the outbox for more than 15 minutes |
-| OpenAI fails | More than half of its calls, in 15 minutes |
+| OpenAI fails | More than half of its calls in 15 minutes, and at least 3 |
 | The AI money of today is almost gone | More than 80% is spent |
 
 To change a number, change `numbers.ts` and the files that use it. A test fails if a chart or an alert uses a number that doesn't exist. In Grafana, `whox.games.started` is `whox_games_started_total`: dots are `_`, what only grows ends in `_total`, and a unit goes at the end, such as `_seconds`.

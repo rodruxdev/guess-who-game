@@ -166,7 +166,7 @@
                 "refId": "A",
                 "instant": true,
                 "range": false,
-                "expr": "100 * sum(increase(whox_calls_total{service=\"openai\", result=\"failed\"}[15m])) / sum(increase(whox_calls_total{service=\"openai\"}[15m]))"
+                "expr": "100 * sum(increase(whox_calls_total{service=\"openai\", result=\"failed\"}[15m])) / sum(increase(whox_calls_total{service=\"openai\"}[15m])) and sum(increase(whox_calls_total{service=\"openai\", result=\"failed\"}[15m])) > 2"
               }
             },
             {

@@ -59,14 +59,18 @@ describe("the numbers", () => {
   it("of the AI have each token once, and the most that a call can cost when nobody knows it", async () => {
     const { monitor, valueOf } = newMonitor();
 
+    monitor.count.aiStarts("gpt-6-luna");
     monitor.count.aiCall(CALL);
     monitor.count.aiCall({ ...CALL, result: "timeout", tokens: null, costUsd: null });
     await monitor.stop();
 
     const kinds = ["input", "cached", "cache_writes", "output"];
-    expect(kinds.map((kind) => valueOf("whox.ai.tokens", { kind }))).toEqual([30, 60, 10, 5]);
+    const tokensOf = (ai_job: string) => kinds.map((kind) => valueOf("whox.ai.tokens", { ai_job, kind }));
+    expect(tokensOf("answer")).toEqual([30, 60, 10, 5]);
+    expect(tokensOf("playTurn")).toEqual([0, 0, 0, 0]);
     expect(valueOf("whox.ai.cost_usd", { ai_job: "answer", model: "gpt-6-luna" })).toBe(2.25);
-    expect(["ok", "timeout"].map((result) => valueOf("whox.ai.calls", { result }))).toEqual([1, 1]);
+    const callsWith = (result: string) => valueOf("whox.ai.calls", { ai_job: "answer", result });
+    expect([callsWith("ok"), callsWith("timeout")]).toEqual([1, 1]);
     const failed = { service: "openai", operation: "answer", result: "failed" };
     expect(valueOf("whox.calls", failed)).toBe(1);
   });
@@ -81,6 +85,18 @@ describe("the numbers", () => {
     expect(valueOf("whox.outbox.entries")).toBeUndefined();
     expect(valueOf("whox.memory")).toBeGreaterThan(1_000_000);
     expect(valueOf("whox.event_loop.delay")).toBeGreaterThanOrEqual(0);
+  });
+
+  it("don't wait for a reading that never ends", async () => {
+    vi.useFakeTimers();
+    const { monitor, valueOf } = newMonitor();
+    monitor.observe({ connections: () => 7, outbox: () => new Promise(() => undefined) });
+
+    await vi.advanceTimersByTimeAsync(63_000);
+
+    expect(valueOf("whox.connections")).toBe(7);
+    vi.useRealTimers();
+    await monitor.stop();
   });
 });
 
