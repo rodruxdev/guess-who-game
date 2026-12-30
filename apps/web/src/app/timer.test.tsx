@@ -160,7 +160,7 @@ describe("a missed turn", () => {
   });
 
   it("is heard on a small screen while the chat is closed, and not again after reading it there", async () => {
-    const spoken = () => screen.queryAllByText("Your time is over.").filter((element) => !element.closest("[role=log]"));
+    const spoken = () => screen.queryAllByText("Your time is over.").filter((element) => !element.closest("[role=log], [aria-hidden]"));
     const { user, server } = await openRoom(PLAYING, MY_TURN, { small: true, game: { messages } });
     await server.showRoom(PLAYING, timeOver(MY_TURN), { messages: [...messages, turn("rival")] });
     expect(spoken()).toHaveLength(1);
@@ -169,6 +169,58 @@ describe("a missed turn", () => {
     expect(spoken()).toHaveLength(0);
     await user.click(button("Close"));
     expect(spoken()).toHaveLength(0);
+  });
+
+  describe("for the eyes, on a small screen", () => {
+    /** Next to the turn. A screen reader hears it from another place. */
+    const seen = () =>
+      screen.queryAllByText(/time is over/).find((one) => one.ariaHidden === "true" && !one.closest("[inert]"));
+    async function openLate(state = MY_TURN) {
+      const app = await openRoom(PLAYING, state, { small: true });
+      await app.server.showRoom(PLAYING, timeOver(state));
+      return app;
+    }
+
+    it("takes the place of the step for some seconds", async () => {
+      const { server } = await openLate();
+      expect(seen()).toHaveTextContent("Your time is over.");
+      expect(seen()!.closest("[role=status]")).toHaveTextContent("Ana's turn");
+      const step = () => screen.getAllByText("Ana is choosing what to do.").find((one) => !one.closest("[inert]"));
+      expect(step()).toHaveClass("sr-only");
+      // The friend moves a card, and the time doesn't start again.
+      wait(5_000);
+      await server.showRoom(PLAYING, play(timeOver(MY_TURN), ["rival", { type: "setCard", position: 0, down: true }]));
+      expect(seen()).toBeDefined();
+      wait(4_000);
+      expect(seen()).toBeUndefined();
+      expect(step()).not.toHaveClass("sr-only");
+    });
+
+    it("is also shown when it is the time of the friend", async () => {
+      await openLate(I_ASKED);
+      expect(seen()).toHaveTextContent("Ana's time is over.");
+    });
+
+    it("goes away with the next action", async () => {
+      const { user } = await openLate(THEIR_TURN);
+      expect(seen()).toBeDefined();
+      await user.click(button("End turn"));
+      expect(seen()).toBeUndefined();
+    });
+
+    it("isn't shown again after opening the chat", async () => {
+      const { user } = await openLate();
+      await user.click(button("Open the chat"));
+      expect(seen()).toBeUndefined();
+      await user.click(button("Close"));
+      expect(seen()).toBeUndefined();
+    });
+
+    it("isn't needed next to the open chat of a large screen", async () => {
+      const { server } = await openRoom(PLAYING, MY_TURN);
+      await server.showRoom(PLAYING, timeOver(MY_TURN));
+      expect(seen()).toBeUndefined();
+    });
   });
 
   it("refuses what arrives too late, and keeps the text", async () => {

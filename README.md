@@ -9,15 +9,15 @@ The board is a 3D scene drawn for this game. It works on desktop and phones, in 
 - A full game against an **AI**: questions, answers, guesses, surrender, draws and rematches. It needs a server with a [key of OpenAI](#the-server), and each person has a limit of games. You can report an answer that is wrong.
 - The same against the **simple rival**, without a limit. It follows a script and isn't an AI, so it only understands questions about looks, home, abilities and similar facts. If the AI stops in the middle of a game, the simple rival can go on.
 - A game with a **friend**, in a room with a code or a link. The chat has the language that you choose, and each step can have a limit of 1, 2 or 5 minutes. If you talk on a call, you can play without the chat and without turns. If your friend goes away, you can wait or claim the win, and after the end you can play again.
+- If a message to a friend may be offensive, you get a warning first. If you send it anyway, your friend gets an alert, and can leave and report you. The check needs the key of OpenAI too.
 - The server runs the game, so nobody can find the rival's character in the browser. An unfinished game waits there for 24 hours, and a lost connection comes back by itself.
 - Without WebGL, a flat board replaces the 3D scene. Without pictures, the cards show names.
 
 ## Coming soon
 
-- The warning before an offensive message, and reporting a friend
 - Signing in. Its button only explains that it is not ready.
 
-The server can already do all of this, but the web app has no screens for it yet. [`docs/frontend-integration.md`](docs/frontend-integration.md) has the steps that are missing. See also the [brief](docs/release-1-brief.md) and the [backend design](docs/backend-design.md).
+The server can already do it, but the web app has no screens for it yet. [`docs/frontend-integration.md`](docs/frontend-integration.md) has the steps that are missing. See also the [brief](docs/release-1-brief.md) and the [backend design](docs/backend-design.md).
 
 ## Run it
 
@@ -105,7 +105,7 @@ Without these variables, everyone plays as a guest. Each way to sign in needs it
 
 ### Play in a terminal
 
-Some parts of the server have no screens yet, so there is a small client to try them. It is only a tool for development. With the server running, use one terminal for each person:
+There is also a small client for the terminal, to try the server without a browser. It is only a tool for development. With the server running, use one terminal for each person:
 
 ```sh
 npm run play

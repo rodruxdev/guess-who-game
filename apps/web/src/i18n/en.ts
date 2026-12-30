@@ -268,7 +268,6 @@ export const en = {
     noRoom: "There is no open room with this code. Check it with your friend.",
     roomFull: "This room is full.",
     nickname: "Choose another nickname. This one may be offensive or has a link.",
-    offensive: "This message may be offensive. Write it in another way.",
     link: "Messages can't have links.",
     notAdmin: "Only the person who runs the room can start the game.",
     friendBack: "Your friend is back.",
@@ -336,6 +335,16 @@ export const en = {
     confirm: "Leave",
     stay: "Keep playing",
   },
+  /** Only with a friend. OpenAI says that a message may be offensive. */
+  warning: {
+    title: "This message may be offensive",
+    text: "You can change it, or send it anyway. {{friend}} will see a warning.",
+    change: "Change it",
+    send: "Send it anyway",
+    /** Under the message, for who receives it and for who wrote it. */
+    alert: "This may be offensive. If you want, you can leave and report it.",
+    sent: "Sent with a warning",
+  },
   report: {
     button: "Report",
     name: "Report the answer \"{{answer}}\" to \"{{question}}\"",
@@ -346,6 +355,25 @@ export const en = {
     thanks: "Thank you",
     sent: "We have your report.",
     tooLate: "This game was already deleted, so its answers can't be reported.",
+  },
+  /** Of the friend, not of an answer. */
+  reportFriend: {
+    leave: "Leave and report",
+    leaveTitle: "Leave and report {{friend}}?",
+    ends: "The game ends and nobody wins.",
+    text: "We can read what {{friend}} wrote in this game.",
+    /** In a game on a call. */
+    call: "We don't hear your call, so we don't know what {{friend}} said.",
+    reason: "Reason (optional)",
+    offensive: "Offensive messages",
+    unfair: "Doesn't play fair",
+    noReason: "I'd rather not say",
+    thanks: "Thank you, we have your report.",
+    /** After the end. */
+    button: "Report {{friend}}",
+    title: "Report {{friend}}?",
+    confirm: "Report",
+    done: "Reported",
   },
   chat: {
     yourTurn: "Your turn starts.",
@@ -381,6 +409,8 @@ export const en = {
     win: "You win",
     lose: "You lose",
     draw: "It's a draw",
+    /** After a report. Neither text says it, because who was reported reads them too. */
+    over: "The game is over",
     rivalCharacter: "The rival's character",
     rivalCharacter_friend: "{{friend}}'s character",
     notChosen: "Not chosen",
@@ -424,7 +454,7 @@ export const en = {
       drawUnknownRival_friend: "{{friend}} answered \"I don't know\" {{times}} times.",
       drawNoCards: "The rival didn't lower any cards for {{turns}} of its turns in a row.",
       drawMessages: "The chat reached its limit of {{count}} messages.",
-      reported: "One player left the game and reported the other, so nobody wins.",
+      reported: "It ended without a winner.",
     },
   },
 };

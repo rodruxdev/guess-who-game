@@ -20,7 +20,8 @@ const ERRORS: Record<Exclude<ErrorCode, "rejected"> | RequestFailure, ErrorKey |
   too_many_requests: "error.tooManyTries",
   server_full: "error.full",
   server_error: "error.server",
-  may_be_offensive: "error.offensive",
+  // Its dialog says it.
+  may_be_offensive: null,
   link_not_allowed: "error.link",
   too_many_messages: "error.tooFast",
   // The connection says it to the server again.

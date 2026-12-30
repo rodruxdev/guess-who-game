@@ -172,13 +172,11 @@ describe("the cards that the friend moves", () => {
 });
 
 describe("a message for a friend", () => {
-  it.each([
-    [refused("may_be_offensive"), "This message may be offensive. Write it in another way."],
-    [refused("link_not_allowed"), "Messages can't have links."],
-  ])("keeps the text when it is refused: %j", async (reply, text) => {
+  it("keeps the text when it has a link", async () => {
+    const text = "Messages can't have links.";
     const { user, server } = await openGame(MY_TURN);
     await send(user, "Your question", "See x.com");
-    await server.reply(reply);
+    await server.reply(refused("link_not_allowed"));
     const field = screen.getByRole("textbox", { name: "Your question" });
     expect(field).toHaveAccessibleDescription(text);
     expect(field).toHaveValue("See x.com");

@@ -20,6 +20,8 @@ interface Props {
   me: SessionSnapshot["me"];
   /** The game is on its way. */
   isEntering: boolean;
+  /** The person has just reported their friend, and left the room. */
+  hasReported: boolean;
   /** Why the last game couldn't start. */
   error: ErrorKey | null;
   onLanguage: (language: Language) => void;
@@ -37,7 +39,7 @@ type Open = "signIn" | "writing" | null;
 
 export function HomeScreen(props: Props) {
   const { language, me, isEntering, error, onLanguage, onNewGame, onResume, onAskAgain } = props;
-  const { onCreateRoom, onJoinRoom } = props;
+  const { hasReported, onCreateRoom, onJoinRoom } = props;
   const { t } = useTranslation();
   const [open, setOpen] = useState<Open>(null);
   /** The rival of the next game, while it asks if the unfinished one can be lost. */
@@ -104,6 +106,9 @@ export function HomeScreen(props: Props) {
             {APP_TITLE}
           </h1>
           <p className="max-w-[40ch] text-lg">{t("home.pitch")}</p>
+          <p role="status" className="mt-3 text-muted empty:hidden">
+            {hasReported && t("reportFriend.thanks")}
+          </p>
         </div>
 
         <div className="grid gap-3">

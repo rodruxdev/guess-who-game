@@ -22,6 +22,13 @@ export const linesOf = (news: readonly FriendNews[]): readonly { after: number; 
       : [{ after, line: { id: `friend-${index}`, role: "system", key: "page.friend", params: { what, name } } }],
   );
 
+/** What goes under a message, as a part of it. Null for most of them. */
+export function markText(t: TFunction, message: ChatLine): string | null {
+  if (!("status" in message) || message.status === "sent") return null;
+  if (message.status === "invalid") return t("game.notCounted");
+  return t(message.role === "player" ? "warning.sent" : "warning.alert");
+}
+
 /** The text of a message in the player's language. */
 export function messageText(t: TFunction, message: ChatLine): string {
   if ("text" in message) return message.text;

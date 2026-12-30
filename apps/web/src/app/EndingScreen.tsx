@@ -66,7 +66,7 @@ export function EndingScreen(props: Props) {
   const { rematch, isLeaving = false } = props;
   const t = useGameTexts();
   const { view, characters } = game;
-  const { winner } = summary.result;
+  const { winner, reason } = summary.result;
   const [reporting, setReporting] = useState<RivalAnswer | null>(null);
   const answers = answersToReport(game);
   const reportButtonFor = (questionId: number, index: number) => {
@@ -86,7 +86,7 @@ export function EndingScreen(props: Props) {
     <main className="flex min-h-0 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto px-8 pt-8 pb-6 max-[1000px]:px-6 small:mx-auto small:w-full small:max-w-[680px] small:overflow-visible small:px-5 small:pt-5">
         <h1 tabIndex={-1} className="text-[44px] small:text-4xl">
-          {t(winner === null ? "end.draw" : winner === "player" ? "end.win" : "end.lose")}
+          {t(reason === "reported" ? "end.over" : `end.${winner === null ? "draw" : winner === "player" ? "win" : "lose"}`)}
         </h1>
         <p className="mt-2 text-lg wrap-anywhere">
           {t(`end.why.${reasonKey(summary, view)}`, { count: view.messageLimit ?? 0, ...LIMITS })}
