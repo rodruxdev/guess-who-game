@@ -1,17 +1,18 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import type { ChatMessage } from "@whox-that/core/protocol";
 import { FallingTile } from "../ui/icons";
-import { messageText } from "./messageText";
+import { type ChatLine, messageText } from "./messageText";
 
 interface Props {
-  messages: readonly ChatMessage[];
+  messages: readonly ChatLine[];
   isTyping: boolean;
+  /** What goes next to a message. */
+  noteFor: (messageId: string) => ReactNode;
 }
 
 const NEAR_THE_END_PX = 48;
 
-export function MessageList({ messages, isTyping }: Props) {
+export function MessageList({ messages, isTyping, noteFor }: Props) {
   const { t } = useTranslation();
   const list = useRef<HTMLDivElement>(null);
   /** Someone reading older messages is not moved. */
@@ -60,6 +61,7 @@ export function MessageList({ messages, isTyping }: Props) {
               isLast={messages[index + 1]?.role !== role && !(isTyping && !messages[index + 1])}
               isInvalid={"status" in message && message.status === "invalid"}
               text={messageText(t, message)}
+              note={noteFor(message.id)}
             />
           );
         })}
@@ -96,13 +98,16 @@ interface BubbleProps {
   isLast: boolean;
   isInvalid: boolean;
   text: string;
+  note: ReactNode;
 }
 
-function Bubble({ isMine, isFirst, isLast, isInvalid, text }: BubbleProps) {
+function Bubble({ isMine, isFirst, isLast, isInvalid, text, note }: BubbleProps) {
   const { t } = useTranslation();
   const gap = isFirst ? "mt-3" : "mt-[3px]";
   return (
-    <div className={`flex max-w-[85%] items-end gap-2 ${gap} ${isMine ? "self-end" : "self-start"}`}>
+    <div
+      className={`flex items-end gap-2 ${gap} ${note ? "max-w-full" : "max-w-[85%]"} ${isMine ? "self-end" : "self-start"}`}
+    >
       {!isMine && (isLast ? <Avatar /> : <span className="w-9 flex-none" />)}
       <div
         className={`min-w-0 rounded-lg px-3.5 py-2 leading-snug wrap-anywhere whitespace-pre-wrap ${
@@ -115,6 +120,12 @@ function Bubble({ isMine, isFirst, isLast, isInvalid, text }: BubbleProps) {
           <span className="mt-1 block border-t border-white/50 pt-1 text-sm">{t("game.notCounted")}</span>
         )}
       </div>
+      {/* A screen reader finds it, but doesn't read it with each new message. */}
+      {note && (
+        <span aria-live="off" className="flex flex-none">
+          {note}
+        </span>
+      )}
     </div>
   );
 }

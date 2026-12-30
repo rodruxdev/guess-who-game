@@ -1,14 +1,15 @@
-import { type FormEvent, useId, useState } from "react";
+import { type ComponentProps, type FormEvent, type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { TRANSLATIONS } from "../i18n";
 import { SYMBOL_AUTHOR, usesSymbolFiles } from "../scene/light";
 import { type Language, LANGUAGES } from "@whox-that/core/shared";
-import type { SessionSnapshot } from "../session";
+import type { Opponent, SessionSnapshot } from "../session";
 import { type ErrorKey, refusalKey } from "./refusals";
 import { APP_TITLE } from "./title";
 import { Button } from "./ui/Button";
 import { Dialog } from "./ui/Dialog";
 import { SendButton } from "./ui/SendButton";
+import { WritingDialog } from "./WritingDialog";
 
 interface Props {
   language: Language;
@@ -18,26 +19,39 @@ interface Props {
   /** Why the last game couldn't start. */
   error: ErrorKey | null;
   onLanguage: (language: Language) => void;
-  onNewGame: () => void;
+  onNewGame: (opponent: Opponent) => void;
   onResume: () => void;
   /** After `me` has failed. */
   onAskAgain: () => void;
 }
 
-type Open = "friend" | "code" | "signIn" | "replace" | null;
+type Open = "friend" | "code" | "signIn" | "writing" | null;
 
 export function HomeScreen(props: Props) {
   const { language, me, isEntering, error, onLanguage, onNewGame, onResume, onAskAgain } = props;
   const { t } = useTranslation();
   const [open, setOpen] = useState<Open>(null);
+  /** The rival of the next game, while it asks if the unfinished one can be lost. */
+  const [replacing, setReplacing] = useState<Opponent | null>(null);
   const [code, setCode] = useState("");
-  const noteId = useId();
-  const continueId = useId();
+  const mainNoteId = useId();
   const codeId = useId();
   const canResume = me?.ok === true && me.value.returnTo !== null;
   // Without knowing if there is an unfinished game, a new one could lose it without a warning.
   const hasFailed = me?.ok === false;
-  const isBlocked = me === null || isEntering;
+  const aiGamesLeft = me?.ok ? me.value.aiGamesLeft : null;
+  /** The orange button. A new game loses the unfinished one, so continuing it goes first. */
+  const main = canResume ? "resume" : aiGamesLeft === 0 ? "simple" : "ai";
+  /** Why nothing can start now. It takes the place of the note of the main button, and is about all of them. */
+  const waiting = isEntering ? t("home.entering") : me === null ? t("home.asking") : null;
+  const propsOf = (name: typeof main, note: string | null) => ({
+    isMain: name === main,
+    isBlocked: waiting !== null,
+    note: name === main ? (waiting ?? note) : note,
+    ...(name === main && { noteId: mainNoteId }),
+    ...(waiting !== null && { "aria-describedby": mainNoteId }),
+  });
+  const play = (opponent: Opponent) => (canResume ? setReplacing(opponent) : onNewGame(opponent));
   const close = () => setOpen(null);
   const join = (event: FormEvent) => {
     event.preventDefault();
@@ -81,42 +95,25 @@ export function HomeScreen(props: Props) {
 
         <div className="grid gap-3">
           {canResume && (
-            <div className="grid gap-1.5">
-              <SendButton
-                look="primary"
-                isBlocked={isBlocked}
-                className="min-h-14 text-xl"
-                aria-describedby={continueId}
-                onClick={onResume}
-              >
-                {t("home.continue")}
-              </SendButton>
-              <p id={continueId} className="text-[15px] text-muted">
-                {t("home.continueNote")}
-              </p>
-            </div>
+            <PlayButton {...propsOf("resume", t("home.continueNote"))} onClick={onResume}>
+              {t("home.continue")}
+            </PlayButton>
           )}
           <p role="alert" className="text-error empty:hidden">
             {hasFailed ? t(refusalKey(me) ?? "error.server") : error && t(error)}
           </p>
           {/* The same button for both, so it keeps the focus. */}
-          <SendButton
-            // A new game loses the unfinished one, so continuing it is the main action.
-            look={canResume ? "outline" : "primary"}
-            isBlocked={isBlocked}
-            className={canResume ? "min-h-12 text-lg" : "min-h-14 text-xl"}
-            aria-describedby={noteId}
-            onClick={hasFailed ? onAskAgain : canResume ? () => setOpen("replace") : onNewGame}
+          <PlayButton
+            {...propsOf("ai", aiGamesLeft === null ? null : t("home.aiLeft", { count: aiGamesLeft }))}
+            onClick={hasFailed ? onAskAgain : () => play("ai")}
           >
-            {t(hasFailed ? "action.retry" : "home.playSimple")}
-          </SendButton>
-          <p id={noteId} className="mb-2 text-[15px] text-muted empty:hidden">
-            {isEntering
-              ? t("home.entering")
-              : me === null
-                ? t("home.asking")
-                : !hasFailed && t("home.playSimpleNote")}
-          </p>
+            {t(hasFailed ? "action.retry" : "home.playAi")}
+          </PlayButton>
+          {!hasFailed && (
+            <PlayButton {...propsOf("simple", t("home.playSimpleNote"))} onClick={() => play("simple")}>
+              {t("home.playSimple")}
+            </PlayButton>
+          )}
           <Button look="outline" className="min-h-12 text-lg" onClick={() => setOpen("friend")}>
             {t("home.friend")}
           </Button>
@@ -145,6 +142,9 @@ export function HomeScreen(props: Props) {
       </main>
 
       <footer className="text-[13px] leading-snug text-muted">
+        <Button look="quiet" className="mb-1 -ml-1 text-left text-[15px]" onClick={() => setOpen("writing")}>
+          {t("writing.title")}
+        </Button>
         <p>{t("home.footer")}</p>
         {usesSymbolFiles && (
           <p className="mt-1 text-[10px]">
@@ -156,20 +156,20 @@ export function HomeScreen(props: Props) {
         )}
       </footer>
 
-      {open === "replace" && (
+      {replacing && (
         <Dialog
           title={t("replace.title")}
-          onClose={close}
+          onClose={() => setReplacing(null)}
           actions={
             <>
-              <Button look="primary" onClick={close}>
+              <Button look="primary" onClick={() => setReplacing(null)}>
                 {t("action.cancel")}
               </Button>
               <Button
                 look="outline"
                 onClick={() => {
-                  close();
-                  onNewGame();
+                  setReplacing(null);
+                  onNewGame(replacing);
                 }}
               >
                 {t("replace.confirm")}
@@ -180,7 +180,8 @@ export function HomeScreen(props: Props) {
           <p>{t("replace.text")}</p>
         </Dialog>
       )}
-      {open !== null && open !== "replace" && (
+      {open === "writing" && <WritingDialog onClose={close} />}
+      {open !== null && open !== "writing" && (
         <Dialog
           title={t("soon.title")}
           onClose={close}
@@ -193,6 +194,31 @@ export function HomeScreen(props: Props) {
           <p>{t(`soon.${open}`)}</p>
         </Dialog>
       )}
+    </div>
+  );
+}
+
+interface PlayButtonProps extends Omit<ComponentProps<typeof SendButton>, "look"> {
+  isMain: boolean;
+  note: ReactNode;
+  noteId?: string;
+}
+
+/** A way to play, with a short note under it. */
+function PlayButton({ isMain, note, noteId, ...props }: PlayButtonProps) {
+  const ownId = useId();
+  const id = noteId ?? ownId;
+  return (
+    <div className="grid gap-1.5">
+      <SendButton
+        aria-describedby={id}
+        {...props}
+        look={isMain ? "primary" : "outline"}
+        className={isMain ? "min-h-14 text-xl" : "min-h-12 text-lg"}
+      />
+      <p id={id} className="text-[15px] text-muted empty:hidden">
+        {note}
+      </p>
     </div>
   );
 }

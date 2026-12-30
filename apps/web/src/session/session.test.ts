@@ -98,8 +98,8 @@ describe("the home screen", () => {
 describe("a new game", () => {
   it("is asked with HTTP, which gives the cookie, and then watched", async () => {
     const { newGame, getSnapshot } = await atHome();
-    void newGame("pt");
-    void newGame("pt");
+    void newGame("simple", "pt");
+    void newGame("simple", "pt");
     expect(asked()).toEqual(["/api/me", ["/api/games", { opponent: "simple", language: "pt" }]]);
     expect(getSnapshot().entering).toEqual({ status: "asking" });
     expect(socket.attempts).toBe(0);
@@ -114,17 +114,38 @@ describe("a new game", () => {
 
   it("says why it was refused, until the next try", async () => {
     const { newGame, getSnapshot } = await atHome();
-    void newGame("en");
+    void newGame("simple", "en");
     await answer(REFUSED("server_full"), 503);
     expect(getSnapshot()).toMatchObject({ entering: { status: "refused", code: "server_full" }, place: null });
-    void newGame("en");
+    void newGame("simple", "en");
     expect(getSnapshot().entering).toEqual({ status: "asking" });
     expect(reports).toEqual([]);
   });
 
+  it.each(["no_ai_games_left", "ai_budget_spent", "not_available"])(
+    "can't have the AI: %s, so none is left, and the simple rival can still play",
+    async (code) => {
+      const { newGame, getSnapshot } = await atHome();
+      void newGame("ai", "es");
+      expect(asked().at(-1)).toEqual(["/api/games", { opponent: "ai", language: "es" }]);
+      await answer(REFUSED(code), 409);
+      expect(getSnapshot()).toMatchObject({ entering: { status: "withoutAi", code }, me: { value: { aiGamesLeft: 0 } } });
+      void newGame("simple", "es");
+      expect(getSnapshot().entering).toEqual({ status: "asking" });
+      expect(asked().at(-1)).toEqual(["/api/games", { opponent: "simple", language: "es" }]);
+    },
+  );
+
+  it("keeps the AI games that are left when something else fails", async () => {
+    const { newGame, getSnapshot } = await atHome();
+    void newGame("ai", "en");
+    await answer(REFUSED("server_full"), 503);
+    expect(getSnapshot()).toMatchObject({ entering: { status: "refused" }, me: { value: { aiGamesLeft: 1 } } });
+  });
+
   it("may have started without an answer, so it asks what there is to go back to", async () => {
     const { newGame, resume, getSnapshot } = await atHome();
-    void newGame("en");
+    void newGame("simple", "en");
     http.sent.at(-1)!.fail();
     await settle();
     expect(getSnapshot()).toMatchObject({ entering: { status: "refused", code: "unreachable" }, me: null });
@@ -137,7 +158,7 @@ describe("a new game", () => {
 
   it("after another one says which, and uses the same connection", async () => {
     const { newGame, getSnapshot } = await playing();
-    void newGame("en");
+    void newGame("simple", "en");
     expect(asked().at(-1)).toEqual(["/api/games", { opponent: "simple", language: "en", previousGameId: "game-1" }]);
     expect(getSnapshot().game?.id).toBe("game-1");
     await answer(NEXT);
@@ -148,7 +169,7 @@ describe("a new game", () => {
 
   it("isn't entered if the person has gone home meanwhile", async () => {
     const { newGame, goHome, getSnapshot } = await atHome();
-    void newGame("en");
+    void newGame("simple", "en");
     const request = http.sent.at(-1)!;
     goHome();
     request.answer(Response.json(GAME));
@@ -169,9 +190,26 @@ describe("a game", () => {
     expect(reports).toEqual([]);
   });
 
-  it("closes if the server no longer has it", async () => {
-    const { act, getSnapshot } = await playing();
-    void act({ type: "endTurn" });
+  it.each([
+    ["chooseRival", "simple", "rivalChoice", { choice: "simple" }],
+    ["chooseRival", "tryAgain", "rivalChoice", { choice: "tryAgain" }],
+    ["reportAnswer", "m5", "report", { messageId: "m5", reason: "wrong_answer" }],
+  ] as const)("sends %s with %s, and gives the reply of the server", async (name, value, message, data) => {
+    const session = await playing();
+    const replied = (session[name] as (value: string) => Promise<unknown>)(value);
+    expect(sent().at(-1)).toEqual([message, data]);
+    const refusal = { ok: false, error: { code: "not_available" } };
+    await reply(refusal);
+    expect(await replied).toEqual(refusal);
+  });
+
+  it.each([
+    ["act", { type: "endTurn" }],
+    ["chooseRival", "simple"],
+    ["reportAnswer", "m5"],
+  ] as const)("closes if the server no longer has it: %s", async (name, value) => {
+    const { getSnapshot, ...session } = await playing();
+    void (session[name] as (value: unknown) => Promise<unknown>)(value);
     await reply({ ok: false, error: { code: "game_not_found" } });
     expect(sent().at(-1)).toEqual(["watch", GAME]);
     await reply({ ok: false, error: { code: "game_not_found" } });
@@ -251,7 +289,7 @@ describe("a report", () => {
 
   it("also says it of a new game", async () => {
     const { newGame } = await atHome();
-    void newGame("en");
+    void newGame("simple", "en");
     await answer(REFUSED("invalid_request"), 400);
     expect(reports).toEqual([{ code: "invalid_request" }]);
   });

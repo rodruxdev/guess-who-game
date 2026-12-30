@@ -33,7 +33,7 @@ graph TD
 | Package | What it has |
 |---|---|
 | `packages/core` | `game`, `characters`, `rival` and `shared`, plus `protocol`: every message between browser and server, as zod schemas |
-| `apps/web` | Today's `app`, `scene`, `i18n` and `session`. It keeps working without a server until the integration. |
+| `apps/web` | `app`, `scene`, `i18n` and `session`. It needs the server for every game. |
 | `apps/server` | Everything below |
 
 `web` and `server` never import each other. Lint enforces it, along with the borders that exist today.
@@ -53,7 +53,7 @@ Redis only has [what is happening now](architecture.md#what-redis-has), and that
 
 Finished games, reports, [accounts](architecture.md#what-an-account-keeps) and their totals [are built](architecture.md#what-lasts).
 
-Players must be told that we can read what is reported.
+Players must be told that we can read what is reported. The web app already says it for the AI, and not yet for friends.
 
 ## Signing in
 
@@ -80,11 +80,6 @@ Start with the least information and add more only if the evals ask for it.
 
 The first run of the evals is the baseline. The owner then decides which result is good enough.
 
-### What is missing when the AI fails
-
-- The screen to choose between the simple rival and trying again.
-- When the budget of the day is spent, or the person has no AI games left, the screen of a new game offers the simple rival.
-
 ## Monitoring
 
 It [is built](architecture.md#monitoring), also for the AI: each call, and how much of today's money is spent.
@@ -93,5 +88,5 @@ Grafana keeps 14 days and shows how things work now. SQLite has what we compare 
 
 ## Run it on a computer
 
-The [README](../README.md#everything-with-docker) explains it. Still missing: a screen that uses the server.
+The [README](../README.md#everything-with-docker) explains it. The web app uses the server for the games against the AI and the simple rival. [frontend-integration.md](frontend-integration.md) has the screens that are missing.
 

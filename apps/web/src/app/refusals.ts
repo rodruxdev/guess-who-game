@@ -6,7 +6,7 @@ import type { RequestFailure, SendReply } from "../session";
 export type Refusal = Extract<SendReply, { ok: false }>["error"];
 export type ErrorKey = `error.${keyof (typeof TRANSLATIONS)["en"]["error"]}` | "connection.lost";
 
-/** Null where there is nothing to say. The ones of the AI and the rooms can't happen on today's screens. */
+/** Null where there is nothing to say. NoAiDialog has the ones of a new game without the AI, and no screen has rooms yet. */
 const ERRORS: Record<Exclude<ErrorCode, "rejected"> | RequestFailure, ErrorKey | null> = {
   invalid_request: "error.ours",
   // Its page says it.

@@ -18,8 +18,7 @@ describe("home", () => {
     expect(screen.getByRole("heading", { level: 1, name: APP_TITLE })).toBeVisible();
     expect(document.title).toBe(APP_TITLE);
     expect(screen.getByText(/ask good questions and find your rival's/)).toBeVisible();
-    expect(button(PLAY)).toHaveAccessibleDescription(/It isn't an AI/);
-    expect(button(PLAY)).toHaveClass("bg-orange");
+    expect(button(PLAY)).toHaveAccessibleDescription("It only understands simple questions. No limit.");
     expect(screen.getByRole("contentinfo")).toHaveTextContent(
       "Unofficial fan project. Character names and pictures belong to their owners and come from a third-party API.",
     );
@@ -35,6 +34,20 @@ describe("home", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(button(name)).toHaveFocus();
     expect(server.asked()).toEqual(["/api/me"]);
+  });
+
+  it("tells what happens with what the person writes, and only names OpenAI there", async () => {
+    const { user, container } = await openApp();
+    const link = button("What happens with what you write");
+    expect(container).not.toHaveTextContent("OpenAI");
+    await user.click(link);
+    const dialog = screen.getByRole("dialog", { name: "What happens with what you write" });
+    expect(dialog).toHaveTextContent("OpenAI receives what you write");
+    expect(dialog).toHaveTextContent("for up to 30 days");
+    expect(dialog).toHaveTextContent("A game that you leave ends after 24 hours.");
+    expect(dialog).toHaveTextContent("we delete them after 30 days");
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
+    expect(link).toHaveFocus();
   });
 
   it("changes the language, also of the next game, and remembers it", async () => {
@@ -114,7 +127,7 @@ describe("who the person is", () => {
     expect(server.asked()).toEqual(["/api/me", "/api/me"]);
     await server.answer(guest());
     expect(screen.getByRole("alert")).toBeEmptyDOMElement();
-    expect(button(PLAY)).toHaveFocus();
+    expect(button("Play against the AI")).toHaveFocus();
     expect(isBlocked(button(PLAY))).toBe(false);
   });
 });

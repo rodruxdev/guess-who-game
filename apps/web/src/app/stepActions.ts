@@ -30,7 +30,9 @@ interface Context {
   characters: readonly Character[];
   onAct: (action: PlayerAction) => void;
   onGuess: (ids: readonly string[]) => void;
+  /** For the simple rival. The AI has `onChooseRival`. */
   onTryAgain: () => void;
+  onChooseRival: (choice: "simple" | "tryAgain") => void;
 }
 
 /** The second click of a double click would press the button that took the place of the first. */
@@ -40,7 +42,7 @@ export const once = (action: () => void) => (event: MouseEvent) => {
 
 /** Everything a step offers besides writing. StepButtons.tsx decides where each button goes. */
 export function actionsOf(step: Step, context: Context): StepActions {
-  const { t, tChat, view, characters, onAct, onGuess, onTryAgain } = context;
+  const { t, tChat, view, characters, onAct, onGuess, onTryAgain, onChooseRival } = context;
   const guess: StepAction = {
     key: "guess",
     label: t("action.guess"),
@@ -58,6 +60,13 @@ export function actionsOf(step: Step, context: Context): StepActions {
     onClick: once(() => onAct(action)),
     sends: true,
     isReply: true,
+  });
+
+  const retry = (action: () => void): StepAction => ({
+    key: "retry",
+    label: t("action.retry"),
+    onClick: once(action),
+    sends: true,
   });
 
   switch (step) {
@@ -102,7 +111,19 @@ export function actionsOf(step: Step, context: Context): StepActions {
       };
     }
     case "failed":
-      return { main: { key: "retry", label: t("action.retry"), onClick: once(onTryAgain), sends: true }, others: [] };
+      return { main: retry(onTryAgain), others: [] };
+    case "stopped":
+    case "resting": {
+      const askAi = retry(() => onChooseRival("tryAgain"));
+      const goOn = {
+        key: "simple",
+        label: t("action.goOnWithSimple"),
+        onClick: once(() => onChooseRival("simple")),
+        sends: true,
+      };
+      // While the AI rests, asking it again would stop at once.
+      return step === "resting" ? { main: goOn, others: [askAi] } : { main: askAi, others: [goOn] };
+    }
     case "waitAnswer":
     case "waitBetter":
     case "rivalThinks":

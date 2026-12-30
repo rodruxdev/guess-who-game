@@ -16,14 +16,12 @@ export function useActions(session: GameSession, game: GameMessage | null) {
   const [isSending, setSending] = useState(false);
   const [refused, setRefused] = useState<Refused | null>(null);
 
-  async function act(action: PlayerAction): Promise<SendReply> {
-    // Each card is another action, so the others don't wait for it, and neither do the buttons.
-    const isCard = action.type === "setCard";
+  async function follow(send: () => Promise<SendReply>, isCard = false): Promise<SendReply> {
     if (!isCard) {
       setSending(true);
       setRefused(null);
     }
-    const reply = await session.act(action);
+    const reply = await send();
     if (!isCard) setSending(false);
     // This card worked, so the problem of another one is over.
     if (isCard && reply.ok) setRefused((last) => (last?.isCard ? null : last));
@@ -41,5 +39,12 @@ export function useActions(session: GameSession, game: GameMessage | null) {
     return refusalKey(refused.refusal);
   }
 
-  return { act, isSending, error: errorNow(), forgetError: () => setRefused(null) };
+  return {
+    // Each card is another action, so the others don't wait for it, and neither do the buttons.
+    act: (action: PlayerAction) => follow(() => session.act(action), action.type === "setCard"),
+    chooseRival: (choice: "simple" | "tryAgain") => follow(() => session.chooseRival(choice)),
+    isSending,
+    error: errorNow(),
+    forgetError: () => setRefused(null),
+  };
 }

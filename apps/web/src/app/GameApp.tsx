@@ -2,7 +2,7 @@ import type { i18n as I18n } from "i18next";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { I18nextProvider } from "react-i18next";
 import { rememberLanguage } from "../i18n";
-import type { GameSession } from "../session";
+import type { GameSession, Opponent } from "../session";
 import type { Language } from "@whox-that/core/shared";
 import { BoardArea } from "./board/BoardArea";
 import { ChooseScreen } from "./ChooseScreen";
@@ -11,10 +11,12 @@ import { EndingScreen } from "./EndingScreen";
 import { GameScreen } from "./GameScreen";
 import { HomeScreen } from "./HomeScreen";
 import { useSmallScreen } from "./hooks";
+import { NoAiDialog } from "./NoAiDialog";
 import { refusalKey } from "./refusals";
 import { APP_TITLE } from "./title";
 import { NOTICE_ID } from "./ui/SendButton";
 import { useActions } from "./useActions";
+import { useReports } from "./useReports";
 
 type Screen = "home" | "choose" | "game" | "ending";
 
@@ -42,10 +44,13 @@ export function GameApp({ session, i18n }: Props) {
 
   const [language, setLanguage] = useState(i18n.language as Language);
   const isSmall = useSmallScreen();
-  const { act, isSending, error, forgetError } = useActions(session, game);
+  const { act, chooseRival, isSending, error, forgetError } = useActions(session, game);
+  const reports = useReports(session, game);
   // Both have the id of their game, because nothing chosen or opened in one stays for the next.
   const [pick, setPick] = useState({ gameId: "", character: "" });
   const [chatOpenIn, setChatOpenIn] = useState("");
+  /** The refusal of the AI whose dialog was closed. The next one is another object. */
+  const [dismissed, setDismissed] = useState<typeof entering | null>(null);
 
   const view = game?.view ?? null;
   const screen: Screen = !view
@@ -98,7 +103,7 @@ export function GameApp({ session, i18n }: Props) {
     if (screen === "choose") pickCharacter(card.character);
     else void act({ type: "setCard", position, down: !card.down });
   };
-  const newGame = () => void session.newGame(language);
+  const newGame = (opponent: Opponent) => void session.newGame(opponent, language);
 
   // The final screen needs nothing else from the server.
   if (closed !== null && snapshot.game?.view.phase !== "ended") {
@@ -166,7 +171,9 @@ export function GameApp({ session, i18n }: Props) {
             isBlocked={isBlocked}
             isLost={isLost}
             error={error}
+            reports={reports}
             onAct={act}
+            onChooseRival={chooseRival}
             onForgetError={forgetError}
             onChatOpen={(isOpen) => setChatOpenIn(isOpen ? game.id : "")}
             onTryAgain={session.watchAgain}
@@ -179,11 +186,23 @@ export function GameApp({ session, i18n }: Props) {
             summary={game.summary}
             isEntering={isEntering}
             error={entryError}
-            onAgain={newGame}
+            reports={reports}
+            isClosed={closed !== null}
+            isBlocked={isBlocked || isEntering}
+            isLost={isLost}
+            // The same rival. The simple one may have taken over from the AI.
+            onAgain={() => newGame(game.hasAiAnswers ? "ai" : "simple")}
             onHome={session.goHome}
           />
         )}
       </div>
+      {entering.status === "withoutAi" && entering !== dismissed && (
+        <NoAiDialog
+          reason={entering.code}
+          onPlaySimple={() => newGame("simple")}
+          onClose={() => setDismissed(entering)}
+        />
+      )}
     </I18nextProvider>
   );
 }

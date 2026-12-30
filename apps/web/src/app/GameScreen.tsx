@@ -3,18 +3,21 @@ import { useTranslation } from "react-i18next";
 import type { PlayerAction } from "@whox-that/core/game";
 import type { GameMessage } from "@whox-that/core/protocol";
 import type { SendReply } from "../session";
+import { answersToReport } from "./answers";
 import { Composer } from "./chat/Composer";
 import { MessageList } from "./chat/MessageList";
-import { messageText } from "./chat/messageText";
+import { type ChatLine, messageText, TOOK_OVER } from "./chat/messageText";
 import { GameDialogs, type OpenDialog } from "./GameDialogs";
 import { BoardHeader, ChatHeader, GameMenu } from "./GameHeader";
 import { useBackToClose, useEscape, useVisibleArea } from "./hooks";
 import type { ErrorKey } from "./refusals";
+import { ReportButton } from "./ReportButton";
 import { stepOf, writingAt } from "./step";
 import { actionsOf } from "./stepActions";
 import { BoardButtons, ChatButtons } from "./StepButtons";
 import { Notice } from "./ui/Notice";
 import { useGameFocus } from "./useGameFocus";
+import type { Reports } from "./useReports";
 
 interface Props {
   game: GameMessage;
@@ -26,7 +29,9 @@ interface Props {
   isLost: boolean;
   /** Why the last action was refused. */
   error: ErrorKey | null;
+  reports: Reports;
   onAct: (action: PlayerAction) => Promise<SendReply>;
+  onChooseRival: (choice: "simple" | "tryAgain") => Promise<SendReply>;
   onForgetError: () => void;
   onChatOpen: (isOpen: boolean) => void;
   onTryAgain: () => void;
@@ -35,7 +40,8 @@ interface Props {
 
 /** The chat and the buttons of a game. On a small screen, the chat opens over the board. */
 export function GameScreen(props: Props) {
-  const { game, isSmall, isChatOpen, isBlocked, isLost, error, onAct, onForgetError, onChatOpen, onTryAgain, onLeave } = props;
+  const { game, isSmall, isChatOpen, isBlocked, isLost, error, reports } = props;
+  const { onAct, onChooseRival, onForgetError, onChatOpen, onTryAgain, onLeave } = props;
   const { t, i18n } = useTranslation();
   const { view, characters, messages } = game;
   const step = stepOf(game);
@@ -43,6 +49,15 @@ export function GameScreen(props: Props) {
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const [drafts, setDrafts] = useState({ question: "", answer: "" });
   const [seenCount, setSeenCount] = useState(messages.length);
+  const [rivalType, setRivalType] = useState(game.rival.type);
+  /** How many messages were there when the simple rival took over from the AI. */
+  const [tookOverAt, setTookOverAt] = useState<number | null>(null);
+  if (rivalType !== game.rival.type) {
+    setRivalType(game.rival.type);
+    if (game.rival.type === "simple") setTookOverAt(messages.length);
+  }
+  const lines: readonly ChatLine[] =
+    tookOverAt === null ? messages : [...messages.slice(0, tookOverAt), TOOK_OVER, ...messages.slice(tookOverAt)];
   const isChatShown = !isSmall || isChatOpen;
   const isCovering = isSmall && isChatOpen;
 
@@ -85,6 +100,11 @@ export function GameScreen(props: Props) {
     if ((await act({ type: "guess", character })) && isInstead) forgetDraft("question", drafts.question);
   };
 
+  const chooseRival = async (choice: "simple" | "tryAgain") => {
+    // The chat says it.
+    if ((await onChooseRival(choice)).ok && isSmall && choice === "simple") onChatOpen(true);
+  };
+
   const actions = actionsOf(step, {
     t,
     tChat: i18n.getFixedT(game.language),
@@ -93,7 +113,21 @@ export function GameScreen(props: Props) {
     onAct: (action) => void act(action),
     onGuess: (ids) => setDialog({ type: "guess", ids, fromQuestion: false }),
     onTryAgain,
+    onChooseRival: (choice) => void chooseRival(choice),
   });
+  const answers = answersToReport(game);
+  const reportButtonFor = (messageId: string) => {
+    const answer = answers.find((one) => one.messageId === messageId);
+    return (
+      answer && (
+        <ReportButton
+          answer={answer}
+          isReported={reports.isReported(messageId)}
+          onClick={() => setDialog({ type: "report", answer })}
+        />
+      )
+    );
+  };
   const mine = characters.find(({ id }) => id === view.own.secret);
   const unread = isChatShown
     ? 0
@@ -140,13 +174,14 @@ export function GameScreen(props: Props) {
         />
         <GameMenu
           view={view}
+          rivalType={game.rival.type}
           mine={mine}
           isSmall={isSmall}
           onSurrender={() => setDialog({ type: "surrender" })}
           onLeave={() => setDialog({ type: "leave" })}
         />
         {isLost && isSmall && <Notice text="connection.lost" className="mx-4 mt-2" />}
-        <MessageList messages={messages} isTyping={game.rivalTyping} />
+        <MessageList messages={lines} isTyping={game.rivalTyping} noteFor={reportButtonFor} />
         <div className="flex-none px-5 pt-1 pb-4 small:px-4 small:pb-[max(10px,env(safe-area-inset-bottom))]">
           <ChatButtons
             step={step}
@@ -179,6 +214,7 @@ export function GameScreen(props: Props) {
           isLost={isLost}
           onGuess={(character) => void guess(character)}
           onLeave={onLeave}
+          onReport={reports.report}
           onSurrender={() => {
             closeDialog();
             void act({ type: "surrender" });

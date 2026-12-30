@@ -1,7 +1,7 @@
 import type { Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { type GameView, UNKNOWN_DRAW } from "@whox-that/core/game";
-import { isWaiting, type Step, writingAt } from "./step";
+import { isChoosingRival, isWaiting, type Step, writingAt } from "./step";
 import { once, type StepAction, type StepActions } from "./stepActions";
 import { Button } from "./ui/Button";
 import { SendButton } from "./ui/SendButton";
@@ -78,6 +78,8 @@ export function BoardButtons(props: BoardButtonsProps) {
   const buttonOf = (action: StepAction) => (
     <ActionButton key={action.key} action={action} isMain={action === main} isBlocked={isBlocked} />
   );
+  // Then the texts are long. A portrait phone has two lines of buttons, and a phone on its side, one under the board.
+  const isLong = isChoosingRival(step);
   const chatButton = (
     <Button
       key="chat"
@@ -105,11 +107,15 @@ export function BoardButtons(props: BoardButtonsProps) {
     <div
       ref={ref}
       inert={isCovered}
-      className="row-start-3 flex flex-wrap gap-2 bg-paper px-4 pt-2 pb-[max(10px,env(safe-area-inset-bottom))] *:flex-1 land:*:flex-auto land:col-start-2 land:row-start-1 land:flex-nowrap land:px-3 land:py-1 land:whitespace-nowrap"
+      className={`row-start-3 flex flex-wrap gap-2 bg-paper px-4 pt-2 pb-[max(10px,env(safe-area-inset-bottom))] land:*:flex-auto land:flex-nowrap land:px-3 land:py-1 land:whitespace-nowrap ${
+        isLong ? "*:flex-auto land:col-span-2" : "*:flex-1 land:col-start-2 land:row-start-1"
+      }`}
     >
-      {main
-        ? [buttonOf(main), ...others.map(buttonOf), chatButton]
-        : [chatButton, ...others.map(buttonOf)]}
+      {!main
+        ? [chatButton, ...others.map(buttonOf)]
+        : isLong
+          ? [buttonOf(main), chatButton, ...others.map(buttonOf)]
+          : [buttonOf(main), ...others.map(buttonOf), chatButton]}
     </div>
   );
 }

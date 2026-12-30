@@ -30,6 +30,8 @@ const PLACEHOLDERS = {
   answerBetter: "field.reply",
   rivalLowers: "field.rivalTurn",
   failed: "field.failed",
+  stopped: "field.stopped",
+  resting: "field.stopped",
 } as const satisfies Record<Step, string>;
 
 export function Composer({ step, draft, error: refusal, isBlocked, onDraft, onSend }: Props) {

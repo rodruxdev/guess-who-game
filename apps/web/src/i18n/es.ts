@@ -18,8 +18,12 @@ export const es: Translation = {
   },
   home: {
     pitch: "Elige un personaje, haz buenas preguntas y descubre el de tu rival antes de que descubra el tuyo.",
+    playAi: "Jugar contra la IA",
+    aiLeft_zero: "Por ahora no te quedan partidas.",
+    aiLeft_one: "Te queda {{count}} partida.",
+    aiLeft_other: "Te quedan {{count}} partidas.",
     playSimple: "Jugar contra el rival sencillo",
-    playSimpleNote: "No es una IA. Entiende preguntas sobre el aspecto, el origen, las habilidades y datos parecidos.",
+    playSimpleNote: "Solo entiende preguntas sencillas. Sin límite.",
     asking: "Buscando si tienes una partida sin terminar…",
     entering: "Preparando las cartas…",
     continue: "Continuar partida",
@@ -45,6 +49,21 @@ export const es: Translation = {
     text: "Tienes una partida sin terminar. Si empiezas otra, la pierdes.",
     confirm: "Empezar otra",
   },
+  noAi: {
+    title: "¿Jugar contra el rival sencillo?",
+    no_ai_games_left: "Por ahora no tienes más partidas contra la IA. El rival sencillo no tiene límite.",
+    ai_budget_spent: "La IA descansa hasta mañana. El rival sencillo sigue jugando.",
+    not_available: "La IA no está disponible ahora.",
+  },
+  writing: {
+    title: "Qué pasa con lo que escribes",
+    ai: "En una partida contra la IA, OpenAI recibe lo que escribes, porque la IA es suya. Puede guardarlo hasta {{days}} días para detectar abusos.",
+    simple: "El rival sencillo no envía nada a OpenAI.",
+    chat:
+      "Borramos el chat más o menos una hora después del final de la partida. Una partida que dejas sin terminar acaba a las {{hours}} horas. Después solo guardamos datos como quién ganó, y nada de lo que escribiste.",
+    reports:
+      "Hay una excepción. Si reportas una respuesta de la IA, podemos leer tu pregunta y la respuesta, y las borramos a los {{days}} días.",
+  },
   choose: {
     title: "Elige tu personaje",
     help: "Tu rival intentará adivinar quién es.",
@@ -59,6 +78,12 @@ export const es: Translation = {
       simple: "Tu partida contra el rival sencillo",
       ai: "Tu partida contra la IA",
       person: "Tu partida con un amigo",
+    },
+    rivals: { simple: "Rival sencillo", ai: "IA", person: "Rival" },
+    against: {
+      simple: "Contra el rival sencillo",
+      ai: "Contra la IA",
+      person: "Con un amigo",
     },
     yourTurn: "Tu turno",
     rivalTurn: "Turno del rival",
@@ -88,6 +113,9 @@ export const es: Translation = {
     answerBetter: "El rival quiere una respuesta más clara.",
     rivalLowers: "El rival está leyendo tu respuesta.",
     failed: "El rival no respondió. No se perdió nada.",
+    stopped: "La IA no responde. No se perdió nada. También puedes volver en las próximas {{hours}} horas.",
+    resting:
+      "La IA descansa hasta mañana. Sigue con el rival sencillo o vuelve mañana, antes de que pasen {{hours}} horas.",
   },
   next: {
     ask: "Hacer una pregunta",
@@ -102,6 +130,8 @@ export const es: Translation = {
     answerBetter: "Responder con más claridad",
     rivalLowers: "Abrir el chat",
     failed: "Abrir el chat",
+    stopped: "Abrir el chat",
+    resting: "Abrir el chat",
     unread_one: "{{count}} mensaje nuevo",
     unread_other: "{{count}} mensajes nuevos",
   },
@@ -117,6 +147,7 @@ export const es: Translation = {
     dontKnow: "No lo sé",
     clarify: "Pedir una pregunta más clara (quedan {{count}})",
     retry: "Intentar de nuevo",
+    goOnWithSimple: "Seguir con el rival sencillo",
     send: "Enviar",
     cancel: "Cancelar",
     close: "Cerrar",
@@ -134,6 +165,7 @@ export const es: Translation = {
     lower: "Termina tu turno para continuar",
     rivalTurn: "Espera al rival",
     failed: "Inténtalo de nuevo para continuar",
+    stopped: "Elige cómo seguir",
   },
   error: {
     namesOwn: "No digas el nombre de tu personaje. Descríbelo de otra forma.",
@@ -195,6 +227,17 @@ export const es: Translation = {
     confirm: "Salir",
     stay: "Seguir jugando",
   },
+  report: {
+    button: "Reportar",
+    name: "Reportar la respuesta «{{answer}}» a «{{question}}»",
+    done: "Reportada",
+    doneName: "Reportada: la respuesta «{{answer}}» a «{{question}}»",
+    title: "¿Reportar esta respuesta?",
+    text: "Podremos leer tu pregunta y la respuesta.",
+    thanks: "Gracias",
+    sent: "Recibimos tu reporte.",
+    tooLate: "Esta partida ya se borró, así que no se pueden reportar sus respuestas.",
+  },
   chat: {
     yourTurn: "Empieza tu turno.",
     rivalTurn: "Empieza el turno del rival.",
@@ -209,6 +252,7 @@ export const es: Translation = {
     left_one: "Le queda {{count}} carta en pie.",
     left_other: "Le quedan {{count}} cartas en pie.",
     ended: "La partida terminó.",
+    simpleTookOver: "Desde aquí juegas contra el rival sencillo. Conserva el personaje y las cartas de la IA.",
     invalidMessage:
       "Sigamos con el juego: pregunta o responde sobre los personajes, sin pedir el nombre. {{limit}} mensajes así en un turno lo terminan.",
     dontKnow: "No lo sé.",

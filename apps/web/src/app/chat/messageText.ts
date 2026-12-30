@@ -2,8 +2,12 @@ import type { TFunction } from "i18next";
 import { MAX_INVALID_MESSAGES } from "@whox-that/core/game";
 import type { ChatMessage } from "@whox-that/core/protocol";
 
+/** Where the simple rival took over. The server has no message for it, so only this page knows it. */
+export const TOOK_OVER = { id: "took-over", role: "system", key: "page.simpleTookOver" } as const;
+export type ChatLine = ChatMessage | typeof TOOK_OVER;
+
 /** The text of a message in the player's language. */
-export function messageText(t: TFunction, message: ChatMessage): string {
+export function messageText(t: TFunction, message: ChatLine): string {
   if ("text" in message) return message.text;
   switch (message.key) {
     case "event.turnStarted":
@@ -23,6 +27,8 @@ export function messageText(t: TFunction, message: ChatMessage): string {
         .filter(Boolean)
         .join(" ");
     }
+    case "page.simpleTookOver":
+      return t("chat.simpleTookOver");
     case "event.ended":
       return t("chat.ended");
     case "chat.invalidMessage":

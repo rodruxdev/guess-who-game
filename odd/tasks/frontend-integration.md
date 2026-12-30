@@ -31,7 +31,7 @@ Each one is a branch on top of the previous one.
 - [x] W1 | F5 | inline | Step 1: one address for the page and the server, in Vite, nginx and Docker | PR 42
 - [x] W2 | F4-F6 | worker | Step 2: `session/requests.ts` and `session/connection.ts`, with their tests. Nothing changes on the screens. | PR 42
 - [x] W3 | F3-F7 | worker | Step 3: today's game against the simple rival, run by the server. The connection messages. The browser tests with the server and Redis. | PR 43
-- [ ] W4 | F3, D1-D4 | worker | Step 4: choose the rival, the AI has stopped, no AI today, report an answer | after W3
+- [x] W4 | F3, D1-D4 | worker | Step 4: choose the rival, the AI has stopped, no AI today, report an answer | PR 44
 - [ ] W5 | F3-F7 | worker | Step 5: create, join, wait, choose and start, the friend is away, give up, rematch. One browser test with two people. | after W4
 - [ ] W6 | F3, F4 | worker | Step 6: timer and call mode | after W5
 - [ ] W7 | F3, D3 | worker | Step 7: the warning, the alert, leaving with a report | after W6
@@ -42,3 +42,4 @@ Each one is a branch on top of the previous one.
 - FL1 (2026-12-30). The owner asked for the integration without the login. The backend (28 to 41) is still in review, so these pull requests start from 41.
 - FL2 (2026-12-30). W1 evidence: through nginx in Docker and through Vite, the page, a new game, the cookie and the socket work, and a page of another site is refused. W2 evidence: lint, typecheck and 435 tests of the web app pass, and each of 41 rules that were broken on purpose made a test fail.
 - FL3 (2026-12-30). W3 evidence: lint, typecheck, build, 1,777 unit tests, 89 with real servers and the 3 browser tests pass. In a real browser, a server stopped in the middle of a game and the game went on. Decided: a card moves when the server answers; the cards of the home screen fall and change at the start; without the answer of `GET /api/me` nobody can start a game, or another one could be lost without a warning. The test of the level of the simple rival moved to the core.
+- FL4 (2026-12-30). W3's review approved its code and found two old errors that stayed on the screen; both are fixed in PR 43. W4 evidence: lint, typecheck, 468 tests of the web app and the 3 browser tests pass; each of 34 rules that were broken on purpose made a test fail. In a real browser with a fake OpenAI: a whole game won, three failures and the simple rival until the end, reports during the game and afterwards. Decided: with no AI games left the button stays and its dialog says why. Not tried: the real AI, and a screen reader.

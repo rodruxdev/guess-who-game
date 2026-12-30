@@ -1,7 +1,8 @@
 import { useTranslation } from "react-i18next";
 import type { Character } from "@whox-that/core/characters";
-import type { GameView } from "@whox-that/core/game";
-import { isWaiting, type Step } from "./step";
+import { type GameView, RESUME_HOURS } from "@whox-that/core/game";
+import type { GameMessage } from "@whox-that/core/protocol";
+import { isChoosingRival, isWaiting, type Step } from "./step";
 import { Button } from "./ui/Button";
 import { Portrait } from "./ui/Portrait";
 
@@ -23,13 +24,13 @@ export function BoardHeader({ view, step, isCovered }: BoardHeaderProps) {
   return (
     <div
       inert={isCovered}
-      className={`row-start-1 flex items-center justify-between gap-3 border-b-3 px-4 pt-[max(6px,env(safe-area-inset-top))] pb-1.5 leading-tight land:py-1 ${colors}`}
+      className={`row-start-1 flex items-center justify-between gap-3 border-b-3 px-4 pt-[max(6px,env(safe-area-inset-top))] pb-1.5 leading-tight land:py-1 ${isChoosingRival(step) ? "land:col-span-2" : ""} ${colors}`}
     >
       <p role={isCovered ? undefined : "status"} className="min-w-0 land:flex land:gap-3">
-        <b className="block font-semibold uppercase">{t(text)}</b>
-        <span className="text-[15px]">{t(`step.${step}`)}</span>
+        <b className="block font-semibold uppercase land:flex-none">{t(text)}</b>
+        <span className="text-[15px]">{t(`step.${step}`, { hours: RESUME_HOURS })}</span>
       </p>
-      <Counts view={view} className="flex-none text-right text-sm land:flex land:gap-3" />
+      <Counts view={view} rivalName={t("game.rival")} className="flex-none text-right text-sm land:flex land:gap-3" />
     </div>
   );
 }
@@ -52,8 +53,8 @@ export function ChatHeader({ view, step, mine, isShown, onClose }: ChatHeaderPro
       className={`flex min-h-26 flex-none items-center gap-4 border-5 px-[15px] py-3 small:min-h-0 small:gap-3 small:border-0 small:border-b-3 small:px-4 small:pt-[max(6px,env(safe-area-inset-top))] small:pb-1.5 ${colors}`}
     >
       <p role={isShown ? "status" : undefined} className="min-w-0 flex-1 leading-snug land:flex land:gap-3">
-        <b className="block text-2xl leading-tight font-semibold uppercase small:text-base">{t(text)}</b>
-        <span className="small:text-[15px]">{t(`step.${step}`)}</span>
+        <b className="block text-2xl leading-tight font-semibold uppercase small:text-base land:flex-none">{t(text)}</b>
+        <span className="small:text-[15px]">{t(`step.${step}`, { hours: RESUME_HOURS })}</span>
       </p>
       {mine && (
         <p className="flex w-24 flex-none flex-col items-center text-center text-[13px] leading-tight small:hidden">
@@ -73,23 +74,25 @@ export function ChatHeader({ view, step, mine, isShown, onClose }: ChatHeaderPro
 
 interface GameMenuProps {
   view: GameView;
+  rivalType: GameMessage["rival"]["type"];
   mine: Character | undefined;
   isSmall: boolean;
   onSurrender: () => void;
   onLeave: () => void;
 }
 
-/** The line under the header of the chat: the cards up and the ways out of the game. */
-export function GameMenu({ view, mine, isSmall, onSurrender, onLeave }: GameMenuProps) {
+/** The line under the header of the chat: which rival plays, the cards up and the ways out of the game. */
+export function GameMenu({ view, rivalType, mine, isSmall, onSurrender, onLeave }: GameMenuProps) {
   const { t } = useTranslation();
   return (
     <div className="mx-5 flex flex-none flex-wrap items-center gap-x-4 border-b border-line py-1 text-[15px] small:mx-4 tight:hidden">
       {isSmall && mine && (
         <p className="min-w-0 leading-tight wrap-anywhere">
           {t("game.yourCharacter")}: <b className="font-semibold">{mine.name}</b>
+          <span className="block">{t(`game.against.${rivalType}`)}</span>
         </p>
       )}
-      <Counts view={view} className="flex gap-4 small:hidden" />
+      <Counts view={view} rivalName={t(`game.rivals.${rivalType}`)} className="flex gap-4 small:hidden" />
       <div className="ml-auto flex gap-4">
         {view.own.canSurrender && (
           <Button look="quiet" onClick={onSurrender}>
@@ -104,18 +107,18 @@ export function GameMenu({ view, mine, isSmall, onSurrender, onLeave }: GameMenu
   );
 }
 
-function Counts({ view, className }: { view: GameView; className: string }) {
+function Counts({ view, rivalName, className }: { view: GameView; rivalName: string; className: string }) {
   const { t } = useTranslation();
   return (
     <p className={className}>
       {(
         [
-          ["game.you", view.own.upCount],
-          ["game.rival", view.other.upCount],
+          [t("game.you"), view.own.upCount],
+          [rivalName, view.other.upCount],
         ] as const
       ).map(([who, count]) => (
         <span key={who} className="block whitespace-nowrap">
-          {t(who)}: <b className="font-semibold tabular-nums">{count}</b> {t("game.cardsUp")}
+          {who}: <b className="font-semibold tabular-nums">{count}</b> {t("game.cardsUp")}
         </span>
       ))}
     </p>
