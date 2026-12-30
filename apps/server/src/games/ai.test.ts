@@ -326,6 +326,8 @@ describe("the calls of a turn that isn't used", () => {
     next.run();
     const id = await startedGame(old, ANA, "player", "ai");
     await old.act(ANA, id, ASK);
+    // Until it has called the AI, there is nothing to count.
+    await vi.advanceTimersByTimeAsync(0);
 
     await old.stop();
     await vi.advanceTimersByTimeAsync(1_000);
@@ -353,6 +355,7 @@ describe("the calls of a turn that isn't used", () => {
     const { games: alive } = start({ ai: aiLike({ ...instantRival(), answer }) }, store, budget);
     const id = await startedGame(dead, ANA, "player", "ai");
     await dead.act(ANA, id, ASK);
+    await vi.advanceTimersByTimeAsync(0);
     // Its clock stops, so it also misses the time limit of its AI.
     vi.clearAllTimers();
     alive.run();
