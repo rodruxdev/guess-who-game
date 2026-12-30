@@ -245,8 +245,9 @@ sequenceDiagram
   Ana->>Server: POST /api/auth/sign-in/magic-link (her email)
   Server->>SQLite: a hash of a new token, for 10 minutes
   Server->>Email: a link with the token
+  Server-->>Ana: the cookie asked, for 10 minutes
   Email-->>Ana: the email
-  Ana->>Server: opens the link, with her guest cookie
+  Ana->>Server: opens the link, with her cookies guest and asked
   Server->>SQLite: delete the token, so it works once
   Server->>SQLite: find or create the account, and create a session
   Note over Server: her game goes to the account
@@ -268,15 +269,23 @@ sequenceDiagram
 
 **When SQLite fails**, that cookie still works. After it, the server answers `server_error`. It never takes the person for a guest, because then they would lose their game.
 
-**A link opened in another browser** signs in that browser, and not the one that asked for it. The game that comes along is the one of the browser that opens the link. The email says it.
+**A link opened in another browser** signs in that browser, and not the one that asked for it. No game comes along. The email says it.
 
 ### A guest who signs in
 
 The request that creates the session also has the guest cookie. So the server knows which guest they were, and gives their unfinished game or their room to the account. This is the **hand-over**. It is one script in Redis: the game changes its person, the account gets the place and the guest loses it. Their friend notices nothing.
 
+**Only the browser that asked can bring its game.** If not, somebody could send a friend a link to their own account. The friend opens it in the middle of a game, the game goes to that account, and its owner sees the character.
+
+- With a link, the cookie `asked` proves it. It has a signature of the last email that this browser asked a link for, made with the secret of the accounts. The server compares it with the email of the account in SQLite, and deletes it once it has been used.
+- Google and GitHub need nothing more, because the code only works in the browser that started.
+- Without that proof, the person is signed in, but their game or room stays with the guest. After signing out, they go on with it.
+
+**What else can happen:**
+
 - If the account already has a game or a room, it keeps its own. The one of the guest stays as if they had closed the page.
-- If the hand-over fails, the person is signed in anyway, and the log says it. `GET /api/me` tries again while the account has no game or room.
-- After signing out, the browser is the guest of before, without that game.
+- If the hand-over fails, such as without Redis, the person is signed in anyway, and the log says it. The game stays with the guest, so signing out gives it back. No later request tries again, because it couldn't know who asked for the link.
+- After signing out, the browser is the guest of before, without what went to the account.
 - The AI games of the account are new ones, whatever the guest had used.
 
 **The name.** In a room, a person without a nickname has the name of their account. It gets the same check as a nickname. If it may be offensive or doesn't fit, they enter without a name.
@@ -745,7 +754,7 @@ The 3D code loads after the first screen. Without WebGL, the same props go to a 
 | `apps/server/test/games.test.ts` | Complete games against built servers as real processes, with real sockets. Servers stop or die in the rival's turn, connections drop, and Redis goes away. The games that end are in SQLite, also when one server can't open it. |
 | `apps/server/test/ai.test.ts` | Games against the AI, with a small fake OpenAI on the same computer: it fails three times and the simple rival goes on until the end, that game doesn't count, there is no budget, a guest has no more games, and an answer is reported. |
 | `apps/server/test/rooms.test.ts` | Two friends in two of those servers: a complete game, call mode, refusals, lost connections, rematches, an encrypted report and what time does. The test doesn't wait for minutes. It moves the times of the saved room back, and the servers do the rest. |
-| `apps/server/test/accounts.test.ts` | With a small email server on the same computer: a guest starts a game, signs in with the link that arrives, and goes on in another browser and another server. |
+| `apps/server/test/accounts.test.ts` | With a small email server on the same computer: a guest starts a game, signs in with the link that arrives, and goes on in another browser and another server. A guest who opens the link of somebody else keeps the game. |
 | `apps/server/test/monitoring.test.ts` | Everything that a server sends to Grafana during complete games, and that nothing in it is private. Also a server that can't send it. |
 | `apps/server/test/server.test.ts` | How the process starts and ends, and a Redis that stops, hangs and returns. |
 | `apps/web/e2e` | Three tests in a real browser, with the built game, the 3D board and the real rival: a turn with the mouse, a phone with reload and a second tab, and a whole game with the keyboard. They also check accessibility. |

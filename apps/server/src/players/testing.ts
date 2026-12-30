@@ -25,6 +25,9 @@ export const cookiesOf = ({ headers }: Response) =>
     .filter((cookie) => !cookie.endsWith("="))
     .join("; ");
 
+/** The header of a browser that has all of these. */
+export const together = (...cookies: string[]) => cookies.filter((part) => part !== "").join("; ");
+
 /** The same cookies when the one that saves asking SQLite is over. */
 export const withoutCache = (cookies: string) =>
   cookies
@@ -67,10 +70,20 @@ export async function newAccounts(options: Partial<AccountsOptions> = {}) {
     return accounts.handle({ method: "GET", url: pathname + search, headers, body: {} });
   }
 
-  async function askForLink(email: string, cookie?: string): Promise<string> {
+  /** Returns the link, and the cookies that the browser gets when it asks. */
+  async function ask(email: string, cookie?: string, origin?: string) {
     const goBack = { callbackURL: "/play", errorCallbackURL: "/play" };
-    await post("sign-in/magic-link", { email, ...goBack, metadata: { language: "es" } }, cookie);
-    return sent.at(-1)!.link;
+    const response = await post("sign-in/magic-link", { email, ...goBack, metadata: { language: "es" } }, cookie, origin);
+    return { link: sent.at(-1)!.link, cookies: cookiesOf(response), response };
+  }
+
+  /** Starts the trip to Google or GitHub, and gives the way back, with a code. */
+  async function leaveFor(provider: "google" | "github", cookie = "") {
+    const response = await post("sign-in/social", { provider, callbackURL: "/play", errorCallbackURL: "/play" }, cookie);
+    const { url: trip } = signInReplySchema.parse(await response.json());
+    const state = new URL(trip).searchParams.get("state");
+    const wayBack = `${PUBLIC_URL}/api/auth/callback/${provider}?code=SECRET-CODE&state=${state}`;
+    return { trip, wayBack, cookies: together(cookie, cookiesOf(response)) };
   }
 
   return {
@@ -80,16 +93,17 @@ export async function newAccounts(options: Partial<AccountsOptions> = {}) {
     logs,
     post,
     open,
-    askForLink,
-    /** Returns the cookies of the session. */
-    signIn: async (email: string, cookie?: string) => cookiesOf(await open(await askForLink(email, cookie), cookie)),
-    /** Goes to Google or GitHub and comes back with a code. */
-    signInWith: async (provider: "google" | "github", cookie = "") => {
-      const response = await post("sign-in/social", { provider, callbackURL: "/play", errorCallbackURL: "/play" }, cookie);
-      const { url: trip } = signInReplySchema.parse(await response.json());
-      const state = new URL(trip).searchParams.get("state");
-      const cookies = [cookie, cookiesOf(response)].filter((part) => part !== "").join("; ");
-      return { trip, back: await open(`${PUBLIC_URL}/api/auth/callback/${provider}?code=SECRET-CODE&state=${state}`, cookies) };
+    ask,
+    leaveFor,
+    /** Asks for a link and opens it in the same browser. Returns the cookies of the session. */
+    signIn: async (email: string, cookie = "") => {
+      const { link, cookies } = await ask(email, cookie);
+      return cookiesOf(await open(link, together(cookie, cookies)));
+    },
+    /** Goes to Google or GitHub and comes back in the same browser. */
+    signInWith: async (provider: "google" | "github", cookie?: string) => {
+      const { trip, wayBack, cookies } = await leaveFor(provider, cookie);
+      return { trip, back: await open(wayBack, cookies) };
     },
     /** Looks at the file without the archive. */
     rowsOf: (table: string) => rowsIn(url, table),

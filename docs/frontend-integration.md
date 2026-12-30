@@ -288,8 +288,8 @@ Everything about accounts is here, except their lines in [section 5](#5-every-er
 - **`GET /api/me`** says who they are. `signIn` has the ways that this server has, so show only those. `totals` is null for a guest, and also if the server can't read them now. `name` can be null in an account, because the link by email gives none.
 - **`aiGamesLeft`** is 1 for a guest, once, and 3 each day for an account. It is 0 for everybody if the server has no AI or has spent the money of the day. A new guest can also have 0, because all the guests of a network share 5 each day.
 - **After signing in or out, connect the socket again** and ask for `GET /api/me`. A connection keeps the person that it had at the start.
-- **What a guest was doing comes with them**, unless the account already had an unfinished game or a room. Then the account keeps its own. So look at `returnTo` again.
-- **The link by email** works once, for 10 minutes. It can be opened in another browser, and then that one is signed in, not this one. It has its own limit, with `too_many_requests`.
+- **What a guest was doing comes with them**, unless the account already had an unfinished game or a room. Then the account keeps its own. With a link by email, it only comes in the browser that asked for the link. If it doesn't come, it is there again after signing out. So look at `returnTo` again.
+- **The link by email** works once, for 10 minutes. It can be opened in another browser, and then that one is signed in, not this one, and no game comes with it. It has its own limit, with `too_many_requests`.
 - **If the server can't check who the person is**, it answers `server_error`. Don't show them as a guest.
 
 | Screen | Shows | Buttons |

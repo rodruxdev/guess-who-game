@@ -56,15 +56,20 @@ afterAll(async () => {
   smtp.close();
 });
 
-/** Asks a server for a link and opens it, in the same browser. */
-async function signIn(browser: Browser, server: Server) {
+/** Asks a server for a link, and returns the one of the email that arrives. */
+async function linkFor(browser: Browser, server: Server, address: string) {
   const { length } = smtp.emails;
-  await browser.askForLink(server, EMAIL);
+  await browser.askForLink(server, address);
   const email = smtp.emails[length]!;
-  expect(email).toMatch(/^To: ana@example\.com\r$/m);
+  expect(email).toContain(`\r\nTo: ${address}\r\n`);
   expect(email).toMatch(/^From: "?The game"? <game@example\.com>\r$/m);
   expect(email).toContain("Abre este enlace para entrar.");
-  const link = /http:\S+/.exec(email)![0];
+  return /http:\S+/.exec(email)![0];
+}
+
+/** Asks a server for a link and opens it, in the same browser. */
+async function signIn(browser: Browser, server: Server) {
+  const link = await linkFor(browser, server, EMAIL);
   expect(await browser.openLink(link)).toBe(`${server.address}/play`);
   return link;
 }
@@ -98,6 +103,32 @@ it("a guest starts a game, signs in with a link by email, and goes on in another
   expect(sqlite("SELECT email, image, language FROM accounts")).toEqual([{ email: EMAIL, image: null, language: "en" }]);
   expect(sqlite("SELECT DISTINCT ip_address, user_agent FROM sessions")).toEqual([{ ip_address: "", user_agent: "" }]);
   expect(JSON.stringify(sqlite("SELECT * FROM finished_games WHERE id = ?", gameId))).not.toContain("account");
+}, 60_000);
+
+it("a guest who opens the link of somebody else keeps the game, and goes on with it after signing out", async () => {
+  const [eve, ben] = [new Browser(), new Browser()];
+  const gameId = await ben.enter(one);
+  await ben.untilMyTurn();
+  ben.socket.disconnect();
+  const own = await linkFor(ben, one, "ben@example.com");
+  const link = await linkFor(eve, one, "eve@example.com");
+
+  expect(await ben.openLink(link)).toBe(`${one.address}/play`);
+
+  expect(await ben.me(one)).toMatchObject({ type: "account", returnTo: null });
+  await eve.openLink(await linkFor(eve, two, "eve@example.com"));
+  expect(await eve.me(two)).toMatchObject({ type: "account", returnTo: null });
+  await ben.signOut(one);
+  expect(await ben.me(one)).toMatchObject({ type: "guest", returnTo: { gameId } });
+  await ben.connect(one);
+  await ben.watch(gameId);
+  await ben.press("leave");
+  await until(() => expect(ben.game.summary?.result).toEqual({ winner: "rival", reason: "abandoned" }));
+
+  // The link that he asked for is still his.
+  const next = await ben.newGame(one);
+  await ben.openLink(own);
+  expect(await ben.me(one)).toMatchObject({ type: "account", returnTo: { gameId: next } });
 }, 60_000);
 
 it("a person who signs out is a guest again", async () => {
