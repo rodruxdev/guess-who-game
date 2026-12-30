@@ -110,6 +110,21 @@ describe("signing in by email", () => {
     expect(await phone.me()).toMatchObject({ type: "guest", returnTo: other, totals: null });
   });
 
+  it("brings the game later if it couldn't when they signed in", async () => {
+    const { lastLink, newBrowser } = await start({ handOver: () => Promise.reject(new Error("no")) });
+    const [home, phone] = [newBrowser(), newBrowser()];
+    const game = await home.newGame();
+    for (const browser of [phone, home]) {
+      await browser.askForLink();
+      await browser.send("GET", lastLink());
+    }
+
+    // Only the browser of that guest can bring it.
+    expect((await phone.me()).returnTo).toBeNull();
+    expect((await home.me()).returnTo).toEqual(game);
+    expect((await phone.me()).returnTo).toEqual(game);
+  });
+
   it("ends when they sign out, and they are the guest of before", async () => {
     const { lastLink, newBrowser } = await start();
     const home = newBrowser();
@@ -161,6 +176,19 @@ describe("the requests of the accounts", () => {
     const body = { email: EMAIL, metadata: { language: "en" } };
 
     expect((await newBrowser().send("POST", LINK, body, "https://other.test")).statusCode).toBe(400);
+    expect(sent).toEqual([]);
+  });
+
+  it("say in the log why they are refused, such as with a wrong PUBLIC_URL", async () => {
+    const { lines, sent, newBrowser } = await start({ publicUrl: "https://other.test" });
+    const browser = newBrowser();
+    // Better Auth only checks the page of who has a cookie.
+    await browser.newGame();
+
+    const response = await browser.askForLink();
+
+    expect([response.statusCode, codeOf(response)]).toEqual([400, "invalid_request"]);
+    expect(lines.join("")).toContain('"reason":"INVALID_ORIGIN"');
     expect(sent).toEqual([]);
   });
 

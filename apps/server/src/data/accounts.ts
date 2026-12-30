@@ -1,6 +1,6 @@
 import type { Client, InStatement, ResultSet } from "@libsql/client";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { eq, lt, sql } from "drizzle-orm";
+import { eq, lt, notInArray, sql } from "drizzle-orm";
 import { drizzle, type LibSQLDatabase } from "drizzle-orm/libsql";
 import type { FinishedGame, Totals } from "../records";
 import { accounts, providers, sessions, totals, verifications } from "./accountTables";
@@ -51,8 +51,9 @@ export async function readTotals(database: LibSQLDatabase, accountId: string): P
 export const deleteTotals = (database: LibSQLDatabase, accountId: string) =>
   database.delete(totals).where(eq(totals.accountId, accountId));
 
-/** Better Auth only deletes the ones that somebody uses again. */
+/** Better Auth only deletes the ones that somebody uses again. Also the totals that lost their account. */
 export async function deleteOldSessions(database: LibSQLDatabase, now: Date): Promise<void> {
   await database.delete(sessions).where(lt(sessions.expiresAt, now));
   await database.delete(verifications).where(lt(verifications.expiresAt, now));
+  await database.delete(totals).where(notInArray(totals.accountId, database.select({ id: accounts.id }).from(accounts)));
 }

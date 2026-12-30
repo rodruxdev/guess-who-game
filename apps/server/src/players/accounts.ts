@@ -93,7 +93,8 @@ export function createAccounts(options: AccountsOptions) {
     account: { updateAccountOnSignIn: false },
     user: {
       additionalFields: { language: { type: "string", required: false, input: false, defaultValue: "en" } },
-      deleteUser: { enabled: true, afterDelete: ({ id }) => forgetTotals(id) },
+      // Before, so if something fails, the person is still there to try again.
+      deleteUser: { enabled: true, beforeDelete: ({ id }) => forgetTotals(id) },
       // Or somebody could take the account of an email that isn't theirs.
       validateUserInfo: ({ user, source }) =>
         source.method === "oauth" && source.action !== "sign-in" && user.emailVerified !== true
@@ -154,10 +155,17 @@ export function createAccounts(options: AccountsOptions) {
       (way): way is (typeof SIGN_IN_WAYS)[number] => way !== null,
     ),
 
-    /** The person of a session, or null without one. Fails if SQLite can't tell. */
-    async recognize(cookies: string | undefined): Promise<Visitor> {
+    /**
+     * The person of a session, or null without one. Fails if SQLite can't tell. The session only gets more time
+     * with `canRenew`, because the browser has to receive its new cookie.
+     */
+    async recognize(cookies: string | undefined, canRenew: boolean): Promise<Visitor> {
       const { headers, response } = await withCause(
-        auth.api.getSession({ headers: new Headers({ cookie: cookies ?? "" }), returnHeaders: true }),
+        auth.api.getSession({
+          headers: new Headers({ cookie: cookies ?? "" }),
+          query: { disableRefresh: !canRenew },
+          returnHeaders: true,
+        }),
       );
       const setCookies = headers.getSetCookie();
       if (!response) return { person: null, setCookies };

@@ -275,7 +275,7 @@ sequenceDiagram
 The request that creates the session also has the guest cookie. So the server knows which guest they were, and gives their unfinished game or their room to the account. This is the **hand-over**. It is one script in Redis: the game changes its person, the account gets the place and the guest loses it. Their friend notices nothing.
 
 - If the account already has a game or a room, it keeps its own. The one of the guest stays as if they had closed the page.
-- If the hand-over fails, the person is signed in anyway, and the log says it.
+- If the hand-over fails, the person is signed in anyway, and the log says it. `GET /api/me` tries again while the account has no game or room.
 - After signing out, the browser is the guest of before, without that game.
 - The AI games of the account are new ones, whatever the guest had used.
 
@@ -525,7 +525,7 @@ The line of a game is written when it ends. So the calls of the AI that end late
 
 Better Auth decides the columns of the first four tables. We leave some of them empty on purpose: the picture, the address and the browser of each session, and the tokens of Google and GitHub.
 
-`POST /api/auth/delete-user` deletes all of it at once. The lines of the finished games stay, because they have nobody's name. Every hour, a server also deletes the sessions and the links whose time is over.
+`POST /api/auth/delete-user` deletes all of it at once. The lines of the finished games stay, because they have nobody's name. The totals go first, so if something fails, the person can try again. Every hour, a server also deletes the sessions and the links whose time is over, and any totals without an account.
 
 Better Auth sends nothing about us to anybody, and writes no logs. The server only calls Google or GitHub when somebody comes back from there.
 

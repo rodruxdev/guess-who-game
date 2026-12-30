@@ -152,7 +152,7 @@ export function createSockets(options: SocketsOptions) {
     // Nobody else listens yet. If the browser goes away while SQLite answers, the error would end the process.
     request.socket.on("error", () => undefined);
     try {
-      const { person } = await players.recognize(request.headers.cookie);
+      const { person } = await players.recognize(request.headers.cookie, false);
       if (person) people.set(request, person);
       // The server may have started to close meanwhile.
       return person !== null && !isClosing;

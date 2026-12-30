@@ -177,6 +177,19 @@ describe("the archive", () => {
     for (const table of ["sessions", "verifications"]) expect(await rowsOf(table)).toMatchObject([{ expires_at: 3_000 }]);
   });
 
+  it("forgets the totals that lost their account", async () => {
+    const archive = openArchive();
+    await archive.reports();
+    await inFile(urlOf("test.db"), async (client) => {
+      await client.execute("INSERT INTO accounts VALUES ('ana', '', 'ana@example.com', 1, null, 'en', 0, 0)");
+      for (const id of ["ana", "gone"]) await client.execute(`INSERT INTO totals VALUES ('${id}', 'ai', 1, 0, 0)`);
+    });
+
+    await archive.forgetSessions(0);
+
+    expect(await rowsOf("totals")).toMatchObject([{ account_id: "ana" }]);
+  });
+
   it("forgets only the reports from before a moment, and gives the newest one first", async () => {
     const archive = openArchive();
     const reports = [1_000, 3_000, 2_000].map((reportedAt) => ({ ...REPORT, id: `at ${reportedAt}`, reportedAt }));

@@ -106,6 +106,9 @@ const PAIRS = [
   ["EMAIL_URL", "EMAIL_FROM"],
 ] as const;
 
+/** The one of scripts/development.js and compose.yaml. It also signs the sessions, and everybody can read it. */
+const DEVELOPMENT_KEY = "not-secret-only-for-development!";
+
 const DATABASE_MESSAGE = "must be an address, such as file:whox-that.db or libsql://database.example";
 const KEY_MESSAGE = "must be 32 random bytes in base64, such as the ones of `openssl rand -base64 32`";
 
@@ -161,6 +164,11 @@ const environmentSchema = variablesSchema.superRefine((variables, context) => {
     if (missing.length !== 1) continue;
     const other = pair.find((name) => name !== missing[0]);
     context.addIssue({ code: "custom", path: missing, message: `must be there too, because ${other} is there` });
+  }
+  const { PUBLIC_URL, REPORTS_KEY } = variables;
+  if (PUBLIC_URL && !isHere(new URL(PUBLIC_URL).hostname) && REPORTS_KEY.toString() === DEVELOPMENT_KEY) {
+    const message = "must be a new one with this PUBLIC_URL, because everybody can read the one for development";
+    context.addIssue({ code: "custom", path: ["REPORTS_KEY"], message });
   }
   const { OTEL_EXPORTER_OTLP_ENDPOINT: endpoint, OTEL_EXPORTER_OTLP_HEADERS: headers } = variables;
   if (endpoint.startsWith("http:") && Object.keys(headers).length > 0) {

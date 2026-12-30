@@ -25,7 +25,7 @@ export function addAccounts(app: FastifyInstance, { accounts, players, limits, n
   const fits = createFits(limits, networksKey);
   const fitsInbox = createFitsInbox(limits, networksKey);
 
-  async function answer({ method, url, headers }: FastifyRequest, reply: FastifyReply, body: object = {}) {
+  async function answer({ method, url, headers, log }: FastifyRequest, reply: FastifyReply, body: object = {}) {
     const { cookie, origin, "accept-language": language } = headers;
     const response = await accounts.handle({
       method,
@@ -36,14 +36,19 @@ export function addAccounts(app: FastifyInstance, { accounts, players, limits, n
     for (const setCookie of response.headers.getSetCookie()) reply.header("set-cookie", setCookie);
     reply.header("cache-control", "no-store");
     const location = response.headers.get("location");
-    if (response.status >= 400) return sendError(reply, "invalid_request");
+    if (response.status >= 400) {
+      // Such as "INVALID_ORIGIN" when PUBLIC_URL isn't right. Its text could repeat what the browser sent.
+      const { code } = (await response.json().catch(() => ({}))) as { code?: unknown };
+      log.info({ reason: /^\w{1,50}$/.test(String(code)) ? code : "unknown" }, "A request of an account was refused");
+      return sendError(reply, "invalid_request");
+    }
     if (response.status >= 300 && location) return reply.redirect(location, response.status);
     return reply.send(await response.json());
   }
 
   /** Counts one more request of this person. False if there are too many. */
   async function isAllowed({ headers, ip }: FastifyRequest, limit: typeof LINKS): Promise<boolean> {
-    const { person } = await players.recognize(headers.cookie);
+    const { person } = await players.recognize(headers.cookie, false);
     return fits(person?.id, ip, limit);
   }
 

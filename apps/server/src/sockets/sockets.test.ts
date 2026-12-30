@@ -86,7 +86,8 @@ describe("a person with an account", () => {
 
     expect(await browser.send("watch", { gameId })).toEqual(OK);
     expect(browser.games.map((game) => game.id)).toEqual([gameId]);
-    expect(recognize.mock.calls).toEqual([[cookie]]);
+    // It can't give the browser a new cookie, so it doesn't renew the session.
+    expect(recognize.mock.calls).toEqual([[cookie, false]]);
   });
 
   it("can't connect while SQLite fails, not even as the guest of the other cookie", async () => {
