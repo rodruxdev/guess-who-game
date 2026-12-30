@@ -252,6 +252,7 @@ Both boards have 6 columns and 4 rows, split into four quadrants of 3 by 2 tiles
 - **Late scenery:** the board, terrace and open sky come first. Peaks, mist, trees and streamers fade in together in 0.7s.
 - **Landing:** a lowered tile stirs up its quadrant's element for 0.82s, about 2.5 tiles wide, in front of the other tiles and with a pale edge: a splash, stones in dust, a tall flame, or a whirl with leaves.
 - **Hover and focus:** the card grows to 1.18 in 0.15s. The real card and its target do not move. A lowered card is never enlarged.
+- **A refused card:** it falls at the click, and rises again if the server refuses it, with the same motion as always. The text says why. The card has no mark while it waits.
 - **Turn change:** the ochre cloth moves to the other board. The panel or status line says whose turn it is in words.
 - **Loading:** the four element tiles fall and rise on a line, over the painted sky, until the board is ready. The menu works meanwhile.
 - **Opening:** a brush paints the four elements for about 3.5s, once per load. Any click or key skips it.

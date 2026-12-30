@@ -6,6 +6,7 @@ import type { FriendReason, GameSession, Opponent, SessionSnapshot } from "../se
 import type { Language } from "@whox-that/core/shared";
 import { BoardArea } from "./board/BoardArea";
 import { CallScreen } from "./CallScreen";
+import { CardsBack } from "./CardsBack";
 import { ChooseScreen } from "./ChooseScreen";
 import { ClosedPage } from "./ClosedPage";
 import { CreateRoom } from "./CreateRoom";
@@ -213,6 +214,7 @@ export function GameApp({ session, i18n }: Props) {
           <p id={NOTICE_ID} aria-live="polite" className="sr-only">
             {notice && i18n.t(notice)}
           </p>
+          <CardsBack game={game} positions={snapshot.cardsBack} />
           <div
             ref={page}
             className={`grid grid-cols-[minmax(0,1fr)_clamp(360px,33vw,470px)] grid-rows-1 bg-paper ${LAYOUTS[screen]}`}

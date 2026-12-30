@@ -101,37 +101,88 @@ describe("each step", () => {
 });
 
 describe("the cards", () => {
-  it("send each click at once, and move when the server says it", async () => {
+  const [one, two] = [others[0]!, others[1]!].map(({ id, name }) => ({ name, position: positionOf(LOWERING, id) }));
+  const lower = ({ position }: { position: number }, down = true) => ({ type: "setCard", position, down }) as const;
+  const up = () => screen.getByRole("main").textContent?.match(/You: (\d+) up/)?.[1];
+  /** What a screen reader hears when a card goes back. */
+  const heard = () => screen.queryByText(/ again\.$/);
+
+  it("move at the click, everywhere, and are sent in the order of the person", async () => {
     const { user, server } = await openGame(LOWERING);
-    const [one, two] = [others[0]!, others[1]!].map(({ id, name }) => ({ name, position: positionOf(LOWERING, id) }));
+    expect(up()).toBe("24");
     await user.click(await card(one!.name));
     await user.click(await card(two!.name));
+    for (const { name } of [one!, two!]) expect(await card(name)).toHaveAccessibleName(`${name}, down`);
+    expect(up()).toBe("22");
+    await user.click(button("Make a guess"));
+    expect(screen.getByRole("radio", { name: new RegExp(`^${one!.name}.*Down$`) })).toBeInTheDocument();
+    expect(screen.getAllByRole("radio", { name: /Down$/ })).toHaveLength(2);
+    await user.click(button("Cancel"));
+    // The buttons don't wait for the cards.
     await user.click(button("End turn"));
-    const lower = ({ position }: { position: number }) => ({ type: "setCard", position, down: true }) as const;
     expect(server.actions()).toEqual([lower(one!), lower(two!), { type: "endTurn" }]);
-    expect(await card(one!.name)).toHaveAccessibleName(`${one!.name}, up`);
     await server.show(play(LOWERING, ["player", lower(one!)]));
-    expect(await card(one!.name)).toHaveAccessibleName(`${one!.name}, down`);
-    await user.click(await card(one!.name));
-    expect(server.actions().at(-1)).toEqual({ ...lower(one!), down: false });
+    expect(up()).toBe("22");
+    expect(heard()).toBeNull();
   });
 
-  it("say nothing after two quick clicks on the same one", async () => {
+  it("go back when the server refuses them, and say why and which, without moving the focus", async () => {
+    const { user, server } = await openGame(LOWERING);
+    (await card(one!.name)).focus();
+    await user.keyboard("{Enter}");
+    expect(up()).toBe("23");
+    await server.reply(refused("too_many_messages"));
+    expect(await card(one!.name)).toHaveAccessibleName(`${one!.name}, up`);
+    expect(await card(one!.name)).toHaveFocus();
+    expect(up()).toBe("24");
+    expect(screen.getByRole("alert")).toHaveTextContent("You are going too fast. Wait a moment.");
+    expect(heard()).toHaveTextContent(`${one!.name} is up again.`);
+    expect(heard()!.closest("[aria-live=polite]")).toHaveClass("sr-only");
+    // Until the next one, so the same words can be heard again.
+    await user.keyboard("{Enter}");
+    expect(heard()).toBeNull();
+  });
+
+  it("follow two quick clicks on the same one", async () => {
     const { user, server } = await openGame(LOWERING);
     await user.dblClick(await card(OTHER!.name));
-    expect(server.actions()).toHaveLength(2);
+    expect(server.actions()).toEqual([lower(one!), lower(one!, false)]);
+    expect(await card(OTHER!.name)).toHaveAccessibleName(`${OTHER!.name}, up`);
+    // The first one is refused, so the second one changes nothing. The card is as the person wants it.
+    act(() => server.socket.sent.at(-2)!.answer(refused("too_many_messages")));
     await server.reply(rejected("card_unchanged"));
-    expect(screen.getByRole("alert")).toBeEmptyDOMElement();
+    expect(screen.getByRole("alert")).toHaveTextContent("You are going too fast. Wait a moment.");
+    expect(await card(OTHER!.name)).toHaveAccessibleName(`${OTHER!.name}, up`);
+    expect(heard()).toBeNull();
   });
 
-  it("say that they go too fast only until the next one works", async () => {
+  it("still say why one went back when another one works", async () => {
+    const { user, server } = await openGame(LOWERING);
+    await user.click(await card(one!.name));
+    await user.click(await card(two!.name));
+    act(() => server.socket.sent.at(-2)!.answer(refused("too_many_messages")));
+    await server.reply();
+    expect(up()).toBe("23");
+    expect(heard()).toHaveTextContent(`${one!.name} is up again.`);
+    expect(screen.getByRole("alert")).toHaveTextContent("You are going too fast. Wait a moment.");
+  });
+
+  it("say that they go too fast only until the next one", async () => {
     const { user, server } = await openGame(LOWERING);
     await user.click(await card(OTHER!.name));
     await server.reply(refused("too_many_messages"));
     expect(screen.getByRole("alert")).toHaveTextContent("You are going too fast. Wait a moment.");
     await user.click(await card(OTHER!.name));
-    await server.reply();
     expect(screen.getByRole("alert")).toBeEmptyDOMElement();
+  });
+
+  it("say nothing about the problem of a text", async () => {
+    const { user, server } = await openGame();
+    await send(user, "Your question", "Is it Mira?");
+    await server.reply(rejected("message_too_long"));
+    await user.click(await card(OTHER!.name));
+    await server.reply();
+    expect(screen.getByRole("alert")).toHaveTextContent("That message is too long. Make it shorter.");
   });
 });
 

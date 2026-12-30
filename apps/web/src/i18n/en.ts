@@ -16,6 +16,8 @@ export const en = {
     yours: "Your cards",
     cardUp: "{{name}}, up",
     cardDown: "{{name}}, down",
+    backUp: "{{name}} is up again.",
+    backDown: "{{name}} is down again.",
     rival: "Rival's board: {{up}} of {{total}} cards up",
     rival_friend: "{{friend}}'s board: {{up}} of {{total}} cards up",
     up: "Up",

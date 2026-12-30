@@ -48,17 +48,14 @@ export function useActions(session: GameSession, situation: Situation) {
   }, [session]);
 
   async function follow(send: () => Promise<SendReply>, action?: PlayerAction["type"]): Promise<SendReply> {
-    // Each card is another action, so the others don't wait for it, and neither do the buttons.
+    // The person can go on at once after a card, so the buttons don't wait for its reply.
     const isCard = action === "setCard";
     const part = partOf(session.getSnapshot());
-    if (!isCard) {
-      setSending(true);
-      setRefused(null);
-    }
+    if (!isCard) setSending(true);
+    // A card says nothing about the problem of something else, such as a text.
+    setRefused((last) => (isCard && last?.action !== action ? last : null));
     const reply = await send();
     if (!isCard) setSending(false);
-    // This card worked, so the problem of another one is over.
-    if (isCard && reply.ok) setRefused((last) => (last?.action === action ? null : last));
     const now = session.getSnapshot();
     // Without the room, its page says it.
     const isSaid = !reply.ok && reply.error.code !== "room_not_found" && refusalKey(reply.error) !== null;
