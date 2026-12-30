@@ -1,22 +1,32 @@
 import { describe, expect, it } from "vitest";
 import { readConfig } from "./config";
 
+const REPORTS_KEY = Buffer.alloc(32, "k").toString("base64");
+/** The ones without a default. */
+const REQUIRED = { DATABASE_URL: "file:test.db", REPORTS_KEY };
+
 function messageFor(environment: Record<string, string>) {
   try {
-    readConfig(environment);
+    readConfig({ ...REQUIRED, ...environment });
   } catch (error) {
     return (error as Error).message;
   }
 }
 
 describe("readConfig", () => {
-  it("works without any variable", () => {
-    expect(readConfig({})).toEqual({
+  it("only needs the database and the key of the reports", () => {
+    expect(readConfig(REQUIRED)).toEqual({
       port: 3000,
       host: "127.0.0.1",
       redisUrl: "redis://127.0.0.1:6379",
       logLevel: "info",
+      databaseUrl: "file:test.db",
+      reportsKey: Buffer.alloc(32, "k"),
     });
+    expect(() => readConfig({})).toThrow(
+      "DATABASE_URL must be an address, such as file:whox-that.db or libsql://database.example.\n" +
+        "REPORTS_KEY must be 32 random bytes in base64, such as the ones of `openssl rand -base64 32`.",
+    );
   });
 
   it("takes the values of the variables and ignores the others", () => {
@@ -25,6 +35,8 @@ describe("readConfig", () => {
       HOST: "0.0.0.0",
       REDIS_URL: "rediss://user:password@redis.example:6380/1",
       LOG_LEVEL: "warn",
+      DATABASE_URL: "libsql://database.example?authToken=secret",
+      REPORTS_KEY,
       HOME: "/home/someone",
     };
 
@@ -33,8 +45,17 @@ describe("readConfig", () => {
       host: "0.0.0.0",
       redisUrl: "rediss://user:password@redis.example:6380/1",
       logLevel: "warn",
+      databaseUrl: "libsql://database.example?authToken=secret",
+      reportsKey: Buffer.alloc(32, "k"),
     });
   });
+
+  it.each(["file:/data/whox-that.db", "file:///data/whox%20that.db", "https://database.example?authToken=secret"])(
+    "accepts the database %s",
+    (address) => {
+      expect(readConfig({ ...REQUIRED, DATABASE_URL: address }).databaseUrl).toBe(address);
+    },
+  );
 
   it.each([
     ["PORT", "secret", "PORT must be a number from 1 to 65535."],
@@ -55,6 +76,39 @@ describe("readConfig", () => {
     ],
   ])("names %s when it is %j, and never its value", (name, value, message) => {
     expect(messageFor({ [name]: value })).toBe(message);
+  });
+
+  it.each([
+    "",
+    "secret",
+    "file:",
+    "file:/secret/",
+    // Here "secret" would be another computer.
+    "file://secret/whox-that.db",
+    "file:whox-that.db?mode=secret",
+    "file:%zz.db",
+    "http://secret.example",
+    "https://user:secret@database.example",
+    "libsql:",
+    "libsql://database.example?token=secret",
+    "libsql://database.example?authToken=secret%zz",
+    "libsql://database.example#secret",
+  ])("refuses the database %j without repeating it", (address) => {
+    expect(messageFor({ DATABASE_URL: address })).toBe(
+      "DATABASE_URL must be an address, such as file:whox-that.db or libsql://database.example.",
+    );
+  });
+
+  it.each([
+    ["", "nothing"],
+    [Buffer.alloc(31).toString("base64"), "31 bytes"],
+    [Buffer.alloc(33).toString("base64"), "33 bytes"],
+    [`${REPORTS_KEY} `, "a space at the end"],
+    ["secret".repeat(8), "another text"],
+  ])("refuses the key %j, with %s, without repeating it", (key) => {
+    expect(messageFor({ REPORTS_KEY: key })).toBe(
+      "REPORTS_KEY must be 32 random bytes in base64, such as the ones of `openssl rand -base64 32`.",
+    );
   });
 
   it("names all the wrong variables at once", () => {

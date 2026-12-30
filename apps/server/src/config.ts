@@ -16,6 +16,24 @@ function isRedisUrl(text: string) {
   }
 }
 
+/** Checks all that the SQLite client reads from the address. It would only fail later, when the server already runs. */
+function isDatabaseUrl(text: string) {
+  try {
+    const { protocol, username, password, hostname, pathname, search, searchParams, hash } = new URL(text);
+    decodeURIComponent(pathname + search);
+    if (username + password + hash !== "") return false;
+    if ([...searchParams.keys()].some((name) => name !== "authToken")) return false;
+    // With "file://data/x.db" instead of "file:/data/x.db", "data" would be the name of a computer.
+    if (protocol === "file:") return hostname === "" && !pathname.endsWith("/");
+    return /^(libsql|https):$/.test(protocol) && hostname !== "";
+  } catch {
+    return false;
+  }
+}
+
+const DATABASE_MESSAGE = "must be an address, such as file:whox-that.db or libsql://database.example";
+const KEY_MESSAGE = "must be 32 random bytes in base64, such as the ones of `openssl rand -base64 32`";
+
 const environmentSchema = z.object({
   PORT: z.string().refine(isPort, "must be a number from 1 to 65535").transform(Number).default(3000),
   HOST: z.string().min(1, "must be an address, such as 127.0.0.1").default("127.0.0.1"),
@@ -24,6 +42,12 @@ const environmentSchema = z.object({
     .refine(isRedisUrl, "must be an address, such as redis://127.0.0.1:6379")
     .default("redis://127.0.0.1:6379"),
   LOG_LEVEL: z.enum(LOG_LEVELS, `must be one of these: ${LOG_LEVELS.join(", ")}`).default("info"),
+  // Without a default, so no server can lose its data or use a key that everybody knows without noticing it.
+  DATABASE_URL: z.string(DATABASE_MESSAGE).refine(isDatabaseUrl, DATABASE_MESSAGE),
+  REPORTS_KEY: z
+    .string(KEY_MESSAGE)
+    .regex(/^[A-Za-z0-9+/]{43}=$/, KEY_MESSAGE)
+    .transform((text) => Buffer.from(text, "base64")),
 });
 
 /** Fails with the names of the wrong variables. Never with their values, because some are secrets. */
@@ -32,6 +56,13 @@ export function readConfig(environment: Record<string, string | undefined>) {
   if (!result.success) {
     throw new Error(result.error.issues.map(({ path, message }) => `${path.join(".")} ${message}.`).join("\n"));
   }
-  const { PORT, HOST, REDIS_URL, LOG_LEVEL } = result.data;
-  return { port: PORT, host: HOST, redisUrl: REDIS_URL, logLevel: LOG_LEVEL };
+  const { PORT, HOST, REDIS_URL, LOG_LEVEL, DATABASE_URL, REPORTS_KEY } = result.data;
+  return {
+    port: PORT,
+    host: HOST,
+    redisUrl: REDIS_URL,
+    logLevel: LOG_LEVEL,
+    databaseUrl: DATABASE_URL,
+    reportsKey: REPORTS_KEY,
+  };
 }
