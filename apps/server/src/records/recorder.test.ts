@@ -95,6 +95,20 @@ it("keeps the other entries when one always fails", async () => {
   await recorder.stop();
 });
 
+it("ends the look after 3 failures, and goes on with the next one", async () => {
+  const entries = [1, 2, 3, 4, 5].map((id) => ({ ...REPORT, id: `${id}/player` }));
+  const { recorder, waiting, keep } = start(...entries);
+  for (let failures = 0; failures < 3; failures++) keep.mockRejectedValueOnce(new Error("no"));
+  recorder.run();
+
+  await pass(30 * SECOND);
+  expect(keep).toHaveBeenCalledTimes(3);
+  await pass(30 * SECOND);
+
+  expect([...waiting]).toEqual([]);
+  await recorder.stop();
+});
+
 it("deletes the reports of 30 days ago when it starts and every hour, and soon again if that fails", async () => {
   const { recorder, forgetReports, logs } = start();
   const startedAt = Date.now();

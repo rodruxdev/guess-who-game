@@ -20,7 +20,7 @@ const databaseUrl = () => pathToFileURL(join(folder, "test.db")).href;
 
 async function run(env: Record<string, string>) {
   const lines: string[] = [];
-  const code = await runReports({ env, tables: TABLES, print: (line) => lines.push(line) });
+  const code = await runReports({ env, print: (line) => lines.push(line) });
   return { code, lines };
 }
 
@@ -80,6 +80,16 @@ it("replaces what could change the terminal, and nothing else", async () => {
   const { lines } = await run({ DATABASE_URL: databaseUrl(), REPORTS_KEY: KEY.toString("base64") });
 
   expect(lines.slice(-3)).toEqual(["  Nickname: B\ufffd[31men", "  > a\ufffd\ufffdb\ufffdc\ufffd", "  > ¿Qué? 👩‍🚀"]);
+});
+
+it("doesn't create the tables of a database that no server has used", async () => {
+  const env = { DATABASE_URL: databaseUrl(), REPORTS_KEY: KEY.toString("base64") };
+
+  for (const time of ["first", "second"]) {
+    const { code, lines } = await run(env);
+    expect(code, time).toBe(1);
+    expect(lines.at(-1)).toContain("no such table");
+  }
 });
 
 it("says which variables are missing", async () => {

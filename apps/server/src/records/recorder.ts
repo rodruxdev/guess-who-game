@@ -4,6 +4,8 @@ import type { Archive, Entry, Outbox } from "./entries";
 /** How often a server looks at what is still in the outbox. */
 const LOOK_MS = 30_000;
 const FORGET_EVERY_MS = 60 * 60_000;
+/** A look ends after so many, because all the others would probably fail too. */
+const MAX_FAILURES = 3;
 /** How long a report lasts. */
 const REPORT_MS = 30 * 24 * 60 * 60_000;
 
@@ -30,10 +32,10 @@ export function createRecorder({ outbox, archive, now, log }: RecorderOptions): 
   let looking = Promise.resolve();
   let forgetAt = 0;
 
-  /** Runs some work that may fail. It says it once, until the same work goes well again. */
+  /** Runs some work, and says if it went well. A failure is logged once, until the same work goes well again. */
   function attempts(message: string) {
     let hasFailed = false;
-    return async (work: () => Promise<void>, details: object = {}): Promise<void> => {
+    return async (work: () => Promise<void>, details: object = {}): Promise<boolean> => {
       try {
         await work();
         hasFailed = false;
@@ -41,6 +43,7 @@ export function createRecorder({ outbox, archive, now, log }: RecorderOptions): 
         if (!hasFailed) log.error({ err, ...details }, message);
         hasFailed = true;
       }
+      return !hasFailed;
     };
   }
   const keeping = attempts("An entry is still in the outbox");
@@ -72,8 +75,12 @@ export function createRecorder({ outbox, archive, now, log }: RecorderOptions): 
         return;
       }
       await reading(async () => {
-        const entries = await outbox.some();
-        await Promise.all(entries.map(keep));
+        let failures = 0;
+        // One by one, because each failure of a SQLite in a file can stop the whole process for a moment.
+        for (const entry of await outbox.some()) {
+          if (failures === MAX_FAILURES || stopping.signal.aborted) return;
+          if (!(await keep(entry))) failures++;
+        }
       });
     }
   }
@@ -81,7 +88,7 @@ export function createRecorder({ outbox, archive, now, log }: RecorderOptions): 
   return {
     deliver(entries) {
       for (const entry of entries) {
-        const delivery = keep(entry).finally(() => delivering.delete(delivery));
+        const delivery = keep(entry).then(() => void delivering.delete(delivery));
         delivering.add(delivery);
       }
     },

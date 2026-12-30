@@ -7,12 +7,14 @@ import { finishedGames, reports } from "./tables";
 
 /** How long to wait while another process writes in the same file. Meanwhile, this whole process does nothing else. */
 const BUSY_MS = 1_000;
+/** A hosted database that doesn't answer in this time has failed. What it still does later changes nothing. */
+const ANSWER_MS = 10_000;
 
 interface ArchiveOptions {
   /** A file or a hosted database. */
   readonly url: string;
-  /** The folder with the SQL that creates and changes the tables. */
-  readonly tables: string;
+  /** The folder with the SQL that creates and changes the tables. Without it, they stay as they are. */
+  readonly tables?: string;
 }
 
 interface SqliteArchive extends Archive {
@@ -20,6 +22,14 @@ interface SqliteArchive extends Archive {
   readonly reports: () => Promise<readonly Report[]>;
   /** A query that is still running fails. */
   readonly close: () => Promise<void>;
+}
+
+function inTime<Result>(work: Promise<Result>): Promise<Result> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error("SQLite didn't answer")), ANSWER_MS);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
 /** What lasts, in SQLite. It opens the database for the first query, so a server can start without it. */
@@ -31,6 +41,7 @@ export function createArchive({ url, tables }: ArchiveOptions): SqliteArchive {
     // For a file, this already fails if it can't be opened.
     const opened = (client ??= createClient({ url, timeout: BUSY_MS }));
     const database = drizzle({ client: opened });
+    if (tables === undefined) return database;
     const prepare = async () => {
       // So a process can read while another one writes. The file itself remembers it.
       if (opened.protocol === "file") await opened.execute("PRAGMA journal_mode = WAL");
@@ -43,14 +54,14 @@ export function createArchive({ url, tables }: ArchiveOptions): SqliteArchive {
 
   /** The same one for all the queries. After a failure, the next query tries again. */
   const ready = () =>
-    (opening ??= open().catch((error: unknown) => {
+    (opening ??= inTime(open()).catch((error: unknown) => {
       opening = undefined;
       throw error;
     }));
 
   async function run<Result>(query: (database: LibSQLDatabase) => Promise<Result>): Promise<Result> {
     try {
-      return await query(await ready());
+      return await inTime(query(await ready()));
     } catch (error) {
       // The error of Drizzle repeats the values of the query, and hides the code that says what happened.
       throw error instanceof DrizzleQueryError && error.cause ? error.cause : error;

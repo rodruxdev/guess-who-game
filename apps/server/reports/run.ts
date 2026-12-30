@@ -4,8 +4,6 @@ import { decrypt, type Report, reportContentSchema } from "../src/records";
 
 interface ReportsOptions {
   readonly env: Readonly<Record<string, string | undefined>>;
-  /** The folder of the migrations. */
-  readonly tables: string;
   readonly print: (line: string) => void;
 }
 
@@ -37,11 +35,12 @@ function describe(report: Report, key: Buffer): string[] {
   ];
 }
 
-async function run({ env, tables, print }: ReportsOptions) {
+async function run({ env, print }: ReportsOptions) {
   const { databaseUrl, reportsKey } = readConfig(env);
   // The token of a hosted one comes after the "?".
   print(`Database: ${databaseUrl.split("?", 1)[0]}`);
-  const archive = createArchive({ url: databaseUrl, tables });
+  // Without the migrations: only a server changes the tables, never who looks at them.
+  const archive = createArchive({ url: databaseUrl });
   try {
     const reports = await archive.reports();
     print(`Reports: ${reports.length}`);
