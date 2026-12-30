@@ -63,6 +63,12 @@ function isOpenAiUrl(text: string) {
   return protocol === "https:" || (protocol === "http:" && hostname === "127.0.0.1");
 }
 
+const isHere = (hostname: string) => hostname === "localhost" || hostname === "127.0.0.1";
+
+/** Somebody could read on the way what goes to this address. */
+const isInClear = (address: string) =>
+  address.startsWith("http:") && URL.canParse(address) && !isHere(new URL(address).hostname);
+
 const DATABASE_MESSAGE = "must be an address, such as file:whox-that.db or libsql://database.example";
 const KEY_MESSAGE = "must be 32 random bytes in base64, such as the ones of `openssl rand -base64 32`";
 
@@ -112,7 +118,7 @@ const environmentSchema = z.object({
 
 const configSchema = environmentSchema.refine(
   ({ OTEL_EXPORTER_OTLP_ENDPOINT: endpoint, OTEL_EXPORTER_OTLP_HEADERS: headers }) =>
-    !endpoint.startsWith("http:") || Object.keys(headers).length === 0,
+    !isInClear(endpoint) || Object.keys(headers).length === 0,
   { path: ["OTEL_EXPORTER_OTLP_ENDPOINT"], message: "must start with https:, because the headers are a secret" },
 );
 
