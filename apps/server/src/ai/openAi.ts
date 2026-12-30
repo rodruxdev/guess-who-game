@@ -97,8 +97,19 @@ function tokensOf(usage: unknown): Tokens | null {
   return cached + cacheWrites > input ? null : { input, cached, cacheWrites, output: data.output_tokens };
 }
 
-/** An error with a status is the answer of OpenAI, and the only one that is free for sure. */
 const statusOf = (error: unknown) => (error instanceof APIError ? (error.status as number | undefined) : undefined);
+
+/** The codes of Node for a connection that was never open. */
+const NEVER_OPEN = ["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "EHOSTUNREACH", "UND_ERR_CONNECT_TIMEOUT"];
+
+/** The library and `fetch` put the first error inside others. */
+function wasNeverOpen(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  return NEVER_OPEN.includes((error as { code?: string }).code ?? "") || wasNeverOpen(error.cause);
+}
+
+/** For sure: OpenAI answered with an error, or it never received the request. */
+const isFree = (error: unknown) => statusOf(error) !== undefined || wasNeverOpen(error);
 
 /** The code of an error of the library, without anything of its text. */
 export function failureOf(error: unknown) {
@@ -167,7 +178,7 @@ export function connect({ apiKey, baseURL, model, beforeCall, onCall, fetch }: C
     const { tokens, outcome } = await client.responses.create(request, { signal: question.signal }).then(
       (response) => ({ tokens: tokensOf(response?.usage), outcome: readOrFail(response, question) }),
       (error: unknown) => ({
-        tokens: statusOf(error) === undefined ? null : NO_TOKENS,
+        tokens: isFree(error) ? NO_TOKENS : null,
         outcome: { result: failureOf(error) } as const,
       }),
     );

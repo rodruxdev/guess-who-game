@@ -234,6 +234,7 @@ stateDiagram-v2
 - It never lowers a card because of them, and doesn't ask for a clearer answer.
 - It keeps down the cards that the AI lowered.
 - It doesn't ask about the same things again, if it recognizes them.
+- Its turns without lowering a card count from zero, so the ones of the AI can't end the game as a draw.
 
 **The numbers** of each game are the calls, the failures, the tokens and the cost. They are saved in the same step as what the AI did, and also when that isn't used: a failure, a person who left, or a turn that another server repeats. OpenAI charges all of those too. A log of a failure has the codes of its calls, such as `timeout`, and never a text.
 
@@ -479,7 +480,7 @@ It exits with 1 only if something fails or takes more than 10 seconds.
 
 **Failures and numbers.** The rival doesn't try again after a failure, because whoever uses it decides that: the server [tries 3 times](#games-against-the-ai). After each request it reports the job, the model, the version of the prompt, the time, the tokens, the cost and a code, such as `ok` or `timeout`. It never reports a text, because the errors of OpenAI can repeat what we sent. `store` is off, but OpenAI can still keep the texts for up to 30 days to detect abuse.
 
-**Cost.** Each request also reports the most it can cost, `mostUsd`: a token for each byte that we send, because a token is never shorter, and the whole limit of output tokens. Sometimes OpenAI doesn't say what it charged, such as when the connection is lost. Then the cost is `null`, and whoever counts the money must take `mostUsd`. Only an error that OpenAI answers costs nothing. If one detail of the tokens is missing, it counts at the highest price.
+**Cost.** Each request also reports the most it can cost, `mostUsd`: a token for each byte that we send, because a token is never shorter, and the whole limit of output tokens. Sometimes OpenAI doesn't say what it charged, such as when the connection is lost. Then the cost is `null`, and whoever counts the money must take `mostUsd`. Only an error that OpenAI answers, or a request that never reached it, costs nothing. If one detail of the tokens is missing, it counts at the highest price.
 
 **Evals.** `npm run evals` is in `apps/server/evals`. Vite builds it as it builds the server, in a file of its own. It measures two things:
 

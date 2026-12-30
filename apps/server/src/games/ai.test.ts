@@ -180,6 +180,17 @@ describe("an AI that fails 3 times", () => {
     await games.stop();
   });
 
+  it("doesn't leave its turns without lowering a card to the simple rival", async () => {
+    const { games, store, id } = await stoppedGame();
+    const { version, ...game } = (await store.load(id))!;
+    const idle = { ...game, version: version + 1, state: { ...game.state, aiIdleTurns: 2 } };
+    expect(await store.save(idle, { deleteAt: Date.now() + HOUR, work: {} })).toBe(true);
+
+    expect(await games.chooseRival(ANA, id, "simple")).toEqual(OK);
+
+    expect((await store.load(id))!.state.aiIdleTurns).toBe(0);
+  });
+
   it("only lets the person of the game choose, and only then", async () => {
     const { games, id } = await stoppedGame();
     expect(await games.chooseRival("eve", id, "simple")).toEqual({ ok: false, error: { code: "game_not_found" } });

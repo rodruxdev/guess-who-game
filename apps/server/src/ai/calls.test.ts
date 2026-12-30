@@ -143,6 +143,13 @@ describe("a call that fails", () => {
     expect(calls).toMatchObject([{ tokens: { input: 0, output: 0 }, costUsd: 0 }]);
   });
 
+  it.each(["ECONNREFUSED", "ENOTFOUND", "UND_ERR_CONNECT_TIMEOUT"])("costs nothing when nobody could connect: %s", async (code) => {
+    const cause = Object.assign(new Error("no"), { code });
+    const { calls } = await failureWith(() => Promise.reject(new TypeError("fetch failed", { cause })));
+
+    expect(calls).toMatchObject([{ result: "no_connection", costUsd: 0 }]);
+  });
+
   it.each([
     ["the connection is lost before the reply", () => Promise.reject(new TypeError("fetch failed"))],
     ["the connection is lost in the middle of the reply", breaks],

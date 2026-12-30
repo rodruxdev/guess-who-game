@@ -246,8 +246,11 @@ export function createGames(options: GamesOptions) {
     chooseRival: (personId: string, id: string, choice: "simple" | "tryAgain") =>
       changeOwn(personId, id, (game) => {
         if (!hasStopped(game) || game.state.phase === "ended") return NOT_AVAILABLE;
-        const next: Game["rival"] = choice === "simple" ? { type: "simple" } : { type: "ai", hasStopped: false };
-        return wakeRival({ ...game, rival: next, lastActionAt: now() }, now());
+        const next: Game = { ...game, rival: { type: "ai", hasStopped: false }, lastActionAt: now() };
+        if (choice === "tryAgain") return wakeRival(next, now());
+        // The turns of the AI without lowering a card aren't its own, or the game could end as a draw at once.
+        const state = { ...game.state, aiIdleTurns: 0 };
+        return wakeRival({ ...next, rival: { type: "simple" }, state }, now());
       }),
 
     /** Reports one answer of a game with the AI, also after the end. The game stays as it was. */
