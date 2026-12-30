@@ -15,7 +15,7 @@ One repository with three private npm packages. `npm ci` links them to each othe
 |---|---|
 | `packages/core` | The rules, the characters, the rival and the messages between the browser and the server. It works without a browser, so a server can use it too. |
 | `apps/web` | The web app: screens, board, texts and session, with its browser tests |
-| `apps/server` | The server. It runs games against the scripted rival and between friends, and saves them in Redis. |
+| `apps/server` | The server. It runs games against the scripted rival and between friends, and saves them in Redis. What must last goes to SQLite. |
 
 The apps import the core by its name, such as `@whox-that/core/game`, and never import each other. The list `exports` in `packages/core/package.json` has everything that others can import.
 
@@ -86,8 +86,8 @@ There are no circular imports. `scene` doesn't import any other folder, and `gam
 - The core imports from an app, or an app imports the other one.
 - An app imports the core with a path instead of its name.
 - The core or `session` uses the browser. The only exception is where the session saves the game.
-- In the server, a folder that isn't `data` imports `redis`, or one that isn't `sockets` imports `socket.io`.
-- `games` of the server imports something that isn't the core or part of Node. `rooms` can also import `games`.
+- In the server, a folder that isn't `data` imports `redis`, `drizzle-orm` or `@libsql/client`, or one that isn't `sockets` imports `socket.io`.
+- `records`, `games` or `rooms` of the server import more than the core and parts of Node. `records` can also use zod, `games` can import `records`, and `rooms` can import the other two.
 - In the server, a file that isn't `main.ts` or `config.ts` uses `process.env`.
 
 `scene` has four groups. Each one imports only from the ones after it:
@@ -140,9 +140,10 @@ Every change follows the same path: **action, rules, new state, new snapshot, ne
 
 `apps/server` is a Node process with Fastify and Socket.IO. It runs complete games against the scripted rival, and rooms where two friends play, with the rules of the core. The web app doesn't use it yet.
 
-Two ideas help to read the rest:
+Three ideas help to read the rest:
 
 - **Redis** is a small database that lives in memory. The games in progress are there and not inside the server, so a server can stop and another one goes on with its games. That is how a game survives an update.
+- **SQLite** is a database that is a file. It has what must last after a game. On a computer it is one file, and online it can be a hosted one with an address.
 - **A socket** is a connection that stays open, so the server can send a message when nobody asked for it. Socket.IO adds what a plain one doesn't have: it connects again by itself, and it can reply to a message.
 
 In `apps/server/src`:
@@ -151,7 +152,8 @@ In `apps/server/src`:
 |---|---|---|
 | `games` | Runs a game against the rival: loads it, applies the rules, saves it and plays the rival's turn. `match.ts` and `sides.ts` have what every game needs, also between friends. It receives everything else: where the games are, the rival, the clock and the random numbers. | `games.ts` |
 | `rooms` | Runs a friend room and its game. `room.ts` has the rules of a room, as functions that only turn one room into the next one. `rooms.ts` loads it, applies them and saves it. | `room.ts` |
-| `data` | Everything about Redis. The only folder that knows it. Games and rooms are saved in the same way, by `saved.ts`. | `saved.ts` |
+| `records` | What is kept of a game that has ended, and of a report. It encrypts the reports, and takes everything to SQLite. It receives both databases as interfaces. | `entries.ts`, `recorder.ts` |
+| `data` | Everything about Redis and SQLite. The only folder that knows them. Games and rooms are saved in Redis in the same way, by `saved.ts`. SQLite has `tables.ts` and `archive.ts`. | `saved.ts`, `archive.ts` |
 | `sockets` | Socket.IO: who is connected here, and which game or room they watch | `sockets.ts` |
 | `http` | The Fastify app: its routes, the format of the errors and the logs | `app.ts` |
 | `players` | Says who is asking. For now, everyone is a guest. | `guests.ts` |
@@ -260,8 +262,47 @@ When Redis comes back after a failure, each server tells the rooms again who is 
 | `place:<id>` | The last game or room where this person entered. The id is the hash of their cookie. | With that game or room. If they left the room, up to 24 hours later. |
 | `work:game`, `work:room` | The pending work, in order of time | Each item when it is done, or when its game or room is gone |
 | `server:<id>` | Nothing. It only says that this server is running. | 45 seconds after the last time that the server renewed it |
+| `outbox` | Finished games and reports that SQLite doesn't have yet | Each one when SQLite has it. It has no time limit. |
 
 The announcements aren't there, because Redis doesn't keep them. There are three kinds: something changed, a room closed, and a person connected.
+
+### What lasts
+
+Redis deletes a game some time after its end. SQLite keeps two things for longer, and each line of them is an **entry**:
+
+| Table | What it has | Kept |
+|---|---|---|
+| `finished_games` | One line for each game: when it ended, the kind of rival, call mode, language, who won, why and the turns. No names, chat or characters. A game that never started isn't there. | No limit |
+| `reports` | When, the reason, the language, and an encrypted text: the nickname of the reported person and what they wrote in that game, at most the last 100 messages. Nothing of the person who reported. | 30 days |
+
+```mermaid
+sequenceDiagram
+  participant Server as any server
+  participant Redis
+  participant SQLite
+
+  Note over Server: the game ends
+  Server->>Redis: save the end of the game, and its entry in the outbox (one step)
+  Note over Server: the players already see the end
+  Server->>SQLite: keep the entry
+  SQLite-->>Server: kept
+  Server->>Redis: remove it from the outbox
+  loop every 30 seconds, each server
+    Server->>Redis: is anything still in the outbox?
+    Server->>SQLite: keep it
+    Server->>Redis: remove it
+  end
+```
+
+**The outbox** is a list in Redis with the entries that SQLite doesn't have yet. Redis saves the end of a game and its entry together, so neither exists without the other. Two servers can send the same entry, but its id can be in the table only once, so the second time nothing happens.
+
+**When SQLite fails**, the games go on, and a server can also start without it. The entries wait in the outbox, and any server sends them later. The log says it once, until it works again. `/health` doesn't look at SQLite, because a new server wouldn't fix it. But Redis keeps the outbox in memory, so what is waiting is lost if Redis is lost.
+
+**Encryption.** `REPORTS_KEY` encrypts a report before it leaves the room, with AES-256-GCM. This also notices any change: a text can't be read if somebody changed it or moved it to another report. The key is never in the database, so a stolen database shows no text. We can read the reports with `npm run reports`, which is in `apps/server/reports`. If the key changes, the former reports can't be read any more. Every hour, a server deletes the ones that are older than 30 days.
+
+**Tables.** `data/tables.ts` describes them with Drizzle, a library that writes the SQL and knows the type of each column. After a change there, `npm run tables` compares it with the last version and writes a file with the difference in `apps/server/migrations`. Each of these files is a **migration**, and Git keeps them. Before its first query, a server applies the ones that the database doesn't have. If two servers do it at once, only one succeeds, and the other one sees it done when it tries again.
+
+**A file or a hosted database** is only another `DATABASE_URL`. Several servers can share a file only if they run on the same computer.
 
 ### Messages
 
@@ -293,7 +334,7 @@ The connection stays open between games: after `POST /api/games`, the browser se
 
 ### Running it
 
-**Build.** Vite puts the server and the parts of the core that it uses in `dist`, because Node can't run the source files of the core. `dist/main.js` has the code, and the list of characters is in a file next to it. The npm packages stay outside.
+**Build.** Vite puts the server and the parts of the core that it uses in `dist`, because Node can't run the source files of the core. `dist/main.js` has the code, and the list of characters is in a file next to it. The npm packages and the migrations stay outside.
 
 **`GET /health`** answers 200 when Redis works. If not, it answers 503 with the name of the part that fails. It waits 1 second at most, also when Redis hangs. The server uses two connections with Redis, because one that listens to announcements can't do anything else, and `/health` checks both. The server can start before Redis, and connects again by itself. It also checks the connections every 5 seconds, because Redis can disappear without closing them.
 
@@ -301,13 +342,14 @@ The connection stays open between games: after `POST /api/games`, the browser se
 
 1. It takes no more pending work, stops its rivals and gives their turns back to the list, so another server takes them in a second. At the same time it cuts the sockets, and tells the rooms who went away. The browsers connect again by themselves. This takes 1 second at most.
 2. It takes no new requests and cuts the connections that haven't sent a complete one. The others have 5 seconds to get their answer.
-3. It closes Redis, in 1 second at most, and exits with 0.
+3. It waits for the entries that are on their way to SQLite, and closes Redis. Both together take 1 second at most.
+4. It closes SQLite, and exits with 0.
 
 It exits with 1 only if something fails or takes more than 10 seconds.
 
 **Logs** are JSON lines in the standard output, one for each request: method, route, status and time. The route is the pattern, such as `/api/rooms/:code`, because the code of a room is private. An error only shows its type, its code and where it happened. Its text could repeat what a person wrote. `/health` has a line only when it fails. When Redis doesn't answer, there is one line for each new reason.
 
-**Images.** The one of the server has Node, `dist` and the packages it needs. It has no shell and no npm, and runs without administrator rights. `apps/web/Dockerfile` serves the built web app with nginx. `compose.yaml` starts both with Redis. The three containers can't write on their disk or get more permissions.
+**Images.** The one of the server has Node, `dist`, the migrations and the packages it needs. It has no shell and no npm, and runs without administrator rights. `apps/web/Dockerfile` serves the built web app with nginx. `compose.yaml` starts both with Redis. The three containers can't write on their disk or get more permissions. SQLite is in a volume, which is a folder that Docker keeps when the container is gone. It belongs to the user of the image, because a new volume copies the owner of the folder `/data` of the image.
 
 ## AI rival
 
@@ -395,10 +437,11 @@ The 3D code loads after the first screen. Without WebGL, the same props go to a 
 | `apps/web/src/session` | How a game runs, is saved and is resumed. They also run in Node. |
 | `apps/web/src` | The texts and the calculations of the board, in a simulated browser. |
 | `apps/web/src/app/*.test.tsx` | The screens and dialogs, with the flat board. |
-| `apps/server/src` | How the server runs a game and a room, with a store in memory and a clock that the test moves. Also the routes, the sockets, the cookie, the logs and stopping. Without Redis. |
+| `apps/server/src` | How the server runs a game and a room, with a store in memory and a clock that the test moves. Also the routes, the sockets, the cookie, the logs, the records and stopping. Without Redis, but with a real SQLite in a temporary folder. |
+| `apps/server/reports` | What `npm run reports` shows. |
 | `apps/server/test/store.test.ts` | What is saved in a real Redis, and two servers that change the same game or room. |
-| `apps/server/test/games.test.ts` | Complete games against built servers as real processes, with real sockets. Servers stop or die in the rival's turn, connections drop, and Redis goes away. |
-| `apps/server/test/rooms.test.ts` | Two friends in two of those servers: a complete game, call mode, refusals, lost connections, rematches and what time does. The test doesn't wait for minutes. It moves the times of the saved room back, and the servers do the rest. |
+| `apps/server/test/games.test.ts` | Complete games against built servers as real processes, with real sockets. Servers stop or die in the rival's turn, connections drop, and Redis goes away. The games that end are in SQLite, also when one server can't open it. |
+| `apps/server/test/rooms.test.ts` | Two friends in two of those servers: a complete game, call mode, refusals, lost connections, rematches, an encrypted report and what time does. The test doesn't wait for minutes. It moves the times of the saved room back, and the servers do the rest. |
 | `apps/server/test/server.test.ts` | How the process starts and ends, and a Redis that stops, hangs and returns. |
 | `apps/web/e2e` | Three tests in a real browser, with the built game, the 3D board and the real rival: a turn with the mouse, a phone with reload and a second tab, and a whole game with the keyboard. They also check accessibility. |
 

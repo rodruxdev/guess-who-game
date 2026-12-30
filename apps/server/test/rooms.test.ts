@@ -1,10 +1,12 @@
+import { readFile } from "node:fs/promises";
 import type { GameMessage } from "@whox-that/core/protocol";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createRedis } from "../src/data";
 import { expectNoLeak, nextAction } from "../src/games/testing";
+import { decrypt } from "../src/records";
 import type { Room } from "../src/rooms";
 import { Browser, endAll, send, until } from "./browser";
-import { REDIS_URL, redisCli, type Server, startedServer, stopped } from "./servers";
+import { DATABASE, REDIS_URL, redisCli, REPORTS_KEY, type Server, sqlite, startedServer, stopped } from "./servers";
 
 const MINUTE = 60_000;
 
@@ -398,6 +400,32 @@ describe.concurrent("after a game", { timeout: 40_000 }, () => {
     // And Ben receives nothing of the new one.
     expect(ben.rooms).toHaveLength(length);
     expect((await ben.me(two)).returnTo).toBeNull();
+  });
+
+  it("that was reported, only the key of the server can read what the other person wrote", async () => {
+    const { ana, ben } = await playing();
+    const [writer, reporter] = ana.game.view.toAct === "player" ? [ana, ben] : [ben, ana];
+    await writer.act({ type: "ask", text: "Are you an awful person?" });
+
+    expect(await send(reporter.socket, "report", { reason: "offensive" })).toEqual({ ok: true });
+
+    // In what is saved, who created the room is the "player".
+    const id = `${ana.game.id}/${reporter === ana ? "player" : "rival"}`;
+    const report = await until(() => {
+      const [row] = sqlite("SELECT * FROM reports WHERE id = ?", id);
+      expect(row).toMatchObject({ reason: "offensive", language: "en" });
+      return row!;
+    });
+    const content: unknown = JSON.parse(decrypt(Buffer.from(REPORTS_KEY, "base64"), id, String(report.text)));
+    expect(content).toEqual({ name: writer.nickname, messages: ["Are you an awful person?"] });
+    await until(async () => expect(await redisCli("HEXISTS", "outbox", `report:${id}`)).toBe("0"));
+    // What SQLite wrote last is still in the second file. The last test looks at the logs.
+    const saved = await Promise.all([DATABASE, `${DATABASE}-wal`].map((file) => readFile(file, "latin1")));
+    for (const place of [...saved, await redisCli("HGETALL", "outbox")]) {
+      for (const hidden of ["awful", "Quiet Ana", "Loud Ben"]) expect(place).not.toContain(hidden);
+    }
+    // It is really there.
+    expect(saved.join("")).toContain(report.text);
   });
 
   it("that a person leaves for another one, the friend wins and sees that they are gone", async () => {

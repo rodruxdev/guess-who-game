@@ -40,6 +40,8 @@ docker compose up --build
 
 This starts the web app at <http://localhost:8080/guess-who-game/>, the server at <http://localhost:3000/health>, and Redis. The web app doesn't use the server yet. Ctrl+C stops them, and `docker compose down` removes them. Redis keeps nothing on the disk, so stopping it loses the games in progress.
 
+The finished games and the reports are in SQLite, in a volume that stays after `docker compose down`. To delete it too, use `docker compose down --volumes`.
+
 If a port is busy, choose another one with `WEB_PORT`, `SERVER_PORT` or `REDIS_PORT`: `WEB_PORT=9000 docker compose up`.
 
 Each container has a limit of memory and of processor. The memory limit always works. The processor limit only works where Docker is allowed to control the processor. Without that, as in some rootless installations, Docker shows a warning and ignores the limit.
@@ -53,7 +55,7 @@ docker compose up redis
 npm run dev:server
 ```
 
-The server reads these variables. All of them are optional.
+The server reads these variables. The last two have no default, and without them it doesn't start. For work on your computer, the commands of this page already give them: a file `apps/server/whox-that.db`, which Git ignores, and a key that isn't secret.
 
 | Variable | What it is | Default |
 |---|---|---|
@@ -61,6 +63,8 @@ The server reads these variables. All of them are optional.
 | `HOST` | The address where it listens | `127.0.0.1` |
 | `REDIS_URL` | Where Redis is | `redis://127.0.0.1:6379` |
 | `LOG_LEVEL` | How much it logs: `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent` | `info` |
+| `DATABASE_URL` | Where SQLite is. A file, such as `file:/data/whox-that.db`, or a hosted database, such as `libsql://database.example?authToken=...`. An address with `https:` also works. The token is a secret. | |
+| `REPORTS_KEY` | A secret that encrypts the reports: 32 bytes in base64. `openssl rand -base64 32` makes one. If you lose it, nobody can read the reports that it encrypted. | |
 
 ### Commands
 
@@ -75,10 +79,12 @@ The server reads these variables. All of them are optional.
 | `npm test` | Runs the tests once |
 | `npm run test:watch` | Runs the tests on every change |
 | `npm run coverage` | Runs the tests with a coverage report |
-| `npm run test:server` | Builds the server and tests it with a real Redis. It needs Docker. |
+| `npm run test:server` | Builds the server and tests it with a real Redis and a new SQLite. It needs Docker. |
 | `npm run test:e2e` | Builds the game and plays it in a real browser, with limits so the computer stays usable |
 | `npm run test:e2e:ci` | The same without limits; it only runs in CI |
 | `npm run evals` | Measures how well the AI plays, with the real OpenAI. It costs money, so only the owner runs it. |
+| `npm run tables` | After a change in `apps/server/src/data/tables.ts`, writes the SQL that changes the real tables. Commit it too. |
+| `npm run reports` | Shows what people reported, already decrypted |
 | `npm run deploy` | Publishes `apps/web/dist` to GitHub Pages; build first |
 
 The browser tests in `apps/web/e2e` play on the real 3D board against the real rival, and check accessibility. Before the first run, install their browser. The variable keeps the browsers that other projects use:
@@ -113,6 +119,10 @@ It shows an estimate of the cost before the first call, and stops before it goes
 
 The summary goes to the screen, and everything else to a file in `apps/server/evals/results`, which Git also ignores. To improve the AI, change `apps/server/src/ai/prompts.ts` and its `PROMPT_VERSION`, and compare two runs.
 
+### Read the reports
+
+`npm run reports` shows the reports of the last 30 days: the date, the reason, the language, the nickname of the reported person and what they wrote. Without anything else, it reads the database of `npm run dev:server`. To read the real ones, put the `DATABASE_URL` and the `REPORTS_KEY` of that server in a file `.env` at the root, and remove them afterwards. The first line says which database it is reading.
+
 ## Change it
 
 - **Title:** `apps/web/src/app/title.ts` is the only place with the name of the game.
@@ -140,6 +150,7 @@ The summary goes to the screen, and everything else to a file in `apps/server/ev
 | `apps/web/src/scene` | The 3D board and the flat one |
 | `apps/web/src/app` | Screens, chat and dialogs |
 | `apps/server/src` | The server. It runs games against the scripted rival, and rooms for two friends. |
+| `apps/server/migrations` | The SQL that creates and changes the tables. `npm run tables` writes it. |
 
 ## Unofficial fan project
 
