@@ -123,6 +123,16 @@ describe("the cards", () => {
     await server.reply(rejected("card_unchanged"));
     expect(screen.getByRole("alert")).toBeEmptyDOMElement();
   });
+
+  it("say that they go too fast only until the next one works", async () => {
+    const { user, server } = await openGame(LOWERING);
+    await user.click(await card(OTHER!.name));
+    await server.reply(refused("too_many_messages"));
+    expect(screen.getByRole("alert")).toHaveTextContent("You are going too fast. Wait a moment.");
+    await user.click(await card(OTHER!.name));
+    await server.reply();
+    expect(screen.getByRole("alert")).toBeEmptyDOMElement();
+  });
 });
 
 describe("writing", () => {

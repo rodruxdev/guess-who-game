@@ -120,7 +120,9 @@ export function createGameSession({ adapter, random = Math.random, fetch, io, on
     /** Goes back to what `me` says. */
     resume(this: void): void {
       const returnTo = me?.ok ? me.value.returnTo : null;
-      if (returnTo) connection.watch(returnTo);
+      if (!returnTo) return;
+      entering = NOT_ENTERING;
+      connection.watch(returnTo);
     },
 
     /** For a rival that has stopped, and to take the game back from another browser. */
