@@ -262,7 +262,7 @@ describe("a game that counts as one of the person", () => {
     store.work.set(`rival:${id}`, Date.now());
     second.run();
     await vi.advanceTimersByTimeAsync(1_000);
-    expect(await seen(second, ANA, id)).toMatchObject({ rival: STOPPED });
+    expect(await seen(second, ANA, id)).toMatchObject({ rival: RESTING });
     expect(giveBack.mock.calls).toEqual([[COUNTED_IN]]);
     goOn();
     await vi.advanceTimersByTimeAsync(0);
@@ -418,7 +418,7 @@ describe("the budget of the day", () => {
     const { store, answer, id } = await stoppedGame({ aiLimits: { newGames: 1, calls: 500_000 } });
 
     expect(answer).toHaveBeenCalledOnce();
-    expect(await store.load(id)).toMatchObject({ rival: STOPPED, ai: { calls: 1 } });
+    expect(await store.load(id)).toMatchObject({ rival: RESTING, ai: { calls: 1 } });
   });
 
   it("must be known: without it nobody calls the AI, and the turn waits", async () => {
@@ -461,7 +461,7 @@ it("a server without the AI leaves the choice to the person of a game that has i
 
   expect(await games.act(ANA, id, ASK)).toEqual(OK);
   await vi.advanceTimersByTimeAsync(0);
-  expect(await seen(games, ANA, id)).toMatchObject({ rival: STOPPED });
+  expect(await seen(games, ANA, id)).toMatchObject({ rival: RESTING });
   expect(logs).toEqual([{ gameId: id, reason: "no_ai", message: "The AI can't play" }]);
 
   expect(await games.chooseRival(ANA, id, "simple")).toEqual(OK);

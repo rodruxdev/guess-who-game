@@ -502,7 +502,7 @@ describe("the AI games of a person", () => {
     await games.act(personId, gameId, { type: "ask", text: "Is it female?" });
 
     await vi.waitFor(() => expect(aiCounts()).toEqual([[ofDay("2001-01-01"), 0]]));
-    expect((await seen(games, personId, gameId)).rival).toEqual({ type: "ai", hasStopped: true });
+    expect((await seen(games, personId, gameId)).rival).toEqual({ type: "ai", hasStopped: true, isResting: true });
     budget.total = 0;
     expect((await me({ cookie })).aiGamesLeft).toBe(3);
   });
