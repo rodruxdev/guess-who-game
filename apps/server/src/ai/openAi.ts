@@ -45,6 +45,8 @@ export interface AiCall {
 
 export interface ConnectionOptions {
   readonly apiKey: string;
+  /** Where OpenAI is. Without it, the library decides. */
+  readonly baseURL?: string;
   readonly model: string;
   /** Before each request, with its `mostUsd`. If it throws, the request isn't sent. */
   readonly beforeCall?: (mostUsd: number) => void;
@@ -97,8 +99,19 @@ function tokensOf(usage: unknown): Tokens | null {
   return cached + cacheWrites > input ? null : { input, cached, cacheWrites, output: data.output_tokens };
 }
 
-/** An error with a status is the answer of OpenAI, and the only one that is free for sure. */
 const statusOf = (error: unknown) => (error instanceof APIError ? (error.status as number | undefined) : undefined);
+
+/** The codes of Node for a connection that was never open. */
+const NEVER_OPEN = ["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "EHOSTUNREACH", "UND_ERR_CONNECT_TIMEOUT"];
+
+/** The library and `fetch` put the first error inside others. */
+function wasNeverOpen(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  return NEVER_OPEN.includes((error as { code?: string }).code ?? "") || wasNeverOpen(error.cause);
+}
+
+/** For sure: OpenAI answered with an error, or it never received the request. */
+const isFree = (error: unknown) => statusOf(error) !== undefined || wasNeverOpen(error);
 
 /**
  * The codes of OpenAI for a project without money. They come with a 429, like too many requests:
@@ -116,12 +129,13 @@ const NO_MONEY = new Set<unknown>([
   "organization_usage_limit_exceeded",
 ]);
 
-function failureOf(error: unknown, signal: AbortSignal) {
+/** The code of an error of the library, without anything of its text. The signal is the one of who asked. */
+export function failureOf(error: unknown, signal?: AbortSignal) {
   if (error instanceof APIConnectionTimeoutError) return "timeout";
   const status = statusOf(error);
   if (status === undefined) {
     // Before the others, because the caller can stop while the reply is still arriving.
-    if (signal.aborted) return "aborted";
+    if (signal?.aborted) return "aborted";
     // When the connection is lost in the middle of the reply, the error of `fetch` has a cause. When the
     // library can't read a complete reply, its error has none.
     const isRead = error instanceof Error && !(error instanceof APIError) && error.cause === undefined;
@@ -156,11 +170,11 @@ function readOrFail<T extends Reply>(response: Response, question: Question<T>):
   }
 }
 
-/** The only place that talks to OpenAI. */
-export function connect({ apiKey, model, beforeCall, onCall, fetch }: ConnectionOptions) {
+/** All that the rival asks goes through here. */
+export function connect({ apiKey, baseURL, model, beforeCall, onCall, fetch }: ConnectionOptions) {
   const prices = pricesOf(model);
   // Its logs can have the texts of the game, and whoever uses the rival decides when to try again.
-  const client = new OpenAI({ apiKey, fetch, logLevel: "off", maxRetries: 0, timeout: TIMEOUT_MS });
+  const client = new OpenAI({ apiKey, baseURL, fetch, logLevel: "off", maxRetries: 0, timeout: TIMEOUT_MS });
 
   /** A token has at least one byte, so the request can't have more tokens than bytes. */
   function mostCostOf(request: object) {
@@ -185,7 +199,7 @@ export function connect({ apiKey, model, beforeCall, onCall, fetch }: Connection
     const { tokens, outcome } = await client.responses.create(request, { signal: question.signal }).then(
       (response) => ({ tokens: tokensOf(response?.usage), outcome: readOrFail(response, question) }),
       (error: unknown) => ({
-        tokens: statusOf(error) === undefined ? null : NO_TOKENS,
+        tokens: isFree(error) ? NO_TOKENS : null,
         outcome: { result: failureOf(error, question.signal) } as const,
       }),
     );

@@ -25,10 +25,14 @@ const sideActions = (text: z.ZodString) =>
 
 /** Never accepted from a person. */
 const systemActions = [
+  /** Games between people only: their admin starts the game. The caller knows who that is. */
+  z.strictObject({ type: z.literal("start") }),
   /** The caller judged this side's message off-topic, abusive or asking for the name. */
   z.strictObject({ type: z.literal("invalidMessage") }),
   z.strictObject({ type: z.literal("disconnect") }),
   z.strictObject({ type: z.literal("reconnect") }),
+  /** Games between people only: this side leaves and reports the other, so nobody wins. */
+  z.strictObject({ type: z.literal("report") }),
   /** AI games only: this side left and didn't come back in time. The caller keeps that clock. */
   z.strictObject({ type: z.literal("abandon") }),
   /** Applies the step's timeout once its deadline has passed. Either side may send it. */

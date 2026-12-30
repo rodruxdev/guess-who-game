@@ -28,6 +28,7 @@ function randomMove(state: GameState, random: () => number): [Side, Action] {
   const position = Math.floor(random() * 26) - 1;
   const anything: Action[] = [
     { type: "choose", character },
+    { type: "start" },
     { type: "ask", text: pick(["Tall?", "Is it Katara?", ""], random) },
     { type: "guess", character },
     { type: "answer", text: pick(["Yes", "Katara", "Name7", " "], random) },
@@ -42,6 +43,7 @@ function randomMove(state: GameState, random: () => number): [Side, Action] {
     { type: "disconnect" },
     { type: "reconnect" },
     { type: "claimWin" },
+    { type: "report" },
     { type: "tick" },
   ];
   const { toAct, phase } = viewFor(state, "player");
@@ -72,7 +74,7 @@ function checkInvariants(state: GameState): void {
       expect(mine.toAct).toBeNull();
     } else {
       expect(mine.result).toBeNull();
-      expect(mine.toAct === null).toBe(mine.phase === "choosing");
+      expect(mine.toAct === null).toBe(mine.phase === "choosing" || mine.phase === "calling");
       expect(mine.other.unknownCount).toBeLessThan(10);
       expect(withoutOwnCharacters(state, side)).not.toMatch(ANY_ID);
       if (mine.messageLimit !== null) expect(mine.messageCount).toBeLessThan(mine.messageLimit);
@@ -99,9 +101,10 @@ describe("seeded random games", () => {
     for (let seed = 0; seed < 300; seed++) {
       const random = seeded(seed);
       const mode = seed % 2 === 0 ? "ai" : "human";
-      const timerMinutes = mode === "human" ? pick([null, 1, 2, 5] as const, random) : null;
+      const callMode = seed % 8 === 1;
+      const timerMinutes = mode === "human" && !callMode ? pick([null, 1, 2, 5] as const, random) : null;
       const messageLimit = seed % 4 === 0 ? 20 : 100;
-      const game = newGame({ mode, timerMinutes, messageLimit }, random);
+      const game = newGame({ mode, timerMinutes, callMode, messageLimit }, random);
       let messages = 0;
 
       for (let step = 0; step < 2000 && game.state.phase !== "ended"; step++) {
@@ -134,7 +137,7 @@ describe("seeded random games", () => {
     }
     // Proof that the random games reach very different endings.
     expect([...reasons]).toEqual(
-      expect.arrayContaining(["correct_guess", "claimed", "surrender", "message_limit"]),
+      expect.arrayContaining(["correct_guess", "claimed", "surrender", "reported", "message_limit"]),
     );
   }, 60_000);
 });
@@ -150,7 +153,8 @@ describe("no leaks", () => {
         const game = newGame({ timerMinutes: 1 }, () => (draws++ < 25 ? shared() : own()));
         return game
           .do("rival", { type: "choose", character: secret })
-          .do("player", { type: "choose", character: "id-05" });
+          .do("player", { type: "choose", character: "id-05" })
+          .do("player", { type: "start" });
       };
       const a = twin(1000 + seed, "id-10");
       const b = twin(2000 + seed, "id-11");

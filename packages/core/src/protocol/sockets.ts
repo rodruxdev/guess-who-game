@@ -53,6 +53,8 @@ export const toBrowserSchemas = {
       "opened_elsewhere",
       /** Nobody was left, or nobody asked for a rematch in time. */
       "room_closed",
+      /** The server no longer has it, because of a failure. The connection stays, for the next game. */
+      "lost",
     ]),
   }),
 };

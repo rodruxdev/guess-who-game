@@ -11,6 +11,7 @@ RUN npm ci --ignore-scripts --workspace=@whox-that/server
 COPY packages/core packages/core
 COPY apps/server apps/server
 RUN npx vite build apps/server
+RUN mkdir /data
 
 FROM manifests AS packages
 RUN npm ci --ignore-scripts --omit=dev --workspace=@whox-that/server
@@ -22,6 +23,10 @@ WORKDIR /app
 COPY --from=packages /app/node_modules node_modules
 COPY --from=build /app/apps/server/package.json apps/server/
 COPY --from=build /app/apps/server/dist apps/server/dist
+# What creates the tables.
+COPY --from=build /app/apps/server/migrations apps/server/migrations
+# For a volume with SQLite. A new volume gets the owner of this folder, and the user of this image isn't root.
+COPY --from=build --chown=nonroot:nonroot /data /data
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --start-interval=500ms \
   CMD ["/nodejs/bin/node", "-e", "fetch(`http://127.0.0.1:${process.env.PORT}/health`).then(({ ok }) => process.exit(ok ? 0 : 1), () => process.exit(1))"]

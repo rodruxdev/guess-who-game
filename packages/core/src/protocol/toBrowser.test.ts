@@ -2,11 +2,14 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import { type Character, namesFor } from "../characters";
 import { createInventedAdapter } from "../characters/testing/inventedAdapter";
 import {
+  type GameSetup,
   type GameState,
   type GameSummary,
   type GameView,
   type Side,
   summarize,
+  turnSummaryAround,
+  turnViewAround,
   viewFor,
 } from "../game";
 import { type Driver, started } from "../game/testing";
@@ -17,8 +20,8 @@ const { game: gameSchema, room: roomSchema, closed: closedSchema } = toBrowserSc
 const { characters } = await createInventedAdapter().loadSet();
 const CHOSEN = { player: "resident-1", rival: "resident-2" };
 
-const newGame = (mode: "human" | "ai" = "human"): Driver =>
-  started({ characters: characters.map(({ id }) => id), names: namesFor(characters), mode }, CHOSEN);
+const newGame = (setup: Partial<GameSetup> = {}): Driver =>
+  started({ characters: characters.map(({ id }) => id), names: namesFor(characters), ...setup }, CHOSEN);
 
 /** With every kind of entry in its history. */
 const finished = (): GameState =>
@@ -69,8 +72,18 @@ describe("the game", () => {
       game.do("rival", { type: "answer", text: "Yes" }).state,
       game.do("player", { type: "accept" }).state,
       finished(),
+      newGame({ callMode: true }).state,
+      newGame().do("player", { type: "report" }).state,
     ];
-    expect(states.map(({ phase }) => phase)).toEqual(["asking", "answering", "reviewing", "lowering", "ended"]);
+    expect(states.map(({ phase }) => phase)).toEqual([
+      "asking",
+      "answering",
+      "reviewing",
+      "lowering",
+      "ended",
+      "calling",
+      "ended",
+    ]);
     for (const state of states) {
       expect(gameSchema.parse(messageOf(state))).toEqual(messageOf(state));
     }
@@ -102,8 +115,17 @@ describe("the game", () => {
     expect(accepts({ ...ended, summary: null })).toBe(false);
   });
 
-  it("must be turned around for the person who receives it", () => {
-    expect(accepts(messageOf(newGame().state, "rival"))).toBe(false);
+  it("must be turned around for the second person", () => {
+    for (const state of [newGame().state, finished()]) {
+      const message = messageOf(state, "rival");
+      const turned = {
+        ...message,
+        view: turnViewAround(message.view),
+        summary: message.summary && turnSummaryAround(message.summary),
+      };
+      expect(accepts(message)).toBe(false);
+      expect(gameSchema.parse(turned)).toEqual(turned);
+    }
   });
 
   it("has nothing unknown in any of its parts", () => {
@@ -113,7 +135,7 @@ describe("the game", () => {
   });
 
   it("says who the rival is, and whether the AI stopped", () => {
-    const message = messageOf(newGame("ai").state);
+    const message = messageOf(newGame({ mode: "ai" }).state);
     for (const rival of [
       { type: "person", name: null },
       { type: "ai", hasStopped: true },
@@ -150,6 +172,7 @@ describe("the room", () => {
   const person = { name: null, connected: true, hasChosen: false, wantsRematch: false };
   const waiting: RoomMessage = {
     code: "AB2XYZ",
+    version: 1,
     sentAt: 1_800_000_000_000,
     settings: { language: "en", timerMinutes: null, callMode: true },
     state: "waiting",
@@ -176,6 +199,7 @@ describe("the room", () => {
 
   it.each([
     ["an unknown state", { state: "closed" }],
+    ["no version, because messages can arrive late", { version: undefined }],
     ["no time, because the change of admin needs it", { sentAt: undefined }],
     ["a timer in call mode", { settings: { ...waiting.settings, timerMinutes: 1 } }],
     ["nobody to receive it", { player: null }],
@@ -193,7 +217,7 @@ describe("the room", () => {
 
 describe("the end of what a person watches", () => {
   it("says why, and nothing else", () => {
-    for (const reason of ["opened_elsewhere", "room_closed"]) {
+    for (const reason of ["opened_elsewhere", "room_closed", "lost"]) {
       expect(closedSchema.parse({ reason })).toEqual({ reason });
     }
     expect(closedSchema.safeParse({}).success).toBe(false);

@@ -1,0 +1,45 @@
+import type { Entry } from "../records";
+import type { Game } from "./game";
+
+/** Where a person is: in a game by its id, or in a room by its code. */
+export interface Place {
+  readonly type: "game" | "room";
+  readonly id: string;
+}
+
+/** What a server has to do later in a game or a room, even if the server that saved it stops. */
+export interface Work<Type extends string> {
+  readonly type: Type;
+  readonly id: string;
+}
+
+/** What is saved together with a game or a room. */
+export interface Plan<Type extends string> {
+  readonly deleteAt: number;
+  /** When each work is due. Null removes it, and one that is missing here stays as it was. */
+  readonly work: Readonly<Partial<Record<Type, number | null>>>;
+  /** What goes to the outbox in the same step. */
+  readonly entries?: readonly Entry[];
+}
+
+export interface WorkStore<Type extends string> {
+  /** The work that is due. Nobody else receives it until `until`. */
+  takeWork(now: number, until: number): Promise<readonly Work<Type>[]>;
+}
+
+/** "rival": its turn. "end": the person left and the time to come back is over. */
+export type GameWork = "rival" | "end";
+
+/** Where the games are. Each method is one step: nobody sees half of it. */
+export interface GameStore extends WorkStore<GameWork> {
+  /** Null if there is none, or if this version of the server can't read it. */
+  load(id: string): Promise<Game | null>;
+  /** The last place where this person entered. It may have ended. */
+  placeOf(personId: string): Promise<Place | null>;
+  /** Saves a new game as the place of its person. False if `previous` isn't their place now. */
+  create(game: Game, previous: Place | null, plan: Plan<GameWork>): Promise<boolean>;
+  /** Saves the next version and tells every server. False if the saved one isn't the version before it. */
+  save(game: Game, plan: Plan<GameWork>): Promise<boolean>;
+  /** Changes when some work is due. Does nothing if it is already done. */
+  moveWork(work: Work<GameWork>, due: number): Promise<void>;
+}

@@ -2,6 +2,7 @@
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { build } from "vite";
+import "./development.js";
 
 const root = fileURLToPath(new URL("../apps/server", import.meta.url));
 

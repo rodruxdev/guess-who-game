@@ -1,13 +1,18 @@
 /**
- * `npm run test:server`: the built server as a real process, with a real Redis.
+ * `npm run test:server`: the built server as a real process, with a real Redis and a real SQLite.
  *
  * That Redis is the one of compose.yaml, with its limits, but in a project and a port of its own.
- * It is always removed, also after a failure or Ctrl+C. Extra arguments go to Vitest.
+ * SQLite is a file in a temporary folder. Both are always removed, also after a failure or Ctrl+C.
+ * Extra arguments go to Vitest.
  */
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
-import { fileURLToPath } from "node:url";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import "./development.js";
 
 async function freePort() {
   const server = createServer().listen(0, "127.0.0.1");
@@ -17,11 +22,14 @@ async function freePort() {
   return port;
 }
 
+const folder = mkdtempSync(join(tmpdir(), "whox-that-test-"));
+
 const env = {
   ...process.env,
   COMPOSE_PROJECT_NAME: `whox-that-test-${process.pid}`,
   REDIS_PORT: await freePort(),
   SERVER_PORT: await freePort(),
+  DATABASE_URL: pathToFileURL(join(folder, "test.db")).href,
 };
 
 let running;
@@ -60,7 +68,7 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
 const steps = [
   ["npm", "run", "build", "--workspace=@whox-that/server"],
   ["docker", "compose", "up", "--detach", "--wait", "redis"],
-  ["npx", "vitest", "run", "--root", "apps/server", "--dir", "apps/server/test", ...process.argv.slice(2)],
+  ["npx", "vitest", "run", "--root", "apps/server", "--dir", "apps/server/test", "--no-file-parallelism", ...process.argv.slice(2)],
 ];
 let code = 0;
 for (const step of steps) {
@@ -68,4 +76,5 @@ for (const step of steps) {
 }
 isCleaning = true;
 const removed = await run("docker", "compose", "down", "--volumes", "--timeout", "1");
+rmSync(folder, { recursive: true, force: true });
 process.exit(isStopping ? 130 : code || removed);

@@ -1,0 +1,12 @@
+import { GAME_FORMAT, type Game, type GameStore, type GameWork } from "../games";
+import type { Client, Log } from "./connection";
+import { createSaved } from "./saved";
+
+export function createGameStore(redis: Client, log: Log): GameStore {
+  const { create, save, ...others } = createSaved<Game, GameWork>({ redis, log, type: "game", format: GAME_FORMAT });
+  return {
+    ...others,
+    create: (game, previous, plan) => create(game.id, game, game.personId, previous, plan),
+    save: (game, plan) => save(game.id, game, [game.personId], plan),
+  };
+}

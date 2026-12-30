@@ -90,10 +90,15 @@ describe("an action from a person", () => {
   it("can't be one that only the system may send", () => {
     const timed = started({ timerMinutes: 1 });
     const away = started().do("player", { type: "disconnect" });
+    const chosen = newGame()
+      .do("player", { type: "choose", character: "id-05" })
+      .do("rival", { type: "choose", character: "id-00" });
     const system: [GameState, Action][] = [
+      [chosen.state, { type: "start" }],
       [timed.state, { type: "tick" }],
       [timed.state, { type: "disconnect" }],
       [away.state, { type: "reconnect" }],
+      [away.state, { type: "report" }],
       [games().asking!.state, { type: "abandon" }],
       [games().asking!.state, { type: "invalidMessage" }],
     ];
@@ -110,7 +115,7 @@ describe("an action from a person", () => {
   });
 
   it("follows the same rules as always once it matches", () => {
-    const game = started();
+    const game = started({ mode: "ai" });
     const steps: ["player" | "rival", PlayerAction][] = [
       ["player", { type: "ask", text: "Tall?" }],
       ["rival", { type: "askToClarify" }],

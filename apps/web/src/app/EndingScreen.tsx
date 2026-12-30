@@ -37,6 +37,8 @@ function reasonKey({ result: { winner, reason } }: GameSummary, view: GameView) 
       return "drawNoCards";
     case "message_limit":
       return "drawMessages";
+    case "reported":
+      return "reported";
   }
 }
 

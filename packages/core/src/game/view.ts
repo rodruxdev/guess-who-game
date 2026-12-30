@@ -20,6 +20,7 @@ export function viewFor(state: GameState, side: Side): GameView {
   return {
     side,
     mode: state.mode,
+    callMode: state.callMode,
     phase: state.phase,
     firstTurn: state.firstTurn,
     turn: state.turn,

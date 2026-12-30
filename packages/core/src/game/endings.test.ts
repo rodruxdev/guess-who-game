@@ -9,6 +9,8 @@ const dontKnow = { type: "dontKnow" } as const;
 const invalid = { type: "invalidMessage" } as const;
 const tick = { type: "tick" } as const;
 const claimWin = { type: "claimWin" } as const;
+const surrender = { type: "surrender" } as const;
+const report = { type: "report" } as const;
 const wrongGuess = { type: "guess", character: "id-09" } as const;
 const resultOf = (game: Driver) => viewFor(game.state, "player").result;
 
@@ -45,9 +47,8 @@ describe("I don't know", () => {
     expect(viewFor(game.state, "player")).toMatchObject({ phase: "asking", turn: "player" });
   });
 
-  it("offers surrender to that player from the 5th, counted over the whole game", () => {
-    const surrender = { type: "surrender" } as const;
-    const game = playTurns(unknowns(started(), 4), 2);
+  it("offers surrender to that player from the 5th in an AI game, counted over the whole game", () => {
+    const game = playTurns(unknowns(started({ mode: "ai" }), 4), 2);
     game.rejects("rival", surrender, "surrender_not_offered");
     expect(viewFor(game.state, "rival").own.canSurrender).toBe(false);
     unknowns(game, 1).rejects("player", surrender, "surrender_not_offered");
@@ -65,6 +66,49 @@ describe("I don't know", () => {
     expect(resultOf(game)).toBeNull();
     unknowns(game, 1);
     expect(resultOf(game)).toEqual({ winner: null, reason: "unknown_answers" });
+  });
+});
+
+/** A game between people at every step after the start, with the player's turn. */
+const stepsAgainstAPerson: [string, () => Driver][] = [
+  ["asking", () => started()],
+  ["answering", () => started().do("player", ask)],
+  ["reviewing", () => started().do("player", ask).do("rival", answer)],
+  ["lowering", () => started().round()],
+  ["calling", () => started({ callMode: true })],
+];
+
+describe("giving up against a person", () => {
+  it.each(stepsAgainstAPerson)("is a loss at once while %s, also out of turn", (phase, at) => {
+    for (const side of ["player", "rival"] as const) {
+      const game = at();
+      expect(viewFor(game.state, side)).toMatchObject({ phase, own: { canSurrender: true } });
+      game.do(side, surrender);
+      const result = { winner: other(side), reason: "surrender" };
+      expect(game.events).toEqual([{ type: "ended", result }]);
+      expect(viewFor(game.state, side)).toMatchObject({ phase: "ended", result, own: { canSurrender: false } });
+    }
+  });
+
+  it("needs a game that has started", () => {
+    const game = newGame().rejects("player", surrender, "surrender_not_offered");
+    expect(viewFor(game.state, "player").own.canSurrender).toBe(false);
+  });
+});
+
+describe("leaving with a report", () => {
+  it.each(stepsAgainstAPerson)("ends the game without a winner while %s", (_, at) => {
+    for (const side of ["player", "rival"] as const) {
+      const game = at().do(side, report);
+      const result = { winner: null, reason: "reported" };
+      expect(game.events).toEqual([{ type: "ended", result }]);
+      expect(resultOf(game)).toEqual(result);
+    }
+  });
+
+  it("needs a game between people that has started", () => {
+    newGame().rejects("player", report, "wrong_phase");
+    started({ mode: "ai" }).rejects("player", report, "human_games_only");
   });
 });
 
@@ -179,6 +223,15 @@ describe("disconnecting", () => {
     game.now += MINUTE;
     game.rejects("rival", claimWin, "claim_not_available").do("player", { type: "disconnect" });
     game.now += MINUTE;
+    game.rejects("rival", claimWin, "claim_not_available");
+  });
+
+  it("gives nothing to claim before the start", () => {
+    const game = newGame().do("player", { type: "disconnect" });
+    game.do("player", { type: "choose", character: "id-05" });
+    game.do("rival", { type: "choose", character: "id-00" });
+    game.now += 2 * MINUTE;
+    expect(viewFor(game.state, "rival").claimWinAt).toBeNull();
     game.rejects("rival", claimWin, "claim_not_available");
   });
 
@@ -310,9 +363,7 @@ describe("after the end", () => {
   });
 
   it("has no characters to show if a side left before choosing", () => {
-    const game = newGame().do("rival", { type: "disconnect" });
-    game.now += 2 * MINUTE;
-    game.do("player", claimWin);
+    const game = newGame({ mode: "ai" }).do("player", { type: "abandon" });
     expect(summarize(game.state)?.secrets).toEqual({ player: null, rival: null });
   });
 });

@@ -1,3 +1,5 @@
+import { setTimeout as wait } from "node:timers/promises";
+
 /** Time for the open requests to finish and the connections to close. */
 const LIMIT_MS = 10_000;
 
@@ -32,3 +34,6 @@ export function createStop(steps: (() => Promise<unknown>)[], log: Log, exit: (c
     );
   };
 }
+
+/** Goes on after a moment, for a step that waits for something that may never answer, such as Redis. */
+export const atMost = (ms: number, step: () => Promise<unknown>) => () => Promise.race([step(), wait(ms)]);

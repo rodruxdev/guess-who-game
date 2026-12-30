@@ -4,5 +4,7 @@ export { applyAction, applyPlayerAction } from "./applyAction";
 export { createGame, createRematch } from "./createGame";
 export * from "./limits";
 export { mentions } from "./names";
+export { otherSide } from "./rules";
+export { turnSummaryAround, turnViewAround } from "./sides";
 export type * from "./types";
 export { summarize, viewFor } from "./view";
