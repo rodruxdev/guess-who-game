@@ -6,6 +6,7 @@ import { cookiesOf, newAccounts, PUBLIC_URL, withoutCache } from "./testing";
 
 const EMAIL = "ana@example.com";
 const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
 const APP = { clientId: "id", clientSecret: "SECRET-APP" };
 
 const newGuest = () => {
@@ -32,7 +33,7 @@ describe("a link by email", () => {
     const first = await open(link, "", "fr,pt-BR;q=0.9,es;q=0.8");
     expect([first.status, first.headers.get("location")]).toEqual([302, `${PUBLIC_URL}/play`]);
     for (const setCookie of first.headers.getSetCookie()) expect(setCookie).toMatch(/^__Secure-.*HttpOnly.*Secure/);
-    const { person } = await accounts.recognize(cookiesOf(first));
+    const { person } = await accounts.recognize(cookiesOf(first), true);
     const [row] = await rowsOf("accounts");
     const id = row?.id as string;
     expect(person).toEqual({ id: personOfAccount(id), account: { id, name: null } });
@@ -40,7 +41,7 @@ describe("a link by email", () => {
 
     const second = await open(link);
     expect(reasonOf(second)).toBe("INVALID_TOKEN");
-    expect((await accounts.recognize(cookiesOf(second))).person).toBeNull();
+    expect((await accounts.recognize(cookiesOf(second), true)).person).toBeNull();
     expect(logs).toEqual([{ reason: "INVALID_TOKEN", message: "Somebody couldn't sign in" }]);
   });
 
@@ -83,7 +84,7 @@ describe("the session of an account", () => {
 
     const browsers = [await signIn(EMAIL), await signIn("Ana@Example.com")];
 
-    const [first, second] = await Promise.all(browsers.map((cookies) => accounts.recognize(cookies)));
+    const [first, second] = await Promise.all(browsers.map((cookies) => accounts.recognize(cookies, true)));
     expect(first?.person).not.toBeNull();
     expect(second?.person).toEqual(first?.person);
     expect(await rowsOf("sessions")).toMatchObject([
@@ -98,7 +99,7 @@ describe("the session of an account", () => {
     const players = createPlayers(accounts);
     const cookies = await signIn(EMAIL, guest.cookie);
     const both = `${guest.cookie}; ${cookies}`;
-    const { person } = await players.recognize(both);
+    const { person } = await players.recognize(both, true);
     expect(person?.account).not.toBeNull();
     expect(await players.enter(both, true)).toMatchObject({ person, isNew: false });
 
@@ -106,7 +107,7 @@ describe("the session of an account", () => {
 
     expect(cookiesOf(answer)).toBe("");
     const ended = `${guest.cookie}; ${withoutCache(cookies)}`;
-    expect((await players.recognize(ended)).person).toEqual({ id: guest.id, account: null });
+    expect((await players.recognize(ended, true)).person).toEqual({ id: guest.id, account: null });
     const entered = await players.enter(ended, true);
     expect(entered).toMatchObject({ person: { id: guest.id }, isNew: false });
     // It also deletes the cookies of the session.
@@ -119,20 +120,32 @@ describe("the session of an account", () => {
     const { accounts, signIn } = await newAccounts({ secret });
     const guest = newGuest();
     const cookies = await signIn(EMAIL);
-    const { person } = await accounts.recognize(cookies);
+    const { person } = await accounts.recognize(cookies, true);
     const missing = createArchive({ url: "file:/missing/test.db" });
     const nothing = () => Promise.resolve();
     const options = { publicUrl: PUBLIC_URL, secret, google: null, github: null, sendLink: null, handOver: nothing };
     const log = { info: () => undefined, error: () => undefined };
     const without = createPlayers(createAccounts({ ...options, database: missing.accounts, forgetTotals: nothing, log }));
 
-    expect((await without.recognize(`${guest.cookie}; ${cookies}`)).person).toEqual(person);
+    expect((await without.recognize(`${guest.cookie}; ${cookies}`, true)).person).toEqual(person);
 
     const later = `${guest.cookie}; ${withoutCache(cookies)}`;
-    await expect(without.recognize(later)).rejects.toThrow();
+    await expect(without.recognize(later, true)).rejects.toThrow();
     await expect(without.enter(later, true)).rejects.toThrow();
     // A guest needs nothing of SQLite.
-    expect((await without.recognize(guest.cookie)).person?.id).toBe(guest.id);
+    expect((await without.recognize(guest.cookie, true)).person?.id).toBe(guest.id);
+  });
+
+  it("only gets more time when the browser can receive its new cookie", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { accounts, signIn } = await newAccounts();
+    const cookies = await signIn(EMAIL);
+    vi.advanceTimersByTime(2 * DAY);
+    const isRenewed = async (canRenew: boolean) =>
+      (await accounts.recognize(cookies, canRenew)).setCookies.some((cookie) => /session_token=[^;]/.test(cookie));
+
+    expect(await isRenewed(false)).toBe(false);
+    expect(await isRenewed(true)).toBe(true);
   });
 
   it("isn't believed with another signature", async () => {
@@ -140,7 +153,7 @@ describe("the session of an account", () => {
     const { signIn: signInElsewhere } = await newAccounts();
     await signIn(EMAIL);
 
-    expect((await accounts.recognize(await signInElsewhere(EMAIL))).person).toBeNull();
+    expect((await accounts.recognize(await signInElsewhere(EMAIL), true)).person).toBeNull();
   });
 });
 
@@ -152,7 +165,7 @@ describe("a guest who signs in", () => {
     const link = await askForLink(EMAIL, asking.cookie);
     expect(handOver).not.toHaveBeenCalled();
 
-    const { person } = await accounts.recognize(cookiesOf(await open(link, opening.cookie)));
+    const { person } = await accounts.recognize(cookiesOf(await open(link, opening.cookie)), true);
 
     // The browser that opens the link, and not the one that asked for it.
     expect(handOver.mock.calls).toEqual([[opening.id, person?.id]]);
@@ -166,7 +179,7 @@ describe("a guest who signs in", () => {
 
     const cookies = await signIn(EMAIL, newGuest().cookie);
 
-    expect((await accounts.recognize(cookies)).person?.account).not.toBeNull();
+    expect((await accounts.recognize(cookies, true)).person?.account).not.toBeNull();
     expect(logs).toEqual([{ err, message: "Somebody signed in without what they were doing as a guest" }]);
   });
 });
@@ -188,14 +201,14 @@ describe("GitHub", () => {
   it("signs in the same account as the link with that email, and saves no token or picture", async () => {
     stubGitHub();
     const { accounts, logs, signIn, signInWith, rowsOf } = await newAccounts({ github: APP });
-    const { person } = await accounts.recognize(await signIn(EMAIL));
+    const { person } = await accounts.recognize(await signIn(EMAIL), true);
 
     const { trip, back } = await signInWith("github");
 
     expect(trip).toMatch(/^https:\/\/github\.com\/login\/oauth\/authorize\?/);
     expect(new URL(trip).searchParams.get("redirect_uri")).toBe(`${PUBLIC_URL}/api/auth/callback/github`);
     expect(new URL(back.headers.get("location")!, PUBLIC_URL).href).toBe(`${PUBLIC_URL}/play`);
-    expect((await accounts.recognize(cookiesOf(back))).person?.id).toBe(person?.id);
+    expect((await accounts.recognize(cookiesOf(back), true)).person?.id).toBe(person?.id);
     const saved = JSON.stringify(await Promise.all(["accounts", "providers", "sessions", "verifications"].map(rowsOf)));
     expect(saved).toContain('"provider":"github"');
     for (const secret of ["SECRET-TOKEN", "SECRET-PICTURE", "SECRET-CODE"]) expect(saved).not.toContain(secret);
@@ -213,7 +226,7 @@ describe("GitHub", () => {
 
     const { back } = await signInWith("github");
 
-    expect((await accounts.recognize(cookiesOf(back))).person?.account?.name).toBe(expected);
+    expect((await accounts.recognize(cookiesOf(back), true)).person?.account?.name).toBe(expected);
   });
 
   it("can't sign in with an email that it hasn't verified", async () => {
@@ -234,7 +247,7 @@ it("deletes everything of an account", async () => {
   const { accounts, archive, signIn, signInWith, post, rowsOf } = await newAccounts({ github: APP });
   await signInWith("github");
   const cookies = await signIn(EMAIL);
-  const account = (await accounts.recognize(cookies)).person!.account!.id;
+  const account = (await accounts.recognize(cookies, true)).person!.account!.id;
   const game = { type: "game", id: "1", endedAt: 1, rival: "ai", callMode: false, language: "en", reason: "surrender" } as const;
   await archive.keep({ ...game, winner: "person", turns: 1, accounts: [{ account, result: "win" }] });
   expect(await rowsOf("totals")).toHaveLength(1);
@@ -243,7 +256,16 @@ it("deletes everything of an account", async () => {
 
   const left = await Promise.all(["accounts", "providers", "sessions", "verifications", "totals"].map(rowsOf));
   expect(left).toEqual([[], [], [], [], []]);
-  expect((await accounts.recognize(withoutCache(cookies))).person).toBeNull();
+  expect((await accounts.recognize(withoutCache(cookies), true)).person).toBeNull();
+});
+
+it("keeps the account if its totals can't be deleted, so the person can try again", async () => {
+  const { accounts, signIn, post } = await newAccounts({ forgetTotals: () => Promise.reject(new Error("no")) });
+  const cookies = await signIn(EMAIL);
+
+  await expect(post("delete-user", {}, cookies)).rejects.toThrow("no");
+
+  expect((await accounts.recognize(withoutCache(cookies), true)).person?.account).not.toBeNull();
 });
 
 it("has the ways to sign in that are configured", async () => {

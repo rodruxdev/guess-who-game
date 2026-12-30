@@ -35,7 +35,7 @@ services:
       REDIS_URL: redis://redis:6379
       DATABASE_URL: file:/data/whox-that.db
       # The one of scripts/development.js. It isn't secret: a server on the internet needs its own.
-      REPORTS_KEY: bm90LXNlY3JldC1vbmx5LWZvci1kZXZlbG9wbWVudCE=
+      REPORTS_KEY: ${REPORTS_KEY:-bm90LXNlY3JldC1vbmx5LWZvci1kZXZlbG9wbWVudCE=}
       # Docker also looks for all the others in the file .env.
       # Without a key, the AI doesn't play and nobody checks if a message is offensive.
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}

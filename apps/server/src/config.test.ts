@@ -87,6 +87,12 @@ describe("readConfig", () => {
     });
   });
 
+  it("refuses the key for development in a server on the internet", () => {
+    const REPORTS_KEY = Buffer.from("not-secret-only-for-development!").toString("base64");
+    expect(messageFor({ REPORTS_KEY, PUBLIC_URL: "http://localhost:3000" })).toBeUndefined();
+    expect(messageFor({ REPORTS_KEY, PUBLIC_URL: "https://game.example" })).toMatch(/^REPORTS_KEY must be a new one/);
+  });
+
   it("doesn't send the secret of the monitoring without encryption", () => {
     const address = { OTEL_EXPORTER_OTLP_ENDPOINT: "http://otlp.example" };
     expect(messageFor(address)).toBeUndefined();
