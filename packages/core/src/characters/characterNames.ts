@@ -1,5 +1,6 @@
 import { toWords } from "../shared";
 import { AVATAR_COMMON_WORDS } from "./avatar/commonWords";
+import { AVATAR_OTHER_NAMES } from "./avatar/otherNames";
 import type { Character } from "./character";
 
 /** Part of many names, but they don't give anyone away. */
@@ -39,5 +40,13 @@ export function namesFor(characters: readonly Character[]): Record<string, strin
   };
   return Object.fromEntries(
     characters.map(({ id, name }) => [id, [...new Set([name, ...distinctiveWords(name)])]]),
+  );
+}
+
+/** What the AI can't write about each character: also its other names, such as "Blue Spirit". */
+export function allNamesFor(characters: readonly Character[]): Record<string, string[]> {
+  const names = namesFor(characters);
+  return Object.fromEntries(
+    characters.map(({ id, name }) => [id, [...names[id]!, ...(AVATAR_OTHER_NAMES[name] ?? [])]]),
   );
 }
