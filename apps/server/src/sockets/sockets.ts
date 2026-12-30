@@ -233,9 +233,13 @@ export function createSockets(options: SocketsOptions) {
       ),
     );
     on("leave", toServerSchemas.leave, () => inPlace((id) => games.leave(personId, id), leaveRoom));
-    for (const name of ["start", "report", "rematch"] as const) {
+    for (const name of ["start", "rematch"] as const) {
       on(name, toServerSchemas[name], () => inPlace(notAvailable, (code) => rooms[name](personId, code)));
     }
+    on("report", toServerSchemas.report, ({ messageId, reason = null }) =>
+      // One answer can only be reported in a game with the AI.
+      inPlace(notAvailable, (code) => (messageId ? notAvailable() : rooms.report(personId, code, reason))),
+    );
     // For the AI, which doesn't play yet.
     on("rivalChoice", toServerSchemas.rivalChoice, () => inPlace(notAvailable, notAvailable));
     (socket as Socket).onAny((name: string, ...sent: unknown[]) => {

@@ -103,18 +103,18 @@ describe("a report", () => {
   it("ends the game without a winner, and only while playing", async () => {
     const { rooms } = newRooms();
     const code = await twoFriends(rooms);
-    expect(await rooms.report(BEN, code)).toEqual(refused("not_available"));
+    expect(await rooms.report(BEN, code, null)).toEqual(refused("not_available"));
     await choose(rooms, code);
     await rooms.start(ANA, code);
 
-    expect(await rooms.report(BEN, code)).toEqual(OK);
+    expect(await rooms.report(BEN, code, null)).toEqual(OK);
 
     for (const person of [ANA, BEN] as const) {
       const { room, game } = await seen(rooms, person, code);
       expect(room).toMatchObject({ state: "ended", rival: { connected: true } });
       expect(game?.summary?.result).toEqual({ winner: null, reason: "reported" });
     }
-    expect(await rooms.report(ANA, code)).toEqual(refused("not_available"));
+    expect(await rooms.report(ANA, code, null)).toEqual(refused("not_available"));
   });
 });
 

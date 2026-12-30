@@ -5,7 +5,7 @@
 # the containers start where Docker can't limit the processor, as in some rootless installations.
 name: whox-that
 
-# They can't write on their disk, get more permissions or start many processes.
+# They can't write on their disk (only in a volume), get more permissions or start many processes.
 x-locked: &locked
   read_only: true
   cap_drop: [ALL]
@@ -32,6 +32,11 @@ services:
       dockerfile: apps/server/Dockerfile
     environment:
       REDIS_URL: redis://redis:6379
+      DATABASE_URL: file:/data/whox-that.db
+      # The one of scripts/development.js. It isn't secret: a server on the internet needs its own.
+      REPORTS_KEY: bm90LXNlY3JldC1vbmx5LWZvci1kZXZlbG9wbWVudCE=
+    volumes:
+      - data:/data
     ports:
       - "127.0.0.1:${SERVER_PORT:-3000}:3000"
     depends_on:
@@ -59,3 +64,7 @@ services:
       start_interval: 500ms
     mem_limit: 128m
     cpu_quota: 50000
+
+# It stays after `docker compose down`, and `docker compose down --volumes` deletes it.
+volumes:
+  data:

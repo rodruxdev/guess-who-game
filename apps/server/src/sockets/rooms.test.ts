@@ -124,6 +124,24 @@ describe("leaving a room", () => {
   });
 });
 
+describe("a report", () => {
+  it.each([
+    [{ reason: "offensive" }, "offensive"],
+    [{}, null],
+  ])("with %j is kept, but never about one answer", async (sent, reason) => {
+    const { store, bens } = await playing();
+
+    expect(await bens.send("report", { ...sent, messageId: "m1" })).toEqual(NOT_AVAILABLE);
+    expect(store.outbox).toEqual([]);
+    expect(await bens.send("report", sent)).toEqual(OK);
+
+    expect(store.outbox).toMatchObject([
+      { type: "game", reason: "reported" },
+      { type: "report", reason },
+    ]);
+  });
+});
+
 describe("the messages of one connection", () => {
   it("are answered in order while it changes from one place to another", async () => {
     const { rooms, games, one, ana, code, anas } = await twoFriends();

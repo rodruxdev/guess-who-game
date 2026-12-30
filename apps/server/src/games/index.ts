@@ -1,5 +1,6 @@
 export { createCards } from "./cards";
 export type { Cards } from "./cards";
+export { finishedGame } from "./finishedGame";
 export { GAME_FORMAT } from "./game";
 export type { Game } from "./game";
 export { createGames } from "./games";

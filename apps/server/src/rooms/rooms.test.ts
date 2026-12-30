@@ -120,7 +120,8 @@ describe("a friend who joins", () => {
       expect(await rooms.messagesFor(EVE, wrong)).toBeNull();
       expect(await rooms.watch(EVE, wrong, connectionOf(EVE))).toEqual(NOT_FOUND);
       expect(await rooms.act(EVE, wrong, { type: "endTurn" })).toEqual(NOT_FOUND);
-      for (const step of ["start", "leave", "report", "rematch"] as const) {
+      expect(await rooms.report(EVE, wrong, null)).toEqual(NOT_FOUND);
+      for (const step of ["start", "leave", "rematch"] as const) {
         expect(await rooms[step](EVE, wrong)).toEqual(NOT_FOUND);
       }
     }

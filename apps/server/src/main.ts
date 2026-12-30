@@ -1,11 +1,13 @@
 import { randomInt } from "node:crypto";
+import { fileURLToPath } from "node:url";
 import { createAvatarAdapter } from "@whox-that/core/characters";
 import { createScriptedRival } from "@whox-that/core/rival";
 import { readConfig } from "./config";
-import { createRedis } from "./data";
+import { createArchive, createRedis } from "./data";
 import { createCards, createGames } from "./games";
 import { addGames, createApp } from "./http";
 import { createGuests } from "./players";
+import { createRecorder, createReporter } from "./records";
 import { createRooms, newCode } from "./rooms";
 import { createSockets } from "./sockets";
 import { atMost, createStop } from "./stop";
@@ -24,22 +26,28 @@ function configOrExit() {
 }
 
 const RANDOM_VALUES = 2 ** 32;
+/** The same place from the folder of this file, src, and from the one of the built server, dist. */
+const TABLES = fileURLToPath(new URL("../migrations", import.meta.url));
 
 const config = configOrExit();
 const redis = createRedis(config.redisUrl);
+const archive = createArchive({ url: config.databaseUrl, tables: TABLES });
 const app = createApp({ logLevel: config.logLevel, parts: { redis: redis.ping } });
 const players = createGuests();
+const recorder = createRecorder({ outbox: redis.outbox, archive, now: Date.now, log: app.log });
 const shared = {
   now: Date.now,
   // With Math.random, a player could work out the rival's character from the order of the cards.
   random: () => randomInt(RANDOM_VALUES) / RANDOM_VALUES,
   log: app.log,
 };
+const { deliver } = recorder;
 const cards = createCards({ adapter: createAvatarAdapter(), ...shared });
 const games = createGames({
   store: redis.gameStore(app.log),
   rival: createScriptedRival(),
   cards,
+  deliver,
   ...shared,
 });
 const rooms = createRooms({
@@ -47,6 +55,8 @@ const rooms = createRooms({
   cards,
   newCode,
   aliveAmong: redis.aliveAmong,
+  deliver,
+  newReport: createReporter(config.reportsKey),
   ...shared,
 });
 addGames(app, { games, rooms, players });
@@ -65,7 +75,9 @@ const stop = createStop(
     // Before the app, which cuts the sockets when it closes.
     atMost(1_000, () => Promise.all([games.stop(), rooms.stop(), sockets.close()])),
     () => app.close(),
-    atMost(1_000, redis.close),
+    // After the last thing that can end a game. The recorder still needs Redis.
+    atMost(1_000, () => recorder.stop().then(redis.close)),
+    archive.close,
   ],
   app.log,
   (code) => process.exit(code),
@@ -76,6 +88,7 @@ process.on("SIGINT", stop);
 redis.connect(app.log);
 games.run();
 rooms.run();
+recorder.run();
 try {
   await app.listen({ host: config.host, port: config.port });
 } catch (error) {

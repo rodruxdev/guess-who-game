@@ -2,13 +2,18 @@ import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import { connect, createServer } from "node:net";
 import type { AddressInfo, Socket } from "node:net";
+import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { expect, vi } from "vitest";
 
-/** `npm run test:server` builds the server, starts a Redis and gives this port. */
+/** `npm run test:server` builds the server, starts a Redis, and gives its port, a new SQLite and a key. */
 export const REDIS_PORT = Number(process.env.REDIS_PORT);
 export const REDIS_URL = `redis://127.0.0.1:${REDIS_PORT}`;
+const DATABASE_URL = process.env.DATABASE_URL!;
+export const REPORTS_KEY = process.env.REPORTS_KEY!;
+/** The file of that SQLite. */
+export const DATABASE = fileURLToPath(DATABASE_URL);
 const MAIN = fileURLToPath(new URL("../dist/main.js", import.meta.url));
 
 /** The server asks another website for the pictures. In these tests, that one never answers. */
@@ -18,6 +23,16 @@ const WITHOUT_INTERNET = "data:text/javascript,globalThis.fetch = () => new Prom
 export async function redisCli(...command: string[]) {
   const { stdout } = await promisify(execFile)("docker", ["compose", "exec", "-T", "redis", "redis-cli", ...command]);
   return stdout.trim();
+}
+
+/** Looks at SQLite from outside the server. It fails if there is no table yet. */
+export function sqlite(query: string, ...values: string[]) {
+  const database = new DatabaseSync(DATABASE, { readOnly: true });
+  try {
+    return database.prepare(query).all(...values).map((row) => ({ ...row }));
+  } finally {
+    database.close();
+  }
 }
 
 /** The built server as a process of its own. */
@@ -50,7 +65,7 @@ export async function freePort() {
 export async function startServer(environment: Record<string, string> = {}): Promise<Server> {
   const port = await freePort();
   const server = spawn(process.execPath, ["--import", WITHOUT_INTERNET, MAIN], {
-    env: { PORT: String(port), REDIS_URL, ...environment },
+    env: { PORT: String(port), REDIS_URL, DATABASE_URL, REPORTS_KEY, ...environment },
   });
   const output = { logs: "", errors: "" };
   server.stdout.on("data", (text: Buffer) => (output.logs += text.toString()));

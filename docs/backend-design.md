@@ -4,7 +4,7 @@
 
 The server runs every game. It keeps both hidden characters, checks every action and sends each person only what they may see. The rules are the ones the frontend already uses.
 
-Already built, and described in [architecture.md](architecture.md#server): complete games against the simple rival, friend rooms with call mode and rematches, the sockets, Redis, guests, and several servers at the same time.
+Already built, and described in [architecture.md](architecture.md#server): complete games against the simple rival, friend rooms with call mode and rematches, the sockets, Redis, guests, several servers at the same time, and finished games and reports in SQLite.
 
 The [brief](release-1-brief.md) says what the game does. The [task document](../odd/tasks/backend-mvp.md) says who builds each part and in what order.
 
@@ -46,7 +46,7 @@ graph TD
 | `moderation` | Checks a text before it is delivered |
 | `monitoring` | OpenTelemetry setup and the list of numbers we record |
 
-`games` also needs to play with the AI, which is built in `ai`. `data` needs SQLite, and `players` needs the accounts and the limits. As today, each folder receives interfaces (such as `Reports` and `Moderator`), and `main.ts` picks the real pieces.
+`games` also needs to play with the AI, which is built in `ai`. `players` needs the accounts and the limits, with their tables in `data`. As today, each folder receives interfaces (such as `Archive` and `Moderator`), and `main.ts` picks the real pieces.
 
 ## Messages that are missing
 
@@ -57,7 +57,7 @@ The [others](architecture.md#messages) are built.
 | `/api/auth/*` | Login, handled by Better Auth |
 | `GET /api/me` | The name of the account, and how many AI games are left |
 | `POST /api/games` | A game against the AI, with its limits and its budget |
-| `report` | Keeping the text of the report. In an AI game, reporting one answer. |
+| `report` | In an AI game, reporting one answer |
 | `rivalChoice` | After the AI fails: continue with the simple rival, or try again |
 
 ## Offensive messages
@@ -66,7 +66,7 @@ Only in friend games with chat. OpenAI's moderation is free and checks each text
 
 1. A flagged message isn't delivered yet. The person who wrote it sees a warning and can edit it or send it anyway.
 2. If they send it, the friend receives it with an alert: it may be offensive, and they can leave and report.
-3. "Leave and report" ends the game without a winner and saves the report.
+3. "Leave and report" ends the game without a winner and saves the report. This part is built.
 
 The server marks the message itself. A browser that skips the warning can't remove the alert. If OpenAI doesn't answer in time, the message is delivered without a mark.
 
@@ -78,17 +78,16 @@ Redis only has [what is happening now](architecture.md#what-redis-has), and that
 
 ### SQLite: only what must last
 
+Finished games and reports [are built](architecture.md#what-lasts). These are missing:
+
 | Table | What it has | Kept |
 |---|---|---|
 | Accounts and sessions | What Better Auth needs, the name and the language | Until the account is deleted |
 | Totals | Wins, losses and draws per account | With the account |
 | Daily use | AI games per person and day, and AI cost per day | 30 days |
-| Finished games | Date, mode, result, turns and language. AI games also have the model, the version of the prompt, the calls, tokens, failures and cost, and whether the simple rival took over. No names, chat or characters. | No limit |
-| Reports | The reported text, encrypted, with the reason and the date | 30 days |
+| Finished games, for the AI | The model, the version of the prompt, the calls, tokens, failures and cost, and whether the simple rival took over | No limit |
 
-The key that encrypts the reports is a secret of the server and never goes in the database. Encryption protects the text if someone steals the database. We can still read it, and players are told so.
-
-On a computer, SQLite is a file. Until the release, a change in the tables just creates the file again.
+Players must be told that we can read what is reported.
 
 ## AI
 
