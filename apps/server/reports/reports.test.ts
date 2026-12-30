@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { createArchive } from "../src/data";
-import { createReporter } from "../src/records";
+import { createAnswerReporter, createReporter } from "../src/records";
 import { runReports } from "./run";
 
 const TABLES = join(import.meta.dirname, "../migrations");
@@ -70,6 +70,31 @@ it("shows the newest report first, also when one of them can't be decrypted", as
     "  > Bye",
   ]);
   expect(code).toBe(0);
+});
+
+it("shows an answer of the AI with its question and the character", async () => {
+  const archive = createArchive({ url: databaseUrl(), tables: TABLES });
+  const answer = createAnswerReporter(KEY)({
+    gameId: "one",
+    messageId: "m3",
+    reason: "wrong_answer",
+    language: "en",
+    character: "Mira Vale",
+    question: "Bald?\u0007",
+    answer: "Yes\nVery",
+    at: Date.UTC(2026, 11, 1, 9, 5),
+  });
+  await archive.keep(answer);
+  await archive.close();
+
+  const { lines } = await run({ DATABASE_URL: databaseUrl(), REPORTS_KEY: KEY.toString("base64") });
+
+  expect(lines.slice(3)).toEqual([
+    "2026-12-01 09:05 UTC, reason: wrong_answer, language: en",
+    "  Character: Mira Vale",
+    "  Question: Bald?\ufffd",
+    "  Answer: Yes\ufffdVery",
+  ]);
 });
 
 it("replaces what could change the terminal, and nothing else", async () => {

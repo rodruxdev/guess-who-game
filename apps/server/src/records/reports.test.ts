@@ -4,7 +4,7 @@ import type { ChatMessage } from "@whox-that/core/protocol";
 import { expect, it } from "vitest";
 import { decrypt } from "./encryption";
 import type { Report } from "./entries";
-import { createReporter, type NewReport, reportContentSchema } from "./reports";
+import { createAnswerReporter, createReporter, type NewReport, reportContentSchema } from "./reports";
 
 const KEY = randomBytes(32);
 const newReport = createReporter(KEY);
@@ -55,6 +55,29 @@ it("has the last 100 texts at most", () => {
 
   const content = contentOf(newReport({ ...REPORT, messages }));
 
-  expect(content.messages).toHaveLength(100);
-  expect([content.messages[0], content.messages[99]]).toEqual(["Text 20", "Text 119"]);
+  expect(content).toEqual({ name: "Ben", messages: messages.slice(20).map((_, index) => `Text ${index + 20}`) });
+});
+
+it("of an answer of the AI has the question, the answer and the character, all encrypted", () => {
+  const content = { character: "Mira Vale", question: "Bald?", answer: "Yes, very" };
+
+  const report = createAnswerReporter(KEY)({
+    gameId: "1b9d",
+    messageId: "m7",
+    reason: "wrong_answer",
+    language: "en",
+    at: 5,
+    ...content,
+  });
+
+  expect(report).toEqual({
+    type: "report",
+    id: "1b9d/m7",
+    reportedAt: 5,
+    reason: "wrong_answer",
+    language: "en",
+    text: expect.any(String) as string,
+  });
+  expect(contentOf(report)).toEqual(content);
+  for (const secret of Object.values(content)) expect(report.text).not.toContain(secret);
 });
