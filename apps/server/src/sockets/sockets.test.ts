@@ -1,82 +1,8 @@
-import { once } from "node:events";
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
-import { replySchema, toBrowserSchemas } from "@whox-that/core/protocol";
-import { io, type Socket } from "socket.io-client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { MemoryStore, newGames } from "../games/testing";
-import { createGuests } from "../players";
-import type { Announcements, Listener } from "./announcements";
-import { createSockets } from "./index";
+import { type Browser, connect, newPerson, newRedis, newServer, NOT_WATCHING, OK } from "./testing";
 
-const OK = { ok: true };
-const NOT_WATCHING = { ok: false, error: { code: "not_watching" } };
 const ELSEWHERE = { reason: "opened_elsewhere" };
-const players = createGuests();
-
-const ends: (() => unknown)[] = [];
-afterEach(async () => {
-  for (const end of ends.splice(0).reverse()) await end();
-});
-
-/** What Redis is for the servers that share it. Its clock moves with each connection. */
-function newRedis(tick = 1) {
-  let time = 0;
-  const hearing = new Set<Listener>();
-  const say = (tell: (listener: Listener) => void) => [...hearing].forEach(tell);
-  return {
-    /** For one server, which can stop hearing the others for a while. */
-    link() {
-      let own!: Listener;
-      const announcements: Announcements = {
-        now: () => Promise.resolve((time += tick)),
-        connected: (arrival) => Promise.resolve(say(({ connected }) => connected(arrival))),
-        listen(listener) {
-          own = listener;
-          hearing.add(own);
-        },
-      };
-      return {
-        announcements,
-        lose: () => hearing.delete(own),
-        comeBack() {
-          hearing.add(own);
-          own.isBack();
-        },
-      };
-    },
-  };
-}
-
-async function newServer({ redis = newRedis(), games = newGames().games } = {}) {
-  const server = createServer().listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const link = redis.link();
-  const logs: object[] = [];
-  const log = { error: (details: object) => void logs.push(details) };
-  const sockets = createSockets({ server, games, players, announcements: link.announcements, log });
-  ends.push(() => server.close(), () => sockets.close());
-  return { ...link, logs, address: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
-}
-
-function newPerson() {
-  const { person, setCookie } = players.enter(undefined, false);
-  return { id: person.id, cookie: setCookie.split(";", 1)[0]! };
-}
-
-/** A browser that keeps what arrives, only if it is a message of the protocol. */
-async function connect({ address }: { address: string }, { cookie }: { cookie: string }) {
-  const socket: Socket = io(address, { transports: ["websocket"], forceNew: true, extraHeaders: { cookie } });
-  ends.push(() => socket.disconnect());
-  const games: { id: string }[] = [];
-  const closed: object[] = [];
-  socket.on("game", (message) => void games.push(toBrowserSchemas.game.parse(message)));
-  socket.on("closed", (message) => void closed.push(toBrowserSchemas.closed.parse(message)));
-  await new Promise<void>((resolve) => socket.once("connect", resolve));
-  const send = async (name: string, data: object) => replySchema.parse(await socket.emitWithAck(name, data));
-  return { socket, games, closed, send };
-}
-type Browser = Awaited<ReturnType<typeof connect>>;
 
 async function expectOnly(newest: Browser, ...others: Browser[]) {
   await vi.waitFor(() => expect(others.map(({ closed }) => closed)).toEqual(others.map(() => [ELSEWHERE])));

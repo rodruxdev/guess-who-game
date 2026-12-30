@@ -5,8 +5,9 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { createRedis } from "../src/data";
 import { act, newGames, seen, startedGame } from "../src/games/testing";
 import { createGuests } from "../src/players";
+import { newRooms } from "../src/rooms/testing";
 import { until } from "./browser";
-import { REDIS_URL } from "./servers";
+import { REDIS_URL, redisCable } from "./servers";
 
 /** Looks at Redis from outside the server. */
 async function redisCli(...command: string[]) {
@@ -24,7 +25,9 @@ function newServer() {
   const redis = createRedis(REDIS_URL);
   redis.connect(log);
   const store = redis.gameStore(log);
-  return { redis, store, games: newGames({ store }).games };
+  const roomStore = redis.roomStore(log);
+  const { rooms } = newRooms({ store: roomStore, aliveAmong: redis.aliveAmong });
+  return { redis, store, games: newGames({ store }).games, roomStore, rooms };
 }
 const servers = [newServer(), newServer()] as const;
 const [one, two] = servers;
@@ -125,6 +128,7 @@ it("says that it hears the others again after losing only that connection", asyn
   let timesBack = 0;
   redis.announcements(log).listen({
     changed: ({ type, id }) => heard.push(`${type}:${id}`),
+    closed: () => undefined,
     connected: () => undefined,
     isBack: () => timesBack++,
   });
@@ -147,6 +151,7 @@ it("tells every server when a connection arrived, by the clock of Redis", async 
   let timesBack = 0;
   announcements.listen({
     changed: () => undefined,
+    closed: () => undefined,
     connected: (arrival) => heard.push(arrival),
     isBack: () => timesBack++,
   });
@@ -170,7 +175,12 @@ it("says that Redis refused the announcements, and tries again after a pause", a
   let timesBack = 0;
   redis
     .announcements({ info: () => undefined, error: (details) => void refusals.push(details) })
-    .listen({ changed: () => undefined, connected: () => undefined, isBack: () => timesBack++ });
+    .listen({
+      changed: () => undefined,
+      closed: () => undefined,
+      connected: () => undefined,
+      isBack: () => timesBack++,
+    });
   redis.connect(log);
 
   await until(() => expect(refusals).toEqual([{ reason: "NOPERM" }]));
@@ -204,6 +214,126 @@ it.each([
   expect(await one.games.unfinishedGameOf(ana)).toBe(next);
   expect(await redisCli("GET", `game:${id}`)).toBe(unreadable);
   expect(Number(await redisCli("PTTL", `game:${id}`))).toBeGreaterThan(0);
+});
+
+const NEW_ROOM = { language: "en", timerMinutes: null, callMode: false, nickname: null } as const;
+const ROOM_NOT_FOUND = { ok: false, error: { code: "room_not_found" } };
+
+/** Two people who have just entered a new room. */
+async function twoFriends() {
+  const [ana, ben] = [randomUUID(), randomUUID()];
+  const code = await one.rooms.create(ana, NEW_ROOM);
+  expect(await two.rooms.join(ben, code, "Ben")).toEqual(OK);
+  return { ana, ben, code, place: { type: "room", id: code } as const };
+}
+
+it("saves a room as the place of who creates it and of who joins, with its next look", async () => {
+  const { ana, ben, code, place } = await twoFriends();
+
+  expect(await one.roomStore.placeOf(ana)).toEqual(place);
+  expect(await one.roomStore.placeOf(ben)).toEqual(place);
+  const room = (await one.roomStore.load(code))!;
+  expect(room).toMatchObject({ code, version: 2, people: { player: { personId: ana }, rival: { personId: ben } } });
+  // Nobody is connected, so it closes in 30 minutes.
+  expect(Number(await redisCli("ZSCORE", "work:room", `room:${code}`))).toBe(room.emptySince! + HOUR / 2);
+});
+
+it("moves only who enters, and makes the places last as long as the room", async () => {
+  const { ana, ben, code, place } = await twoFriends();
+  const game = { type: "game", id: await one.games.start(ana, { language: "en" }) } as const;
+  await redisCli("PEXPIRE", `person:${ben}`, "60000");
+
+  expect(await one.rooms.watch(ben, code, "server/socket")).toEqual(OK);
+  expect(await two.roomStore.placeOf(ana)).toEqual(game);
+  expect(await two.roomStore.placeOf(ben)).toEqual(place);
+  const [ofRoom, ofBen] = [await redisCli("PTTL", `room:${code}`), await redisCli("PTTL", `person:${ben}`)].map(Number);
+  expect(ofBen).toBeGreaterThan(23 * HOUR);
+  expect(Math.abs(ofRoom! - ofBen!)).toBeLessThan(5_000);
+
+  expect(await one.rooms.join(ana, code, null)).toEqual(OK);
+  expect(await two.roomStore.placeOf(ana)).toEqual(place);
+});
+
+it("keeps both changes when two servers change the same room", async () => {
+  const { ana, ben, code } = await twoFriends();
+  const { version } = (await one.roomStore.load(code))!;
+
+  const replies = await Promise.all([one.rooms.watch(ana, code, "one/a"), two.rooms.watch(ben, code, "two/b")]);
+
+  expect(replies).toEqual([OK, OK]);
+  expect(await one.roomStore.load(code)).toMatchObject({
+    version: version + 2,
+    people: { player: { connection: "one/a" }, rival: { connection: "two/b" } },
+  });
+});
+
+it("doesn't create a room with a code that is taken, or for a person who has moved", async () => {
+  const { ana, code, place } = await twoFriends();
+  const room = (await one.roomStore.load(code))!;
+  const plan = { deleteAt: Date.now() + HOUR, work: { room: Date.now() + HOUR } };
+  const eve = randomUUID();
+
+  expect(await one.roomStore.create({ ...room, version: 1 }, eve, null, plan)).toBe(false);
+  expect(await one.roomStore.create({ ...room, code: "222222" }, ana, null, plan)).toBe(false);
+
+  expect(await one.roomStore.load(code)).toEqual(room);
+  expect(await one.roomStore.load("222222")).toBeNull();
+  expect(await one.roomStore.placeOf(eve)).toBeNull();
+  expect(await one.roomStore.placeOf(ana)).toEqual(place);
+});
+
+it("deletes a room with its work and the people who are still there, and tells every server once", async () => {
+  const { ana, ben, code } = await twoFriends();
+  const { ana: other, code: stays } = await twoFriends();
+  const game = await one.games.start(ana, { language: "en" });
+  const redis = createRedis(REDIS_URL);
+  const heard: object[] = [];
+  let timesBack = 0;
+  redis.announcements(log).listen({
+    changed: () => undefined,
+    closed: (place) => heard.push(place),
+    connected: () => undefined,
+    isBack: () => timesBack++,
+  });
+  redis.connect(log);
+  await until(() => expect(timesBack).toBe(2));
+  const old = (await one.roomStore.load(code))!;
+  await one.rooms.watch(ben, code, "server/socket");
+
+  expect(await two.roomStore.remove(old)).toBe(false);
+  expect(await two.roomStore.load(code)).not.toBeNull();
+  expect(await two.roomStore.remove((await two.roomStore.load(code))!)).toBe(true);
+
+  await until(() => expect(heard).toEqual([{ type: "room", id: code }]));
+  expect(await one.rooms.join(ben, code, null)).toEqual(ROOM_NOT_FOUND);
+  expect(await redisCli("EXISTS", `room:${code}`, `person:${ben}`)).toBe("0");
+  expect(await redisCli("ZSCORE", "work:room", `room:${code}`)).toBe("");
+  expect(await one.roomStore.placeOf(ana)).toEqual({ type: "game", id: game });
+  expect(await one.rooms.openRoomOf(other)).toBe(stays);
+  await redis.close();
+});
+
+it("knows which servers are running, and one that loses its key gets it again when Redis comes back", async () => {
+  const cable = await redisCable();
+  const redis = createRedis(cable.url);
+  redis.connect(log);
+  await until(() => redis.ping());
+  const running = [one.redis.serverId, two.redis.serverId, redis.serverId];
+  const key = `server:${redis.serverId}`;
+
+  expect(await one.redis.aliveAmong(["gone", ...running])).toEqual(new Set(running));
+  expect(await one.redis.aliveAmong([])).toEqual(new Set());
+  expect(Number(await redisCli("PTTL", key))).toBeGreaterThan(30_000);
+
+  cable.cut();
+  await redisCli("DEL", key);
+  expect(await one.redis.aliveAmong([redis.serverId])).toEqual(new Set());
+  await cable.join();
+
+  await until(async () => expect(await one.redis.aliveAmong([redis.serverId])).toEqual(new Set([redis.serverId])));
+  await until(() => redis.ping());
+  await redis.close();
+  cable.cut();
 });
 
 it("never has the secret of a person", async () => {

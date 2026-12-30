@@ -20,6 +20,8 @@ export interface Announcements {
 
 export interface Listener {
   readonly changed: (place: Place) => void;
+  /** It no longer exists, because its time was over. */
+  readonly closed: (place: Place) => void;
   readonly connected: (arrival: Arrival) => void;
   /** It hears again after a time without connection. What was said meanwhile is lost. */
   readonly isBack: () => void;

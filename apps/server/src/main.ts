@@ -6,6 +6,7 @@ import { createRedis } from "./data";
 import { createCards, createGames } from "./games";
 import { addGames, createApp } from "./http";
 import { createGuests } from "./players";
+import { createRooms, newCode } from "./rooms";
 import { createSockets } from "./sockets";
 import { atMost, createStop } from "./stop";
 
@@ -41,10 +42,19 @@ const games = createGames({
   cards,
   ...shared,
 });
-addGames(app, { games, players });
+const rooms = createRooms({
+  store: redis.roomStore(app.log),
+  cards,
+  newCode,
+  aliveAmong: redis.aliveAmong,
+  ...shared,
+});
+addGames(app, { games, rooms, players });
 const sockets = createSockets({
   server: app.server,
+  serverId: redis.serverId,
   games,
+  rooms,
   players,
   announcements: redis.announcements(app.log),
   log: app.log,
@@ -53,7 +63,7 @@ const sockets = createSockets({
 const stop = createStop(
   [
     // Before the app, which cuts the sockets when it closes.
-    atMost(1_000, () => Promise.all([games.stop(), sockets.close()])),
+    atMost(1_000, () => Promise.all([games.stop(), rooms.stop(), sockets.close()])),
     () => app.close(),
     atMost(1_000, redis.close),
   ],
@@ -65,6 +75,7 @@ process.on("SIGINT", stop);
 
 redis.connect(app.log);
 games.run();
+rooms.run();
 try {
   await app.listen({ host: config.host, port: config.port });
 } catch (error) {

@@ -13,11 +13,13 @@ import type { GameStore, GameWork, Place, Plan, Work } from "./store";
 /** Keeps values with their work and their people, as text, as Redis does. */
 export class MemorySaved<Value extends { readonly version: number }, Type extends string> {
   private readonly values = new Map<string, { text: string; deleteAt: number }>();
-  protected readonly places = new Map<string, Place>();
   /** When each work is due, by "type:id". */
   readonly work = new Map<string, number>();
   /** Runs before each save, for a test that needs something to happen in between. */
   beforeSave: () => Promise<unknown> = () => Promise.resolve();
+
+  /** Games and rooms share `places`, if a test has both. */
+  constructor(protected readonly places = new Map<string, Place>()) {}
 
   protected read(id: string): Value | null {
     const saved = this.values.get(id);

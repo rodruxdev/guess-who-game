@@ -5,6 +5,7 @@ import { named } from "./names";
 
 /** Every server hears what any of them says here. Redis doesn't keep it for who isn't listening. */
 export const CHANGES_CHANNEL = "changes";
+export const CLOSINGS_CHANNEL = "closings";
 const CONNECTIONS_CHANNEL = "connections";
 
 const TRY_AGAIN_MS = 5_000;
@@ -19,8 +20,9 @@ export const createAnnouncements = (commands: Client, listening: Client, log: Lo
     await commands.publish(CONNECTIONS_CHANNEL, `${personId} ${connectionId} ${at}`);
   },
 
-  listen({ changed, connected, isBack }) {
+  listen({ changed, closed, connected, isBack }) {
     const onChange = (name: string) => changed(named(name));
+    const onClosing = (name: string) => closed(named(name));
     const onConnection = (message: string) => {
       const [personId = "", connectionId = "", at] = message.split(" ");
       connected({ personId, connectionId, at: Number(at) });
@@ -30,6 +32,7 @@ export const createAnnouncements = (commands: Client, listening: Client, log: Lo
     async function subscribe(): Promise<void> {
       try {
         await listening.subscribe(CHANGES_CHANNEL, onChange);
+        await listening.subscribe(CLOSINGS_CHANNEL, onClosing);
         await listening.subscribe(CONNECTIONS_CHANNEL, onConnection);
       } catch (error) {
         // Without an answer, the connection was lost again, so there will be another "ready".

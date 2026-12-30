@@ -1,10 +1,18 @@
 import type { Server as HttpServer } from "node:http";
-import { type Reply, type ToBrowser, type ToServer, toServerSchemas } from "@whox-that/core/protocol";
+import {
+  type GameMessage,
+  type Reply,
+  type RoomMessage,
+  type ToBrowser,
+  type ToServer,
+  toServerSchemas,
+} from "@whox-that/core/protocol";
 import { Server, type Socket } from "socket.io";
 import type { z } from "zod";
 import type { Games, Place } from "../games";
 import { isSameHost } from "../http";
 import type { Players } from "../players";
+import type { Rooms } from "../rooms";
 import type { Announcements, Arrival } from "./announcements";
 
 /** More than enough for any message. A bigger one cuts the connection. */
@@ -12,7 +20,10 @@ const MAX_MESSAGE_BYTES = 16 * 1024;
 
 export interface SocketsOptions {
   readonly server: HttpServer;
+  /** Of this server, so the others know whose connections are lost if it dies. */
+  readonly serverId: string;
   readonly games: Games;
+  readonly rooms: Rooms;
   readonly players: Players;
   readonly announcements: Announcements;
   readonly log: { error(details: object, message: string): void };
@@ -26,7 +37,9 @@ interface Connection {
   arrival: Arrival | null;
   /** What the person watches. */
   place: Place | null;
-  /** The work for its messages, one after another, because the order of the actions matters. */
+  /** The codes of the rooms that may count this connection as the one of the person. */
+  readonly countedIn: Set<string>;
+  /** Its work, one piece after another, because the order of the actions matters. */
   answered: Promise<void>;
 }
 
@@ -34,6 +47,7 @@ const failed = (code: Exclude<Extract<Reply, { ok: false }>["error"]["code"], "r
   ok: false,
   error: { code },
 });
+const notAvailable = () => failed("not_available");
 
 /** For two of them, always true in only one direction. */
 const isOlder = (one: Arrival, other: Arrival) =>
@@ -47,9 +61,66 @@ function parts(sent: readonly unknown[]) {
 }
 
 /** Socket.IO on the same port as the app. It keeps who is connected here, and what they watch. */
-export function createSockets({ server, games, players, announcements, log }: SocketsOptions) {
+export function createSockets(options: SocketsOptions) {
+  const { server, serverId, games, rooms, players, announcements, log } = options;
   const connections = new Set<Connection>();
+  /** The closed ones, until their rooms know it. */
+  const leaving = new Set<Connection>();
   let isClosing = false;
+
+  /** The work must not fail. */
+  function inOrder(connection: Connection, work: () => Promise<void>): void {
+    connection.answered = connection.answered.then(work);
+  }
+
+  const nameOf = ({ socket }: Connection) => `${serverId}/${socket.id}`;
+
+  async function watchRoom(connection: Connection, code: string): Promise<Reply> {
+    const { personId, countedIn } = connection;
+    // Before, because it may be saved although the reply is lost.
+    countedIn.add(code);
+    const reply = await rooms.watch(personId, code, nameOf(connection));
+    if (!reply.ok) countedIn.delete(code);
+    return reply;
+  }
+
+  /** Tells the rooms that it no longer watches. The ones that can't be told now stay for the next time. */
+  async function stopCounting(connection: Connection): Promise<void> {
+    const { personId, place, countedIn } = connection;
+    for (const code of countedIn) {
+      if (place?.type === "room" && place.id === code) continue;
+      try {
+        await rooms.connectionClosed(personId, code, nameOf(connection));
+        countedIn.delete(code);
+      } catch (err) {
+        log.error({ err }, "A room doesn't know that a connection was closed");
+      }
+    }
+  }
+
+  async function sayGoodbye(connection: Connection): Promise<void> {
+    connection.place = null;
+    await stopCounting(connection);
+    if (connection.countedIn.size === 0) leaving.delete(connection);
+  }
+
+  function forget(connection: Connection): void {
+    if (!connections.delete(connection)) return;
+    leaving.add(connection);
+    // After the messages that arrived before, because one may be the `watch`.
+    inOrder(connection, () => sayGoodbye(connection));
+  }
+
+  /** Repeats it for a room, which may have saved something else. It saves nothing if the room is right. */
+  async function watchAgain(connection: Connection): Promise<void> {
+    const { place } = connection;
+    if (place?.type !== "room" || !connections.has(connection)) return;
+    try {
+      await watchRoom(connection, place.id);
+    } catch (err) {
+      log.error({ err }, "A room doesn't know that a person is connected");
+    }
+  }
 
   const io = new Server<ToServer, ToBrowser>(server, {
     transports: ["websocket"],
@@ -59,20 +130,38 @@ export function createSockets({ server, games, players, announcements, log }: So
       decide(null, !isClosing && isSameHost(headers) && players.recognize(headers.cookie) !== null),
   });
 
-  async function sendPlace(connection: Connection): Promise<void> {
+  /** All that a person may see of a place. Null if they have nothing there now. */
+  async function messagesFor(
+    personId: string,
+    { type, id }: Place,
+  ): Promise<{ room: RoomMessage | null; game: GameMessage | null } | null> {
+    if (type === "room") return rooms.messagesFor(personId, id);
+    const game = await games.messageFor(personId, id);
+    return game && { room: null, game };
+  }
+
+  /** False if this person has nothing there now, and then they no longer watch it. */
+  async function sendPlace(connection: Connection): Promise<boolean> {
     const { socket, personId, place } = connection;
-    if (place === null) return;
+    if (place === null) return true;
     try {
-      const message = await games.messageFor(personId, place.id);
-      if (message) socket.emit("game", message);
-      else if (connection.place === place) {
+      const messages = await messagesFor(personId, place);
+      // Meanwhile they left it, or went to another one.
+      if (connection.place !== place) return true;
+      if (!messages) {
         connection.place = null;
-        socket.emit("closed", { reason: "lost" });
+        return false;
       }
+      const { room, game } = messages;
+      if (room) socket.emit("room", room);
+      if (game) socket.emit("game", game);
+      // Such as when the other servers couldn't see this one for a while.
+      if (room && !room.player.connected) inOrder(connection, () => watchAgain(connection));
     } catch (err) {
-      // When Redis comes back, every connection receives its game again.
-      log.error({ err }, "A game wasn't sent");
+      // When Redis comes back, every connection receives its place again.
+      log.error({ err }, "A game or a room wasn't sent");
     }
+    return true;
   }
 
   /** Then every server closes the older connections of this person. Fails if they can't be told now. */
@@ -108,28 +197,47 @@ export function createSockets({ server, games, players, announcements, log }: So
       };
       (socket as Socket).on(name, (...sent: unknown[]) => {
         const { data, reply } = parts(sent);
-        connection.answered = connection.answered.then(async () => reply(await answer(data)));
+        inOrder(connection, async () => reply(await answer(data)));
       });
     }
 
-    const inGame = (handle: (gameId: string) => Reply | Promise<Reply>) =>
-      connection.place === null ? failed("not_watching") : handle(connection.place.id);
-
-    on("watch", toServerSchemas.watch, async (place) => {
-      if ("roomCode" in place) return failed("room_not_found");
-      const reply = await games.watch(personId, place.gameId);
-      if (!reply.ok) return reply;
-      // Before loading the game, so that no change is missed.
-      connection.place = { type: "game", id: place.gameId };
-      await sendPlace(connection);
-      return reply;
-    });
-    on("act", toServerSchemas.act, ({ action }) => inGame((id) => games.act(personId, id, action)));
-    on("leave", toServerSchemas.leave, () => inGame((id) => games.leave(personId, id)));
-    // For the AI and for games with a friend, which don't exist yet.
-    for (const name of ["start", "report", "rematch", "rivalChoice"] as const) {
-      on(name, toServerSchemas[name], () => inGame(() => failed("not_available")));
+    type Handle = (id: string) => Reply | Promise<Reply>;
+    /** What a message does in each kind of place. */
+    function inPlace(inGame: Handle, inRoom: Handle): Reply | Promise<Reply> {
+      const { place } = connection;
+      if (place === null) return failed("not_watching");
+      return place.type === "game" ? inGame(place.id) : inRoom(place.id);
     }
+
+    async function leaveRoom(code: string): Promise<Reply> {
+      const reply = await rooms.leave(personId, code);
+      // While playing it only gives up, so they still watch the room.
+      if (reply.ok && !(await rooms.messagesFor(personId, code))) connection.place = null;
+      return reply;
+    }
+
+    on("watch", toServerSchemas.watch, async (sent) => {
+      const isGame = "gameId" in sent;
+      const reply = await (isGame ? games.watch(personId, sent.gameId) : watchRoom(connection, sent.roomCode));
+      if (!reply.ok) return reply;
+      // Before loading it, so that no change is missed.
+      connection.place = isGame ? { type: "game", id: sent.gameId } : { type: "room", id: sent.roomCode };
+      const isThere = await sendPlace(connection);
+      await stopCounting(connection);
+      return isThere ? reply : failed(isGame ? "game_not_found" : "room_not_found");
+    });
+    on("act", toServerSchemas.act, ({ action }) =>
+      inPlace(
+        (id) => games.act(personId, id, action),
+        (code) => rooms.act(personId, code, action),
+      ),
+    );
+    on("leave", toServerSchemas.leave, () => inPlace((id) => games.leave(personId, id), leaveRoom));
+    for (const name of ["start", "report", "rematch"] as const) {
+      on(name, toServerSchemas[name], () => inPlace(notAvailable, (code) => rooms[name](personId, code)));
+    }
+    // For the AI, which doesn't play yet.
+    on("rivalChoice", toServerSchemas.rivalChoice, () => inPlace(notAvailable, notAvailable));
     (socket as Socket).onAny((name: string, ...sent: unknown[]) => {
       if (!Object.hasOwn(toServerSchemas, name)) parts(sent).reply(failed("invalid_request"));
     });
@@ -143,10 +251,11 @@ export function createSockets({ server, games, players, announcements, log }: So
       personId: person.id,
       arrival: null,
       place: null,
+      countedIn: new Set(),
       answered: Promise.resolve(),
     };
     connections.add(connection);
-    socket.on("disconnect", () => connections.delete(connection));
+    socket.on("disconnect", () => forget(connection));
     // Without this, Socket.IO writes the text of the error in the console. It cuts the connection by itself.
     socket.on("error", () => undefined);
     receive(connection);
@@ -156,10 +265,18 @@ export function createSockets({ server, games, players, announcements, log }: So
     });
   });
 
+  const watching = ({ type, id }: Place) =>
+    [...connections].filter(({ place }) => place?.type === type && place.id === id);
+
   announcements.listen({
-    changed({ type, id }) {
-      for (const connection of connections) {
-        if (connection.place?.type === type && connection.place.id === id) void sendPlace(connection);
+    changed(place) {
+      // Who has just left it isn't told.
+      for (const connection of watching(place)) void sendPlace(connection);
+    },
+    closed(place) {
+      for (const connection of watching(place)) {
+        connection.place = null;
+        connection.socket.emit("closed", { reason: "room_closed" });
       }
     },
     connected(other) {
@@ -179,19 +296,27 @@ export function createSockets({ server, games, players, announcements, log }: So
       for (const connection of connections) {
         // The others may have missed it. They answer with a newer one, if this server missed that.
         if (connection.arrival) void announceAgain(connection.arrival);
-        void sendPlace(connection);
+        inOrder(connection, async () => {
+          await watchAgain(connection);
+          await stopCounting(connection);
+          if (!(await sendPlace(connection))) connection.socket.emit("closed", { reason: "lost" });
+        });
       }
+      for (const connection of leaving) inOrder(connection, () => sayGoodbye(connection));
     },
   });
 
   return {
-    /** Cuts the connections, so the browsers go to another server. Waits until what they sent is saved. */
+    /**
+     * Cuts the connections, so the browsers go to another server. Waits until what they sent is saved, and
+     * their rooms know that they are away.
+     */
     async close(): Promise<void> {
       isClosing = true;
-      const answered = [...connections].map((connection) => connection.answered);
       // `io.close()` would also close the app, which has requests to answer.
       io.engine.close();
-      await Promise.all(answered);
+      connections.forEach(forget);
+      await Promise.all([...leaving].map(({ answered }) => answered));
     },
   };
 }

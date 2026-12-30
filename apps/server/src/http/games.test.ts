@@ -1,8 +1,11 @@
-import { errorBodySchema, gamePlaceSchema, meSchema } from "@whox-that/core/protocol";
+import { errorBodySchema, gamePlaceSchema, meSchema, roomPlaceSchema } from "@whox-that/core/protocol";
+import { CAST } from "@whox-that/core/rival/testing";
 import type { InjectOptions } from "fastify";
 import { afterEach, describe, expect, it } from "vitest";
+import type { Place } from "../games";
 import { MemoryStore, newGames, seen } from "../games/testing";
 import { createGuests } from "../players";
+import { MemoryRoomStore, newRooms } from "../rooms/testing";
 import { addGames, createApp } from "./index";
 
 const apps: ReturnType<typeof createApp>[] = [];
@@ -12,20 +15,38 @@ afterEach(async () => {
 
 function start() {
   const lines: string[] = [];
-  const store = new MemoryStore();
+  const places = new Map<string, Place>();
+  const store = new MemoryStore(places);
   const { games } = newGames({ store });
+  const { rooms } = newRooms({ store: new MemoryRoomStore(places) });
   const app = createApp({ logLevel: "trace", logTo: { write: (line) => void lines.push(line) }, parts: {} });
   const players = createGuests();
-  addGames(app, { games, players });
+  addGames(app, { games, rooms, players });
   apps.push(app);
-  const post = (payload: InjectOptions["payload"], headers: Record<string, string> = {}) =>
-    app.inject({ method: "POST", url: "/api/games", payload, headers: { host: "game.test", ...headers } });
-  return { app, games, players, store, lines, post };
+  const postTo = (url: string) => (payload: InjectOptions["payload"], headers: Record<string, string> = {}) =>
+    app.inject({ method: "POST", url, payload, headers: { host: "game.test", ...headers } });
+  return {
+    app,
+    games,
+    rooms,
+    store,
+    lines,
+    post: postTo("/api/games"),
+    create: postTo("/api/rooms"),
+    join: (code: string, headers?: Record<string, string>, payload: InjectOptions["payload"] = {}) =>
+      postTo(`/api/rooms/${encodeURIComponent(code)}/join`)(payload, headers),
+    players,
+    idOf: (cookie: string) => players.recognize(cookie)!.id,
+    returnTo: async (cookie: string) =>
+      meSchema.parse((await app.inject({ url: "/api/me", headers: { cookie } })).json()).returnTo,
+  };
 }
 
 const NEW = { opponent: "simple", language: "en" };
+const NEW_ROOM = { language: "en", timerMinutes: null, callMode: false };
 const cookieOf = (response: { headers: Record<string, unknown> }) =>
   String(response.headers["set-cookie"]).split(";", 1)[0]!;
+const codeOf = (response: { json: () => unknown }) => roomPlaceSchema.parse(response.json()).roomCode;
 
 /** The answer is an error of the protocol, and doesn't repeat what was sent. */
 function expectError(response: { statusCode: number; body: string }, status: number, code: string) {
@@ -119,6 +140,159 @@ describe("POST /api/games", () => {
     const { post } = start();
 
     expect((await post(NEW, { origin: "https://game.test" })).statusCode).toBe(200);
+  });
+});
+
+describe("POST /api/rooms", () => {
+  it("creates a room, which is where the person goes back to", async () => {
+    const { rooms, create, idOf, returnTo } = start();
+
+    const response = await create({ ...NEW_ROOM, timerMinutes: 2, nickname: " Ana " });
+
+    expect(response.statusCode).toBe(200);
+    const [code, cookie] = [codeOf(response), cookieOf(response)];
+    const { room } = (await rooms.messagesFor(idOf(cookie), code))!;
+    expect(room).toMatchObject({ player: { name: "Ana" }, settings: { language: "en", timerMinutes: 2, callMode: false } });
+    expect(await returnTo(cookie)).toEqual({ roomCode: code });
+  });
+
+  it.each<[string, InjectOptions["payload"]]>([
+    ["nothing", undefined],
+    ["an unknown field", { ...NEW_ROOM, SECRET: "SECRET" }],
+    ["a call with a timer", { ...NEW_ROOM, callMode: true, timerMinutes: 1 }],
+    ["a long nickname", { ...NEW_ROOM, nickname: "SECRET".repeat(4) }],
+  ])("refuses %s", async (_what, payload) => {
+    const { create } = start();
+
+    const response = await create(payload);
+
+    expectError(response, 400, "invalid_request");
+    expect(response.headers).not.toHaveProperty("set-cookie");
+  });
+});
+
+describe("POST /api/rooms/:code/join", () => {
+  it("lets a friend in with the code as they type it, and the logs never have it", async () => {
+    const { rooms, lines, create, join, idOf, returnTo } = start();
+    const code = codeOf(await create(NEW_ROOM));
+
+    const response = await join(` ${code.toLowerCase()} `, {}, { nickname: "Ben" });
+
+    expect(codeOf(response)).toBe(code);
+    const cookie = cookieOf(response);
+    expect((await rooms.messagesFor(idOf(cookie), code))?.room).toMatchObject({ state: "choosing", player: { name: "Ben" } });
+    expect(await returnTo(cookie)).toEqual({ roomCode: code });
+    expect(lines.length).toBeGreaterThan(2);
+    expect(lines.join("").toUpperCase()).not.toContain(code);
+  });
+
+  it.each(["ZZZZZZ", "SECRET1", "O0O0O0", "%", " "])("finds no room with the code %j", async (code) => {
+    const { join } = start();
+
+    const response = await join(code);
+
+    expectError(response, 404, "room_not_found");
+    expect(response.headers).not.toHaveProperty("set-cookie");
+  });
+
+  it("refuses a third person, and a wrong body", async () => {
+    const { create, join } = start();
+    const code = codeOf(await create(NEW_ROOM));
+    await join(code);
+
+    const third = await join(code);
+
+    expectError(third, 409, "room_full");
+    expect(third.headers).not.toHaveProperty("set-cookie");
+    expectError(await join(code, {}, { nickname: "SECRET\nSECRET" }), 400, "invalid_request");
+  });
+});
+
+/** A room where two people, given by their cookies, are playing. */
+async function playing({ rooms, create, join, idOf }: ReturnType<typeof start>) {
+  const created = await create(NEW_ROOM);
+  const code = codeOf(created);
+  const cookies = [cookieOf(created), cookieOf(await join(code))] as const;
+  for (const id of cookies.map(idOf)) {
+    await rooms.watch(id, code, `one/${id}`);
+    await rooms.act(id, code, { type: "choose", character: CAST[0]!.id });
+  }
+  expect(await rooms.start(idOf(cookies[0]), code)).toEqual({ ok: true });
+  return { code, cookies };
+}
+
+describe("a person who enters another place", () => {
+  type App = ReturnType<typeof start>;
+  const ways: [string, (app: App, cookie: string) => ReturnType<App["post"]>][] = [
+    ["a new game", ({ post }, cookie) => post(NEW, { cookie })],
+    ["a new room", ({ create }, cookie) => create(NEW_ROOM, { cookie })],
+    ["another room", async ({ create, join }, cookie) => join(codeOf(await create(NEW_ROOM)), { cookie })],
+  ];
+
+  it.each(ways)("gives up and leaves the room where they were playing, for %s", async (_what, enter) => {
+    const app = start();
+    const { code, cookies } = await playing(app);
+    const [ana, ben] = cookies;
+
+    const response = await enter(app, ana);
+
+    expect(response.statusCode).toBe(200);
+    expect(await app.returnTo(ana)).toEqual(response.json());
+    expect(await app.rooms.messagesFor(app.idOf(ana), code)).toBeNull();
+    const { room, game } = (await app.rooms.messagesFor(app.idOf(ben), code))!;
+    expect(room).toMatchObject({ state: "ended", rival: null, admin: "player" });
+    expect(game?.summary?.result).toEqual({ winner: "player", reason: "surrender" });
+  });
+
+  it.each(ways)("loses their game against the rival, for %s", async (_what, enter) => {
+    const app = start();
+    const first = await app.post(NEW);
+    const cookie = cookieOf(first);
+
+    const response = await enter(app, cookie);
+
+    expect(await app.returnTo(cookie)).toEqual(response.json());
+    const { gameId } = gamePlaceSchema.parse(first.json());
+    expect((await seen(app.games, app.idOf(cookie), gameId)).summary?.result).toEqual({ winner: "rival", reason: "abandoned" });
+  });
+
+  it("stays in the former one if the room is full or doesn't exist", async () => {
+    const app = start();
+    const { code: full } = await playing(app);
+    const { code, cookies } = await playing(app);
+    const game = await app.post(NEW);
+
+    for (const wrong of [full, "ZZZZZZ"]) {
+      for (const cookie of [cookies[0], cookieOf(game)]) expect((await app.join(wrong, { cookie })).statusCode).not.toBe(200);
+    }
+
+    expect(await app.returnTo(cookies[0])).toEqual({ roomCode: code });
+    expect((await app.rooms.messagesFor(app.idOf(cookies[0]), code))?.room.state).toBe("playing");
+    expect(await app.returnTo(cookieOf(game))).toEqual(game.json());
+  });
+
+  it("goes on in the same room by joining it again", async () => {
+    const app = start();
+    const { code, cookies } = await playing(app);
+    const seenByBen = async () => (await app.rooms.messagesFor(app.idOf(cookies[1]), code))!.room;
+    const { version } = await seenByBen();
+
+    expect(codeOf(await app.join(code, { cookie: cookies[0] }))).toBe(code);
+
+    expect(await seenByBen()).toMatchObject({ version, state: "playing" });
+  });
+
+  it("is only in the room that they join, also if two requests had left them in both", async () => {
+    const { rooms, create, join, idOf, returnTo } = start();
+    const created = await create(NEW_ROOM);
+    const [code, cookie] = [codeOf(created), cookieOf(created)];
+    const other = await rooms.create(idOf(cookie), { language: "en", timerMinutes: null, callMode: false, nickname: null });
+    expect(await returnTo(cookie)).toEqual({ roomCode: other });
+
+    await join(code, { cookie });
+
+    expect(await returnTo(cookie)).toEqual({ roomCode: code });
+    expect(await rooms.messagesFor(idOf(cookie), other)).toBeNull();
   });
 });
 

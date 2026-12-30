@@ -65,9 +65,15 @@ export function createRooms({ store, cards, now, random, newCode, aliveAmong, lo
   const save = (room: Room, at: number, entering?: string) =>
     store.save({ ...room, version: room.version + 1 }, planFor(room, at), entering);
 
+  async function isPlaceOf(personId: string, code: string): Promise<boolean> {
+    const place = await store.placeOf(personId);
+    return place?.type === "room" && place.id === code;
+  }
+
   /**
    * Applies what is due and then a step to the newest version of a room, and saves both together. The
-   * step can run several times. If it is refused, what was due is saved anyway.
+   * step can run several times. If it is refused, what was due is saved anyway. With the step, the room
+   * is the new place of who is `entering`.
    */
   async function change(
     code: string,
@@ -87,7 +93,8 @@ export function createRooms({ store, cards, now, random, newCode, aliveAmong, lo
       const result = step(settled, at);
       if ("ok" in result) {
         if (settled === room || (await save(settled, at))) return result;
-      } else if (result === room || (await save(result, at, entering))) return OK;
+      } else if (result === room && (!entering || (await isPlaceOf(entering, code)))) return OK;
+      else if (await save(result, at, entering)) return OK;
     }
     throw new Error("Other changes always came first");
   }
@@ -129,7 +136,7 @@ export function createRooms({ store, cards, now, random, newCode, aliveAmong, lo
       await looking;
     },
 
-    /** Creates a room and returns its code. The person must have left their former place. */
+    /** Creates a room and returns its code. The person is still in their former place. */
     async create(personId: string, { nickname, ...settings }: NewRoom): Promise<string> {
       for (let tries = 0; tries < MAX_TRIES; tries++) {
         const previous = await store.placeOf(personId);
@@ -140,7 +147,7 @@ export function createRooms({ store, cards, now, random, newCode, aliveAmong, lo
       throw new Error("Every new code was taken, or this person kept entering other places");
     },
 
-    /** Also for a person who is already there. The others must have left their former place. */
+    /** Also for a person who is already there. The others are still in their former place. */
     async join(personId: string, code: string, nickname: string | null): Promise<Reply> {
       const dealt = await deal();
       return change(code, (room, at) => join(room, personId, nickname, dealt, at), personId);
