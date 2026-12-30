@@ -5,7 +5,7 @@ import type { AiNumbers } from "../records";
 import type { Match } from "./match";
 
 /** Change it whenever `Game` or the state of the rules changes. A server only reads the games with its number. */
-export const GAME_FORMAT = 3;
+export const GAME_FORMAT = 4;
 
 /** One person against the rival. `messageFor` builds what the person may see. */
 export interface Game extends Match {
@@ -17,6 +17,8 @@ export interface Game extends Match {
   readonly rival: Exclude<GameMessage["rival"], { type: "person" }>;
   /** Null until the first call of the AI. They stay here when the simple rival takes over. */
   readonly ai: AiNumbers | null;
+  /** The names of the counters where it uses an AI game of its person. Empty since the AI stopped for the first time. */
+  readonly countedIn: readonly string[];
   /** Its message is in the chat but not in the state: only the rival can tell whether it is valid. */
   readonly pending: Pending | null;
   /** Of the person. */
@@ -46,12 +48,15 @@ export const hadAi = ({ rival, ai }: Game): boolean => rival.type === "ai" || ai
 
 export const hasStopped = ({ rival }: Game): boolean => rival.type === "ai" && rival.hasStopped;
 
-/** The rival does nothing else for now. After the end there is nothing to choose, so the AI isn't asked again. */
+/**
+ * The rival does nothing else for now. A game where the AI stops uses no AI game of the person, also if it goes
+ * on later. After the end there is nothing to choose, so the AI isn't asked again.
+ */
 export function stopRival(game: Game): Game {
   const stopped: Game = { ...game, rivalSince: null };
   if (game.rival.type === "simple") return stopped;
   if (game.state.phase === "ended") return { ...stopped, mismatches: [] };
-  return { ...stopped, rival: { type: "ai", hasStopped: true } };
+  return { ...stopped, rival: { type: "ai", hasStopped: true }, countedIn: [] };
 }
 
 /**

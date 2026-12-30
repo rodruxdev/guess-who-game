@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createRedis } from "../src/data";
 import { act, newGames, seen, startedGame } from "../src/games/testing";
-import { createGuests } from "../src/players";
+import { enterAsGuest } from "../src/players";
+import { personOfAccount } from "../src/records";
 import { newRooms } from "../src/rooms/testing";
 import { until } from "./browser";
 import { REDIS_URL, redisCable, redisCli } from "./servers";
@@ -124,20 +125,55 @@ it("deletes the game and its person a little after 24 hours from the last action
 it("counts together what several servers let a person do, until the time of the first one ends", async () => {
   const [name, other] = [randomUUID(), randomUUID()];
   const key = `limit:${name}`;
-  const take = () => Promise.all(servers.map(({ redis }) => redis.limits.take(name, 3, 600)));
+  const take = () => Promise.all(servers.map(({ redis }) => redis.limits.take({ name, max: 3, seconds: 600 })));
 
   expect(await take()).toEqual([true, true]);
   expect(Number(await redisCli("TTL", key))).toBeGreaterThan(590);
   await redisCli("EXPIRE", key, "60");
   expect((await take()).toSorted()).toEqual([false, true]);
   expect(await take()).toEqual([false, false]);
-  expect(await one.redis.limits.take(other, 3, 600)).toBe(true);
+  expect(await one.redis.limits.take({ name: other, max: 3, seconds: 600 })).toBe(true);
 
   // It doesn't start again, however many are refused.
   expect(Number(await redisCli("TTL", key))).toBeLessThanOrEqual(60);
   await redisCli("PEXPIRE", key, "1");
   await until(async () => expect(await redisCli("EXISTS", key)).toBe("0"));
   expect(await take()).toEqual([true, true]);
+});
+
+it("counts in all the counters or in none, and only one server gets the last one, also after giving it back", async () => {
+  const names = [randomUUID(), randomUUID()] as const;
+  const counters = [
+    { name: names[0], max: 3, seconds: 600 },
+    { name: names[1], max: 2, seconds: 900 },
+  ];
+  const used = () => Promise.all(names.map((name) => two.redis.limits.used(name)));
+  const secondsLeft = async (name: string) => Number(await redisCli("TTL", `limit:${name}`));
+  const bothTake = () => Promise.all(servers.map(({ redis }) => redis.limits.take(...counters)));
+  expect(await used()).toEqual([0, 0]);
+  expect(await one.redis.limits.take(...counters)).toBe(true);
+
+  expect((await bothTake()).toSorted()).toEqual([false, true]);
+  expect(await used()).toEqual([2, 2]);
+
+  await one.redis.limits.giveBack(names);
+  expect(await used()).toEqual([1, 1]);
+  expect(await secondsLeft(names[0])).toBeGreaterThan(560);
+  expect(await secondsLeft(names[0])).toBeLessThanOrEqual(600);
+  expect(await secondsLeft(names[1])).toBeGreaterThan(860);
+  expect((await bothTake()).toSorted()).toEqual([false, true]);
+});
+
+it("gives nothing back to a counter that is empty or whose time is over", async () => {
+  const [empty, over] = [randomUUID(), randomUUID()];
+  await one.redis.limits.take({ name: empty, max: 1, seconds: 600 });
+
+  for (const { redis } of servers) await redis.limits.giveBack([empty, over]);
+
+  expect(await one.redis.limits.used(empty)).toBe(0);
+  expect(await redisCli("EXISTS", `limit:${over}`)).toBe("0");
+  expect(await one.redis.limits.take({ name: empty, max: 1, seconds: 600 })).toBe(true);
+  expect(await one.redis.limits.take({ name: empty, max: 1, seconds: 600 })).toBe(false);
 });
 
 it("adds together what the AI costs in several servers, by the day in UTC", async () => {
@@ -400,6 +436,62 @@ it("knows which servers are running, and one that loses its key gets it again wh
   cable.cut();
 });
 
+describe("a guest who signs in", () => {
+  const newAccount = () => personOfAccount(randomUUID());
+  const free = () => Promise.resolve(true);
+  const placeKeys = (...people: string[]) => redisCli("EXISTS", ...people.map((person) => `place:${person}`));
+
+  it("gives their game to the account in one step, with its work and its time", async () => {
+    const [guest, account] = [randomUUID(), newAccount()];
+    const id = await startedGame(one.games, guest, "player");
+    const { version } = (await one.store.load(id))!;
+    const end = await redisCli("ZSCORE", "work:game", `end:${id}`);
+
+    await two.games.handOver(guest, account, free);
+
+    expect(await one.store.load(id)).toMatchObject({ personId: account, version: version + 1 });
+    expect(await one.store.placeOf(account)).toEqual({ type: "game", id });
+    expect(await placeKeys(guest)).toBe("0");
+    expect(await redisCli("ZSCORE", "work:game", `end:${id}`)).toBe(end);
+    const times = [await redisCli("PTTL", `game:${id}`), await redisCli("PTTL", `place:${account}`)].map(Number);
+    expect(times[0]).toBeGreaterThan(24 * HOUR);
+    expect(Math.abs(times[0]! - times[1]!)).toBeLessThan(5_000);
+  });
+
+  it("gives their place in a room to the account, also while the friend acts, and the friend keeps theirs", async () => {
+    const { ana, ben, code, place } = await twoFriends();
+    const account = newAccount();
+    const old = await one.games.start(account, { language: "en" });
+    expect(await one.games.leave(account, old)).toEqual(OK);
+
+    await Promise.all([one.rooms.handOver(ben, account, free), two.rooms.watch(ana, code, "two/a")]);
+
+    expect(await one.roomStore.load(code)).toMatchObject({
+      people: { player: { personId: ana, connection: "two/a" }, rival: { personId: account, name: "Ben" } },
+    });
+    for (const person of [ana, account]) expect(await two.roomStore.placeOf(person)).toEqual(place);
+    expect(await placeKeys(ben)).toBe("0");
+  });
+
+  it("changes nothing if one of the three things isn't as it was", async () => {
+    const [guest, account] = [randomUUID(), newAccount()];
+    const id = await startedGame(one.games, guest, "player");
+    const game = (await one.store.load(id))!;
+    const next = { ...game, personId: account, version: game.version + 1 };
+    const plan = { deleteAt: Date.now() + HOUR, work: {} };
+    const change = { from: guest, to: account, previous: null };
+
+    expect(await one.store.handOver({ ...next, version: game.version }, plan, change)).toBe(false);
+    expect(await one.store.handOver(next, plan, { ...change, previous: { type: "game", id: "other" } })).toBe(false);
+    expect(await one.store.handOver(next, plan, { ...change, from: randomUUID() })).toBe(false);
+
+    expect(await two.store.load(id)).toEqual(game);
+    expect(await two.store.placeOf(guest)).toEqual({ type: "game", id });
+    expect(await placeKeys(account)).toBe("0");
+    expect(await one.store.handOver(next, plan, change)).toBe(true);
+  });
+});
+
 it("puts an entry in the outbox only with a save that works", async () => {
   const ana = randomUUID();
   const id = await startedGame(one.games, ana, "player");
@@ -469,7 +561,7 @@ it("keeps in the outbox a finished game and its report until each one is removed
 });
 
 it("never has the secret of a person", async () => {
-  const { person, setCookie } = createGuests().enter(undefined, false);
+  const { person, setCookie } = enterAsGuest(undefined, false);
   const id = await one.games.start(person.id, { language: "en" });
   const secret = /guest=([^;]+)/.exec(setCookie)![1]!;
 

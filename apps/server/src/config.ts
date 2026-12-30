@@ -63,10 +63,56 @@ function isOpenAiUrl(text: string) {
   return protocol === "https:" || (protocol === "http:" && hostname === "127.0.0.1");
 }
 
+const isHere = (hostname: string) => hostname === "localhost" || hostname === "127.0.0.1";
+
+/** Cookies and links go there, so only this computer can be without encryption. The game must be at its root. */
+function isPublicUrl(text: string) {
+  if (!URL.canParse(text)) return false;
+  const { protocol, hostname, origin } = new URL(text);
+  if (text !== origin && text !== `${origin}/`) return false;
+  return protocol === "https:" || (protocol === "http:" && isHere(hostname));
+}
+
+/** Emails and a password go there, so only this computer can be without encryption. */
+function isEmailUrl(text: string) {
+  try {
+    const { protocol, hostname, username, password, pathname, search, hash } = new URL(text);
+    decodeURIComponent(username);
+    decodeURIComponent(password);
+    if (hostname === "" || pathname.length > 1 || search + hash !== "") return false;
+    return protocol === "smtps:" || (protocol === "smtp:" && isHere(hostname));
+  } catch {
+    return false;
+  }
+}
+
+/** Such as "game@example.com" or "The game <game@example.com>". */
+const isSender = (text: string) => /^([^<>\r\n]*<[^\s<>@]+@[^\s<>@]+>|[^\s<>@]+@[^\s<>@]+)$/.test(text);
+
+/** compose.yaml gives an empty one when there is none. */
+const optional = (isRight: (text: string) => boolean, message: string) =>
+  z
+    .string()
+    .trim()
+    .default("")
+    .refine((text) => text === "" || isRight(text), message)
+    .transform((text) => text || null);
+const optionalText = () => optional(() => true, "");
+
+/** Each way to sign in needs both of its variables. */
+const PAIRS = [
+  ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
+  ["GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET"],
+  ["EMAIL_URL", "EMAIL_FROM"],
+] as const;
+
+/** The one of scripts/development.js and compose.yaml. It also signs the sessions, and everybody can read it. */
+const DEVELOPMENT_KEY = "not-secret-only-for-development!";
+
 const DATABASE_MESSAGE = "must be an address, such as file:whox-that.db or libsql://database.example";
 const KEY_MESSAGE = "must be 32 random bytes in base64, such as the ones of `openssl rand -base64 32`";
 
-const environmentSchema = z.object({
+const variablesSchema = z.object({
   PORT: z.string().refine(isPort, "must be a number from 1 to 65535").transform(Number).default(3000),
   HOST: z.string().min(1, "must be an address, such as 127.0.0.1").default("127.0.0.1"),
   REDIS_URL: z
@@ -80,12 +126,7 @@ const environmentSchema = z.object({
     .string(KEY_MESSAGE)
     .regex(/^[A-Za-z0-9+/]{43}=$/, KEY_MESSAGE)
     .transform((text) => Buffer.from(text, "base64")),
-  // compose.yaml gives an empty one when there is none.
-  OPENAI_API_KEY: z
-    .string()
-    .trim()
-    .default("")
-    .transform((key) => key || null),
+  OPENAI_API_KEY: optionalText(),
   // Without this, the library of OpenAI would read the same variable by itself, and accept anything.
   OPENAI_BASE_URL: z
     .string()
@@ -97,6 +138,13 @@ const environmentSchema = z.object({
     .transform(Number)
     .default(0.16),
   PROXIES: z.string().regex(/^\d$/, "must be a number from 0 to 9").transform(Number).default(0),
+  PUBLIC_URL: optional(isPublicUrl, "must be an address without a path, such as https://game.example"),
+  GOOGLE_CLIENT_ID: optionalText(),
+  GOOGLE_CLIENT_SECRET: optionalText(),
+  GITHUB_CLIENT_ID: optionalText(),
+  GITHUB_CLIENT_SECRET: optionalText(),
+  EMAIL_URL: optional(isEmailUrl, "must be an address, such as smtps://user:password@smtp.example"),
+  EMAIL_FROM: optional(isSender, "must be an email address, such as game@example.com"),
   // The standard names, as Grafana gives them. The first one can also be empty, for the same reason as the key.
   OTEL_EXPORTER_OTLP_ENDPOINT: z
     .string()
@@ -110,20 +158,37 @@ const environmentSchema = z.object({
     .default({}),
 });
 
-const configSchema = environmentSchema.refine(
-  ({ OTEL_EXPORTER_OTLP_ENDPOINT: endpoint, OTEL_EXPORTER_OTLP_HEADERS: headers }) =>
-    !endpoint.startsWith("http:") || Object.keys(headers).length === 0,
-  { path: ["OTEL_EXPORTER_OTLP_ENDPOINT"], message: "must start with https:, because the headers are a secret" },
-);
+const environmentSchema = variablesSchema.superRefine((variables, context) => {
+  for (const pair of PAIRS) {
+    const missing = pair.filter((name) => variables[name] === null);
+    if (missing.length !== 1) continue;
+    const other = pair.find((name) => name !== missing[0]);
+    context.addIssue({ code: "custom", path: missing, message: `must be there too, because ${other} is there` });
+  }
+  const { PUBLIC_URL, REPORTS_KEY } = variables;
+  if (PUBLIC_URL && !isHere(new URL(PUBLIC_URL).hostname) && REPORTS_KEY.toString() === DEVELOPMENT_KEY) {
+    const message = "must be a new one with this PUBLIC_URL, because everybody can read the one for development";
+    context.addIssue({ code: "custom", path: ["REPORTS_KEY"], message });
+  }
+  const { OTEL_EXPORTER_OTLP_ENDPOINT: endpoint, OTEL_EXPORTER_OTLP_HEADERS: headers } = variables;
+  if (endpoint.startsWith("http:") && Object.keys(headers).length > 0) {
+    const message = "must start with https:, because the headers are a secret";
+    context.addIssue({ code: "custom", path: ["OTEL_EXPORTER_OTLP_ENDPOINT"], message });
+  }
+});
+
+/** Null without both. */
+const appOf = (clientId: string | null, clientSecret: string | null) =>
+  clientId !== null && clientSecret !== null ? { clientId, clientSecret } : null;
 
 /** Fails with the names of the wrong variables. Never with their values, because some are secrets. */
 export function readConfig(environment: Record<string, string | undefined>) {
-  const result = configSchema.safeParse(environment);
+  const result = environmentSchema.safeParse(environment);
   if (!result.success) {
     throw new Error(result.error.issues.map(({ path, message }) => `${path.join(".")} ${message}.`).join("\n"));
   }
   const { PORT, HOST, REDIS_URL, LOG_LEVEL, DATABASE_URL, REPORTS_KEY, PROXIES, ...others } = result.data;
-  const { OTEL_EXPORTER_OTLP_ENDPOINT: endpoint, OTEL_EXPORTER_OTLP_HEADERS: headers, ...ai } = others;
+  const { OTEL_EXPORTER_OTLP_ENDPOINT: endpoint, OTEL_EXPORTER_OTLP_HEADERS: headers } = others;
   return {
     port: PORT,
     host: HOST,
@@ -131,11 +196,18 @@ export function readConfig(environment: Record<string, string | undefined>) {
     logLevel: LOG_LEVEL,
     databaseUrl: DATABASE_URL,
     reportsKey: REPORTS_KEY,
-    openAiKey: ai.OPENAI_API_KEY,
-    openAiUrl: ai.OPENAI_BASE_URL,
+    openAiKey: others.OPENAI_API_KEY,
+    openAiUrl: others.OPENAI_BASE_URL,
     /** For the whole app, in UTC. */
-    aiDailyUsd: ai.AI_DAILY_USD,
+    aiDailyUsd: others.AI_DAILY_USD,
     proxies: PROXIES,
+    /** The address that people see, without a bar at the end. */
+    publicUrl: new URL(others.PUBLIC_URL ?? `http://localhost:${PORT}`).origin,
+    /** The ways to sign in. Each one is null if it isn't configured. */
+    google: appOf(others.GOOGLE_CLIENT_ID, others.GOOGLE_CLIENT_SECRET),
+    github: appOf(others.GITHUB_CLIENT_ID, others.GITHUB_CLIENT_SECRET),
+    email:
+      others.EMAIL_URL !== null && others.EMAIL_FROM !== null ? { url: others.EMAIL_URL, from: others.EMAIL_FROM } : null,
     monitoring: endpoint === "" ? null : { endpoint, headers },
   };
 }

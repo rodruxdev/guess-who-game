@@ -22,6 +22,14 @@ export interface Plan<Type extends string> {
   readonly entries?: readonly Entry[];
 }
 
+/** A guest has signed in, and what they are doing goes to their account. */
+export interface HandOver {
+  readonly from: string;
+  readonly to: string;
+  /** Where the account was before. */
+  readonly previous: Place | null;
+}
+
 export interface WorkStore<Type extends string> {
   /** The work that is due. Nobody else receives it until `until`. */
   takeWork(now: number, until: number): Promise<readonly Work<Type>[]>;
@@ -40,6 +48,11 @@ export interface GameStore extends WorkStore<GameWork> {
   create(game: Game, previous: Place | null, plan: Plan<GameWork>): Promise<boolean>;
   /** Saves the next version and tells every server. False if the saved one isn't the version before it. */
   save(game: Game, plan: Plan<GameWork>): Promise<boolean>;
+  /**
+   * The same, for a game that now belongs to `to`: it is their place, and `from` no longer has one. Also
+   * false if it isn't the place of `from` now, or if `to` isn't in `previous`.
+   */
+  handOver(game: Game, plan: Plan<GameWork>, handOver: HandOver): Promise<boolean>;
   /** Changes when some work is due. Does nothing if it is already done. */
   moveWork(work: Work<GameWork>, due: number): Promise<void>;
 }

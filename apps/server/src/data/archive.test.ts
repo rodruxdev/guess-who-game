@@ -2,10 +2,10 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { createClient } from "@libsql/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FinishedGame, Report } from "../records";
 import { createArchive } from "./index";
+import { inFile, rowsIn } from "./testing";
 
 const TABLES = join(import.meta.dirname, "../../migrations");
 
@@ -68,11 +68,19 @@ function openArchive(url = urlOf("test.db")) {
 }
 
 /** Looks at the file without the archive. */
-async function rowsOf(table: string) {
-  const client = createClient({ url: urlOf("test.db") });
-  const { rows } = await client.execute(`SELECT * FROM ${table}`);
-  client.close();
-  return rows.map((row) => ({ ...row }));
+const rowsOf = (table: string) => rowsIn(urlOf("test.db"), table);
+
+/** As Better Auth does it. The archive creates the tables before. */
+async function addAccounts(archive: ReturnType<typeof createArchive>, ...ids: string[]) {
+  await archive.reports();
+  await inFile(urlOf("test.db"), async (client) => {
+    for (const id of ids) {
+      await client.execute(
+        `INSERT INTO accounts (id, name, email, email_verified, language, created_at, updated_at)
+          VALUES ('${id}', '', '${id}@example.com', 1, 'en', 0, 0)`,
+      );
+    }
+  });
 }
 
 describe("the archive", () => {
@@ -120,6 +128,68 @@ describe("the archive", () => {
     ]);
   });
 
+  it("adds each game to the totals of its accounts once, also when two servers keep it at the same moment", async () => {
+    const archives = [openArchive(), openArchive()] as const;
+    const [archive] = archives;
+    await addAccounts(archive, "ana", "ben");
+    const won = { ...GAME, accounts: [{ account: "ana", result: "win" }, { account: "ben", result: "loss" }] } as const;
+    const drawn = { ...GAME, id: "game-2", rival: "ai", accounts: [{ account: "ana", result: "draw" }] } as const;
+
+    await Promise.all(archives.map((each) => each.keep(won)));
+    for (const game of [drawn, won, { ...won, id: "game-3" }, { ...GAME, id: "game-4" }]) await archive.keep(game);
+
+    const none = { wins: 0, losses: 0, draws: 0 };
+    expect(await archive.totalsOf("ana")).toEqual({ simple: none, friend: { ...none, wins: 2 }, ai: { ...none, draws: 1 } });
+    expect(await archive.totalsOf("ben")).toEqual({ simple: none, friend: { ...none, losses: 2 }, ai: none });
+    expect(await rowsOf("finished_games")).toHaveLength(4);
+  });
+
+  it("has no totals for an account that was deleted, but keeps the game", async () => {
+    const archive = openArchive();
+    await addAccounts(archive, "ana");
+    const game = { ...GAME, accounts: [{ account: "gone", result: "win" }, { account: "ana", result: "loss" }] } as const;
+
+    await archive.keep(game);
+    expect(await rowsOf("totals")).toMatchObject([{ account_id: "ana", rival: "friend", losses: 1 }]);
+    await archive.forgetTotals("ana");
+
+    expect(await rowsOf("totals")).toEqual([]);
+    expect(await rowsOf("finished_games")).toHaveLength(1);
+  });
+
+  it("forgets the sessions and the links whose time is over", async () => {
+    const archive = openArchive();
+    await archive.reports();
+    await inFile(urlOf("test.db"), async (client) => {
+      for (const expiresAt of [1_000, 3_000]) {
+        const values = `('${expiresAt}', '${expiresAt}', 'x', ${expiresAt}, 0, 0)`;
+        await client.execute(
+          `INSERT INTO sessions (id, token, account_id, expires_at, created_at, updated_at) VALUES ${values}`,
+        );
+        await client.execute(
+          `INSERT INTO verifications (id, identifier, value, expires_at, created_at, updated_at) VALUES ${values}`,
+        );
+      }
+    });
+
+    await archive.forgetSessions(2_000);
+
+    for (const table of ["sessions", "verifications"]) expect(await rowsOf(table)).toMatchObject([{ expires_at: 3_000 }]);
+  });
+
+  it("forgets the totals that lost their account", async () => {
+    const archive = openArchive();
+    await archive.reports();
+    await inFile(urlOf("test.db"), async (client) => {
+      await client.execute("INSERT INTO accounts VALUES ('ana', '', 'ana@example.com', 1, null, 'en', 0, 0)");
+      for (const id of ["ana", "gone"]) await client.execute(`INSERT INTO totals VALUES ('${id}', 'ai', 1, 0, 0)`);
+    });
+
+    await archive.forgetSessions(0);
+
+    expect(await rowsOf("totals")).toMatchObject([{ account_id: "ana" }]);
+  });
+
   it("forgets only the reports from before a moment, and gives the newest one first", async () => {
     const archive = openArchive();
     const reports = [1_000, 3_000, 2_000].map((reportedAt) => ({ ...REPORT, id: `at ${reportedAt}`, reportedAt }));
@@ -137,7 +207,7 @@ describe("the archive", () => {
     await Promise.all(archives.map((archive, index) => archive.keep({ ...GAME, id: `game-${index}` })));
 
     expect(await rowsOf("finished_games")).toHaveLength(2);
-    expect(await rowsOf("__drizzle_migrations")).toHaveLength(2);
+    expect(await rowsOf("__drizzle_migrations")).toHaveLength(3);
   });
 
   it("doesn't fail before the first query, and tries again with the next one", async () => {

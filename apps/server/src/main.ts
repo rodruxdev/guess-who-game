@@ -8,9 +8,9 @@ import { type AiCall, createModerator, createOpenAiRival, DEFAULT_MODEL } from "
 import { readConfig } from "./config";
 import { createArchive, createRedis } from "./data";
 import { createCards, createGames, type NewAi } from "./games";
-import { addGames, createApp } from "./http";
+import { addAccounts, addGames, createApp, createPlaces } from "./http";
 import { createExporters, createMonitor } from "./monitoring";
-import { createGuests } from "./players";
+import { createAccounts, createEmailSender, createPlayers } from "./players";
 import { createAnswerReporter, createRecorder, createReporter } from "./records";
 import { createRooms, newCode } from "./rooms";
 import { createSockets } from "./sockets";
@@ -39,7 +39,8 @@ const exporters = config.monitoring && createExporters(config.monitoring.endpoin
 const monitor = createMonitor({ exporters, version });
 const { count } = monitor;
 const redis = monitor.watch("redis", createRedis(config.redisUrl));
-const archive = monitor.watch("sqlite", createArchive({ url: config.databaseUrl, tables: TABLES }));
+const sqlite = createArchive({ url: config.databaseUrl, tables: TABLES });
+const archive = monitor.watch("sqlite", sqlite);
 const app = createApp({
   logLevel: config.logLevel,
   logTo: monitor.logTo,
@@ -47,7 +48,8 @@ const app = createApp({
   parts: { redis: redis.ping },
   openRequest: monitor.request,
 });
-const players = createGuests();
+/** Another key from the same secret for each use, so one never tells anything about the others. */
+const keyFor = (use: string) => Buffer.from(hkdfSync("sha256", config.reportsKey, "", use, 32));
 const recorder = createRecorder({ outbox: redis.outbox, archive, now: Date.now, log: app.log });
 const shared = {
   now: Date.now,
@@ -94,6 +96,7 @@ const games = monitor.after(
     ai: newAi,
     budget,
     aiLimits: { newGames: aiDaily, calls: 2 * aiDaily },
+    giveBack: (countedIn) => redis.limits.giveBack(countedIn),
     cards,
     deliver,
     newReport: createAnswerReporter(config.reportsKey),
@@ -116,13 +119,35 @@ const rooms = monitor.after(
   }),
   { create: count.roomCreated, join: ifOk(count.roomJoined), start: ifOk(() => count.gameStarted("friend")) },
 );
+const places = createPlaces({ games, rooms });
+const { publicUrl, google, github, email } = config;
+/** Null if there is no way to sign in, and then everyone is a guest. */
+const accounts =
+  google || github || email
+    ? createAccounts({
+        // Without measuring it: Better Auth looks inside of this object.
+        database: sqlite.accounts,
+        publicUrl,
+        secret: keyFor("accounts").toString("base64"),
+        google,
+        github,
+        sendLink: email && createEmailSender(email),
+        handOver: places.handOver,
+        forgetTotals: archive.forgetTotals,
+        log: app.log,
+      })
+    : null;
+const players = createPlayers(accounts);
+const limiting = { players, limits: redis.limits, networksKey: keyFor("networks") };
+if (accounts) addAccounts(app, { accounts, ...limiting });
 addGames(app, {
   games,
   rooms,
-  players,
-  limits: redis.limits,
-  // Another key from the same secret, so one never tells anything about the other.
-  networksKey: Buffer.from(hkdfSync("sha256", config.reportsKey, "", "networks", 32)),
+  places,
+  signIn: accounts?.ways ?? [],
+  totalsOf: archive.totalsOf,
+  now: Date.now,
+  ...limiting,
 });
 const sockets = createSockets({
   server: app.server,

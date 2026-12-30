@@ -2,7 +2,7 @@ import type { PlayerAction } from "@whox-that/core/game";
 import { toBrowserSchemas } from "@whox-that/core/protocol";
 import { CAST } from "@whox-that/core/rival/testing";
 import { expect } from "vitest";
-import type { Place, Plan } from "../games";
+import type { HandOver, Place, Plan } from "../games";
 import { MemorySaved, newParts } from "../games/testing";
 import { createReporter, decrypt, type Report, type ReportContent, reportContentSchema } from "../records";
 import { newCode } from "./code";
@@ -20,6 +20,9 @@ export class MemoryRoomStore extends MemorySaved<Room, "room"> implements RoomSt
     if (entering) this.places.set(entering, { type: "room", id: room.code });
     return true;
   };
+
+  handOver = (room: Room, plan: Plan<"room">, handOver: HandOver) =>
+    this.writeHandedOver({ type: "room", id: room.code }, room, plan, handOver);
 
   lookLater = (room: Room, due: number) => {
     if (this.read(room.code)?.version !== room.version) return Promise.resolve(false);
@@ -109,7 +112,7 @@ export async function watch(rooms: Rooms, personId: Person, code: string, server
 }
 
 export async function goAway(rooms: Rooms, personId: Person, code: string) {
-  expect(await rooms.connectionClosed(personId, code, connectionOf(personId))).toEqual(OK);
+  expect(await rooms.connectionClosed(code, connectionOf(personId))).toEqual(OK);
 }
 
 /** A room where only Ana is, connected. */

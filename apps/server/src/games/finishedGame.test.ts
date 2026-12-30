@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { finishedGame } from "./finishedGame";
+import type { Match } from "./match";
 import { act, instantRival, MemoryStore, newGames, seen, startedGame } from "./testing";
 
 const ANA = "ana";
@@ -63,6 +65,22 @@ it("saves a game that ends because nobody came back", async () => {
   expect(outbox).toMatchObject([{ ...GAME, id, winner: "rival", reason: "abandoned" }]);
   expect(delivered).toEqual(outbox);
   await games.stop();
+});
+
+it.each([
+  ["a draw", "no_discards", [{ account: "ana", result: "draw" }]],
+  ["a report", "reported", undefined],
+] as const)("counts %s for its accounts as it should", (_what, reason, accounts) => {
+  const at = (phase: string, result: object | null) =>
+    ({ id: "1", state: { phase, result, callMode: false, turnNumber: 9 } }) as unknown as Match;
+  const people = { player: "account:ana", rival: "guest" };
+  const about = { rival: "friend", language: "en", endedAt: 1, people } as const;
+
+  const [entry] = finishedGame(at("asking", null), at("ended", { winner: null, reason }), about);
+
+  expect(entry).toMatchObject({ winner: null, reason });
+  expect(entry?.accounts).toEqual(accounts);
+  expect(entry).not.toHaveProperty("people");
 });
 
 it("doesn't keep a game that never started", async () => {

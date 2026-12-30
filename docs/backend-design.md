@@ -4,7 +4,7 @@
 
 The server runs every game. It keeps both hidden characters, checks every action and sends each person only what they may see. The rules are the ones the frontend already uses.
 
-Already built, and described in [architecture.md](architecture.md#server): complete games against the AI and the simple rival, the budget of the AI, friend rooms with call mode and rematches, the sockets, Redis, guests, several servers at the same time, finished games and reports in SQLite, the check of offensive messages and links, the limits, and the monitoring.
+Already built, and described in [architecture.md](architecture.md#server): complete games against the AI and the simple rival, the budget of the AI and the AI games of each person, friend rooms with call mode and rematches, the sockets, Redis, guests, accounts and their totals, several servers at the same time, finished games and reports in SQLite, the check of offensive messages and links, the limits, and the monitoring.
 
 The [brief](release-1-brief.md) says what the game does. The [task document](../odd/tasks/backend-mvp.md) says who builds each part and in what order.
 
@@ -14,7 +14,6 @@ The [brief](release-1-brief.md) says what the game does. The [task document](../
 |---|---|---|
 | Permanent data | SQLite, hosted once online | Free at this size. The server keeps nothing on its own disk, so an update has no outage. |
 | AI | OpenAI, behind the `Rival` interface | Changing the model touches one folder. |
-| Login | Better Auth, last | Google, GitHub, email link, and guests who sign in later. |
 | Monitoring | Grafana Cloud, free plan | Nothing to host. The server uses OpenTelemetry, so the tool can change. |
 | Hosting | Not chosen | The server is a normal container, so Railway, Fly.io or an own server all work. |
 
@@ -39,20 +38,6 @@ graph TD
 
 `web` and `server` never import each other. Lint enforces it, along with the borders that exist today.
 
-### What the folders of the server still need
-
-`players` needs the accounts and the AI games of each day, with their tables in `data`. As today, each folder receives interfaces (such as `Archive`), and `main.ts` picks the real pieces.
-
-## Messages that are missing
-
-The [others](architecture.md#messages) are built.
-
-| Message | What is missing |
-|---|---|
-| `/api/auth/*` | Login, handled by Better Auth |
-| `GET /api/me` | The name of the account, and how many AI games are left |
-| `POST /api/games` | The AI games of each person and day |
-
 ## Offensive messages
 
 The server [does its part](architecture.md#offensive-messages-and-links). These screens are missing:
@@ -62,19 +47,21 @@ The server [does its part](architecture.md#offensive-messages-and-links). These 
 
 ## Data
 
-Redis only has [what is happening now](architecture.md#what-redis-has), and that is built. If a new version of the server can't read a game against the AI, it must not count as a daily game.
+Redis only has [what is happening now](architecture.md#what-redis-has), and that is built. If a new version of the server can't read a game against the AI, that game must not use an [AI game of the person](architecture.md#ai-games-of-each-person). This is missing.
 
 ### SQLite: only what must last
 
-Finished games and reports [are built](architecture.md#what-lasts). These are missing:
-
-| Table | What it has | Kept |
-|---|---|---|
-| Accounts and sessions | What Better Auth needs, the name and the language | Until the account is deleted |
-| Totals | Wins, losses and draws per account | With the account |
-| Daily use | AI games per person and day | 30 days |
+Finished games, reports, [accounts](architecture.md#what-an-account-keeps) and their totals [are built](architecture.md#what-lasts).
 
 Players must be told that we can read what is reported.
+
+## Signing in
+
+The server [does its part](architecture.md#signing-in). These parts of the web app are missing:
+
+1. The screen with the ways to sign in that `GET /api/me` gives, and the text for an `?error=` in the address.
+2. The button to sign out, and the one to delete the account.
+3. A new connection after signing in or out, because each connection keeps its person.
 
 ## AI
 
@@ -95,9 +82,8 @@ The first run of the evals is the baseline. The owner then decides which result 
 
 ### What is missing when the AI fails
 
-- A game where the AI stopped doesn't use a daily game of the person.
 - The screen to choose between the simple rival and trying again.
-- When the budget of the day is spent, the screen of a new game offers the simple rival.
+- When the budget of the day is spent, or the person has no AI games left, the screen of a new game offers the simple rival.
 
 ## Monitoring
 

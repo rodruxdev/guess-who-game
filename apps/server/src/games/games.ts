@@ -43,6 +43,8 @@ export interface GamesOptions {
   readonly ai: NewAi | null;
   readonly budget: AiBudget;
   readonly aiLimits: AiLimits;
+  /** Takes a game out of the counters with these names. */
+  readonly giveBack: (countedIn: readonly string[]) => Promise<void>;
   readonly cards: Cards;
   readonly now: () => number;
   /** Numbers in [0, 1). They choose the rival's character, so nobody may be able to guess them. */
@@ -60,6 +62,8 @@ export interface NewGame {
   readonly opponent?: "ai" | "simple";
   /** For a rematch, so that the first turn alternates. */
   readonly previousGameId?: string;
+  /** The names of the counters that already have this game, if it uses an AI game of the person. */
+  readonly countedIn?: readonly string[];
 }
 
 /** Returns the next game, the same one if there is nothing to change, or a reply that refuses it. */
@@ -78,12 +82,13 @@ const finishedIn = (before: Game, after: Game, at: number) =>
     rival: hadAi(after) ? "ai" : "simple",
     language: after.language,
     endedAt: at,
+    people: { player: after.personId },
     ...(after.ai && { ai: { ...after.ai, simpleTookOver: after.rival.type === "simple" } }),
   });
 
 /** Runs the games of all the people. Who asks has already been recognized. */
 export function createGames(options: GamesOptions) {
-  const { store, rival, ai, budget, aiLimits, cards, now, random, deliver, newReport, log } = options;
+  const { store, rival, ai, budget, aiLimits, giveBack, cards, now, random, deliver, newReport, log } = options;
   const rivalWork = createRivalWork({ rival, ai, budget, aiLimits, store, now, log, change });
   const stopping = new AbortController();
   let looking = Promise.resolve();
@@ -98,6 +103,12 @@ export function createGames(options: GamesOptions) {
     if (game.rivalSince === (previous?.rivalSince ?? null)) return { deleteAt, work: { end } };
     // This server starts it now.
     return { deleteAt, work: { end, rival: game.rivalSince === null ? null : now() + LEASE_MS } };
+  }
+
+  /** Never fails, because the game goes on without it. */
+  async function stopCounting(countedIn: readonly string[]): Promise<void> {
+    if (countedIn.length === 0) return;
+    await giveBack(countedIn).catch((err: unknown) => log.error({ err }, "An AI game wasn't given back"));
   }
 
   /**
@@ -115,6 +126,8 @@ export function createGames(options: GamesOptions) {
       const entries = [...finishedIn(game, next, now()), ...entriesFor(next)];
       if (!(await store.save(next, { ...planFor(next, game), entries }))) continue;
       deliver(entries);
+      // Only once, because nobody else can save this version.
+      if (next.countedIn.length === 0) await stopCounting(game.countedIn);
       if (next.rivalSince !== game.rivalSince) await rivalWork.start(next);
       return OK;
     }
@@ -136,7 +149,8 @@ export function createGames(options: GamesOptions) {
   }
 
   /** A game where the rival has already chosen. */
-  async function deal(personId: string, { language, opponent }: NewGame, previous: Game | null): Promise<Game> {
+  async function deal(personId: string, newGame: NewGame, previous: Game | null): Promise<Game> {
+    const { language, opponent, countedIn = [] } = newGame;
     const characters = await cards.draw();
     const cast = { characters: characters.map(({ id }) => id), names: namesFor(characters) };
     const state =
@@ -150,6 +164,7 @@ export function createGames(options: GamesOptions) {
       language,
       rival: opponent === "ai" ? { type: "ai", hasStopped: false } : { type: "simple" },
       ai: null,
+      countedIn,
       characters,
       state,
       pending: null,
@@ -207,21 +222,47 @@ export function createGames(options: GamesOptions) {
       return (await budget.spent()) < aiLimits.newGames ? null : "ai_budget_spent";
     },
 
-    /** Starts a game and returns its id. The unfinished one of this person ends as a loss. */
+    /**
+     * Starts a game and returns its id. The unfinished one of this person ends as a loss. If it fails, the
+     * new one no longer counts anywhere.
+     */
     async start(personId: string, newGame: NewGame): Promise<string> {
-      for (let tries = 0; tries < MAX_TRIES; tries++) {
-        const place = await store.placeOf(personId);
-        if (place?.type === "game") await change(place.id, abandon);
-        const game = await deal(personId, newGame, await loadOwn(personId, newGame.previousGameId));
-        if (await store.create(game, place, planFor(game, null))) return game.id;
+      try {
+        for (let tries = 0; tries < MAX_TRIES; tries++) {
+          const place = await store.placeOf(personId);
+          if (place?.type === "game") await change(place.id, abandon);
+          const game = await deal(personId, newGame, await loadOwn(personId, newGame.previousGameId));
+          if (await store.create(game, place, planFor(game, null))) return game.id;
+        }
+        throw new Error("Other games of this person always came first");
+      } catch (error) {
+        await stopCounting(newGame.countedIn ?? []);
+        throw error;
       }
-      throw new Error("Other games of this person always came first");
     },
 
     async unfinishedGameOf(personId: string): Promise<string | null> {
       const place = await store.placeOf(personId);
       const game = place?.type === "game" ? await loadOwn(personId, place.id) : null;
       return game && game.state.phase !== "ended" ? game.id : null;
+    },
+
+    /**
+     * Gives the unfinished game of a guest to their account, if the account `isFree`: without a game or a room
+     * of its own. If not, everything stays as it was.
+     */
+    async handOver(from: string, to: string, isFree: () => Promise<boolean>): Promise<void> {
+      for (let tries = 0; tries < MAX_TRIES; tries++) {
+        const place = await store.placeOf(from);
+        const game = place?.type === "game" ? await loadOwn(from, place.id) : null;
+        if (!game || game.state.phase === "ended") return;
+        // Before asking if they are free, so if they enter another place meanwhile, the store refuses this.
+        const previous = await store.placeOf(to);
+        if (!(await isFree())) return;
+        const next: Game = { ...game, version: game.version + 1, personId: to };
+        if (await store.handOver(next, planFor(next, game), { from, to, previous })) return;
+      }
+      throw new Error("Other changes always came first");
     },
 
     /** Everything that this person may see. Null if they have no such game. */
