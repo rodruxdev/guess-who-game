@@ -72,7 +72,7 @@ The server reads these variables, and the ones to [let people sign in](#let-peop
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Where the server sends [how it works](#see-how-the-server-works), such as `http://127.0.0.1:4318` | It sends nothing |
 | `OTEL_EXPORTER_OTLP_HEADERS` | A secret. What that address asks for to let the server in, such as `Authorization=Basic%20abc`. | None |
 | `DATABASE_URL` | Where SQLite is. A file, such as `file:/data/whox-that.db`, or a hosted database, such as `libsql://database.example?authToken=...`. An address with `https:` also works. The token is a secret. | |
-| `REPORTS_KEY` | A secret that encrypts the reports: 32 bytes in base64. `openssl rand -base64 32` makes one. It also signs the cookies of the accounts, so the server doesn't start with the key for development if `PUBLIC_URL` is on the internet. If you change or lose it, nobody can read the reports that it encrypted, and everybody has to sign in again. | |
+| `REPORTS_KEY` | A secret that encrypts the reports: 32 bytes in base64. `openssl rand -base64 32` makes one. It also signs the cookies of the accounts, so the server doesn't start with the key for development if `PUBLIC_URL` is on the internet. With `NODE_ENV=production`, as in the image of Docker, it doesn't start either without a `PUBLIC_URL`. If you change or lose it, nobody can read the reports that it encrypted, and everybody has to sign in again. | |
 
 ### Let people sign in
 

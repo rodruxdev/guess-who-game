@@ -1,7 +1,7 @@
 import { joinRoomSchema, newGameSchema, newRoomSchema, type Reply, roomCodeSchema } from "@whox-that/core/protocol";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Games, Place } from "../games";
-import { type Accounts, guestIn, type Person, type Players, type Visitor } from "../players";
+import type { Accounts, Person, Players, Visitor } from "../players";
 import type { Totals } from "../records";
 import type { Rooms } from "../rooms";
 import { createAiGames } from "./aiGames";
@@ -13,7 +13,7 @@ import type { Places } from "./places";
 interface GamesOptions {
   readonly games: Games;
   readonly rooms: Rooms;
-  readonly places: Places;
+  readonly places: Pick<Places, "placeOf">;
   readonly players: Players;
   /** The ways to sign in that this server has. */
   readonly signIn: Accounts["ways"];
@@ -82,18 +82,6 @@ export function addGames(app: FastifyInstance, options: GamesOptions) {
     }
   }
 
-  /**
-   * Where a person is. If their account is nowhere and this browser was playing as a guest, that goes to the
-   * account now. It should have happened when they signed in, but Redis could have failed then.
-   */
-  async function whereIs({ id, account }: Person, request: FastifyRequest): Promise<Place | null> {
-    const place = await placeOf(id);
-    const guest = account && !place ? guestIn(request.headers.cookie) : null;
-    if (!guest) return place;
-    await places.handOver(guest.id, id).catch((error: Error) => logFailure(error, request));
-    return placeOf(id);
-  }
-
   async function leave(personId: string, { type, id }: Place): Promise<void> {
     if (type === "game") {
       await games.leave(personId, id);
@@ -130,7 +118,7 @@ export function addGames(app: FastifyInstance, options: GamesOptions) {
   app.get("/api/me", async (request, reply) => {
     const visitor = await players.recognize(request.headers.cookie, true);
     const account = visitor.person?.account ?? null;
-    const place = visitor.person && (await whereIs(visitor.person, request));
+    const place = visitor.person && (await placeOf(visitor.person.id));
     const totals = await totalsFor(account, request);
     const aiGamesLeft = await aiGamesLeftFor(visitor.person, request);
     setCookies(reply, visitor);

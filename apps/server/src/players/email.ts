@@ -11,17 +11,17 @@ const TEXTS: Record<Language, { subject: string; before: string; after: string }
   en: {
     subject: "Your link to sign in",
     before: "Open this link to sign in. It works once, for 10 minutes:",
-    after: "Open it in the same browser where you play, and your game comes with you.\n\nIf you didn't ask for it, ignore this email.",
+    after: "Open it in the same browser where you asked for it, and your game comes with you.\n\nIf you didn't ask for it, ignore this email.",
   },
   es: {
     subject: "Tu enlace para entrar",
     before: "Abre este enlace para entrar. Funciona una vez, durante 10 minutos:",
-    after: "Ábrelo en el mismo navegador donde juegas, y tu partida irá contigo.\n\nSi no lo has pedido, ignora este correo.",
+    after: "Ábrelo en el mismo navegador donde lo pediste, y tu partida irá contigo.\n\nSi no lo has pedido, ignora este correo.",
   },
   pt: {
     subject: "Seu link para entrar",
     before: "Abra este link para entrar. Ele funciona uma vez, por 10 minutos:",
-    after: "Abra no mesmo navegador onde você joga, e sua partida vai com você.\n\nSe você não pediu isto, ignore este e-mail.",
+    after: "Abra no mesmo navegador onde você pediu o link, e sua partida vai com você.\n\nSe você não pediu isto, ignore este e-mail.",
   },
 };
 
