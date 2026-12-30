@@ -74,6 +74,7 @@ type EntriesFor = (game: Game) => readonly Entry[];
 const OK: Reply = { ok: true };
 const NOT_FOUND: Reply = { ok: false, error: { code: "game_not_found" } };
 const NOT_AVAILABLE: Reply = { ok: false, error: { code: "not_available" } };
+const PLAYING_AI = { type: "ai", hasStopped: false, isResting: false } as const;
 const rejected = (rejection: Rejection): Reply => ({ ok: false, error: { code: "rejected", rejection } });
 
 /** What is kept of a game against the simple rival or the AI, if it has just ended. */
@@ -162,7 +163,7 @@ export function createGames(options: GamesOptions) {
       version: 1,
       personId,
       language,
-      rival: opponent === "ai" ? { type: "ai", hasStopped: false } : { type: "simple" },
+      rival: opponent === "ai" ? PLAYING_AI : { type: "simple" },
       ai: null,
       countedIn,
       characters,
@@ -190,6 +191,7 @@ export function createGames(options: GamesOptions) {
       rival: game.rival,
       // Nobody waits for its check after the end.
       rivalTyping: game.rivalSince !== null && view.phase !== "ended",
+      hasAiAnswers: hadAi(game),
       summary: summaryOf(game.state, "player", game.mismatches ?? []),
     };
   }
@@ -287,7 +289,7 @@ export function createGames(options: GamesOptions) {
     chooseRival: (personId: string, id: string, choice: "simple" | "tryAgain") =>
       changeOwn(personId, id, (game) => {
         if (!hasStopped(game) || game.state.phase === "ended") return NOT_AVAILABLE;
-        const next: Game = { ...game, rival: { type: "ai", hasStopped: false }, lastActionAt: now() };
+        const next: Game = { ...game, rival: PLAYING_AI, lastActionAt: now() };
         if (choice === "tryAgain") return wakeRival(next, now());
         // The turns of the AI without lowering a card aren't its own, or the game could end as a draw at once.
         const state = { ...game.state, aiIdleTurns: 0 };

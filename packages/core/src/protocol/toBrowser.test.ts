@@ -58,6 +58,7 @@ const messageOf = (state: GameState, side: Side = "player"): GameMessage => ({
   messages: CHAT,
   rival: { type: "person", name: "Ana" },
   rivalTyping: false,
+  hasAiAnswers: false,
   summary: summarize(state),
 });
 
@@ -138,14 +139,14 @@ describe("the game", () => {
     const message = messageOf(newGame({ mode: "ai" }).state);
     for (const rival of [
       { type: "person", name: null },
-      { type: "ai", hasStopped: true },
+      { type: "ai", hasStopped: true, isResting: false },
       { type: "simple" },
     ]) {
       expect(gameSchema.parse({ ...message, rival }).rival).toEqual(rival);
     }
     for (const rival of [
       { type: "person" },
-      { type: "ai" },
+      { type: "ai", hasStopped: true },
       { type: "simple", hasStopped: true },
       { type: "robot" },
     ]) {
@@ -181,6 +182,7 @@ describe("the room", () => {
     rival: null,
     admin: "player",
     adminChangeAt: null,
+    closesAt: null,
   };
   const choosing: RoomMessage = {
     ...waiting,

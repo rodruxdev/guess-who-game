@@ -49,8 +49,13 @@ const chatMessageSchema = z.union([
 const rivalSchema = z.discriminatedUnion("type", [
   /** The `room` message says whether they are connected. `view.other` only knows it while playing. */
   z.strictObject({ type: z.literal("person"), name: nameSchema }),
-  /** Once it has stopped, the game waits for the person's `rivalChoice`. */
-  z.strictObject({ type: z.literal("ai"), hasStopped: z.boolean() }),
+  z.strictObject({
+    type: z.literal("ai"),
+    /** Then the game waits for the person's `rivalChoice`. */
+    hasStopped: z.boolean(),
+    /** It has stopped because it can't play today, so asking it again won't help until tomorrow. */
+    isResting: z.boolean(),
+  }),
   z.strictObject({ type: z.literal("simple") }),
 ]);
 
@@ -68,6 +73,8 @@ export const gameMessageSchema = z
     messages: z.array(chatMessageSchema).readonly(),
     rival: rivalSchema,
     rivalTyping: z.boolean(),
+    /** The AI plays or has played in this game, so its answers can be reported. */
+    hasAiAnswers: z.boolean(),
     summary: summarySchema.nullable(),
   })
   .refine(

@@ -107,6 +107,9 @@ export function adminChangeAt(room: Room): number | null {
 const closingTimes = ({ emptySince, endedAt }: Room): readonly number[] =>
   [emptySince, endedAt].flatMap((since) => (since === null ? [] : [since + CLOSE_MS]));
 
+/** When it closes if nothing else happens. Who receives this is connected, so only the end of a game counts. */
+export const closesAt = (room: Room): number | null => closingTimes(room)[0] ?? null;
+
 /* ---- Pieces of the steps ---- */
 
 const newPerson = (personId: string, name: string | null, now: number): RoomPerson => ({
@@ -241,10 +244,15 @@ export function leave(room: Room, side: Side, now: number): Room {
   };
 }
 
-/** Ends the game without a winner. */
+/**
+ * Ends the game without a winner. After the end it changes nothing, but the copy is saved with the report. So
+ * nobody can avoid one by giving up.
+ */
 export function report(room: Room, side: Side, now: number): Room | Refusal {
   const { game } = room;
-  if (!game || stateOf(room) !== "playing") return refusal("not_available");
+  const state = stateOf(room);
+  if (game && state === "ended") return { ...room };
+  if (!game || state !== "playing") return refusal("not_available");
   return withGame(room, apply(game, side, { type: "report" }, now), now);
 }
 

@@ -100,7 +100,7 @@ describe("another person who joins after the end", () => {
 });
 
 describe("a report", () => {
-  it("ends the game without a winner, and only while playing", async () => {
+  it("ends the game without a winner, and after the end changes nothing", async () => {
     const { rooms } = newRooms();
     const code = await twoFriends(rooms);
     expect(await rooms.report(BEN, code, null)).toEqual(refused("not_available"));
@@ -114,7 +114,9 @@ describe("a report", () => {
       expect(room).toMatchObject({ state: "ended", rival: { connected: true } });
       expect(game?.summary?.result).toEqual({ winner: null, reason: "reported" });
     }
-    expect(await rooms.report(ANA, code, null)).toEqual(refused("not_available"));
+    const { game } = await seen(rooms, ANA, code);
+    expect(await rooms.report(ANA, code, null)).toEqual(OK);
+    expect((await seen(rooms, ANA, code)).game).toMatchObject({ id: game!.id, messages: game!.messages, summary: game!.summary });
   });
 });
 

@@ -18,7 +18,7 @@ const calling = situationOf({
 const simple = started({ mode: "ai" });
 const simpleAsked = play(simple, ["player", { type: "endTurn" }], ["rival", { type: "ask", text: "Tall?" }]);
 const answering = situationOf({ game: gameOf(simpleAsked) });
-const stopped = situationOf({ game: gameOf(simpleAsked, { rival: { type: "ai", hasStopped: true } }) });
+const stopped = situationOf({ game: gameOf(simpleAsked, { rival: { type: "ai", hasStopped: true, isResting: false } }) });
 const over = situationOf({ game: gameOf(play(simple, ["player", { type: "guess", character: BRAM.id }])) });
 
 const act = (...actions: PlayerAction[]): Step => ({
@@ -105,7 +105,7 @@ describe("a command", () => {
     const text = (id: string, role: "player" | "rival") => ({ id, role, text: id, status: "sent" }) as const;
     const messages = [turn("player", 1), text("asked", "player"), text("answered", "rival"), turn("rival", 2), text("their question", "rival")];
     const against = (sent: GameMessage["messages"]) =>
-      situationOf({ game: gameOf(simpleAsked, { messages: sent, rival: { type: "ai", hasStopped: false } }) });
+      situationOf({ game: gameOf(simpleAsked, { messages: sent, hasAiAnswers: true, rival: { type: "simple" } }) });
 
     expect(read("/report", against(messages))).toMatchObject({
       send: [{ name: "report", data: { messageId: "answered", reason: "wrong_answer" } }],

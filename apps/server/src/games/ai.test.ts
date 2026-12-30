@@ -23,8 +23,9 @@ const OK = { ok: true };
 const NOT_AVAILABLE = { ok: false, error: { code: "not_available" } };
 const ASK = { type: "ask", text: "Is it female?" } as const;
 const MOVE = { type: "setCard", position: 0, down: true } as const;
-const STOPPED = { type: "ai", hasStopped: true };
-const PLAYING = { type: "ai", hasStopped: false };
+const STOPPED = { type: "ai", hasStopped: true, isResting: false };
+const PLAYING = { type: "ai", hasStopped: false, isResting: false };
+const RESTING = { type: "ai", hasStopped: true, isResting: true };
 const HOUR = 60 * 60_000;
 const COUNTED_IN = ["ai:trial:ana", "ai:trials:2001-01-01:home"];
 const allNames = CAST.map(({ name }) => name).join(", ");
@@ -261,7 +262,7 @@ describe("a game that counts as one of the person", () => {
     store.work.set(`rival:${id}`, Date.now());
     second.run();
     await vi.advanceTimersByTimeAsync(1_000);
-    expect(await seen(second, ANA, id)).toMatchObject({ rival: STOPPED });
+    expect(await seen(second, ANA, id)).toMatchObject({ rival: RESTING });
     expect(giveBack.mock.calls).toEqual([[COUNTED_IN]]);
     goOn();
     await vi.advanceTimersByTimeAsync(0);
@@ -399,7 +400,7 @@ describe("the budget of the day", () => {
     expect(await games.act(ANA, id, { type: "endTurn" })).toEqual(OK);
     await vi.advanceTimersByTimeAsync(0);
 
-    expect(await seen(games, ANA, id)).toMatchObject({ rival: STOPPED, rivalTyping: false, view: { phase: "asking" } });
+    expect(await seen(games, ANA, id)).toMatchObject({ rival: RESTING, rivalTyping: false, view: { phase: "asking" } });
     expect((await store.load(id))!.ai).toMatchObject({ calls: 1 });
     expect(logs).toEqual([{ gameId: id, reason: "ai_budget_spent", message: "The AI can't play" }]);
 
@@ -417,7 +418,7 @@ describe("the budget of the day", () => {
     const { store, answer, id } = await stoppedGame({ aiLimits: { newGames: 1, calls: 500_000 } });
 
     expect(answer).toHaveBeenCalledOnce();
-    expect(await store.load(id)).toMatchObject({ rival: STOPPED, ai: { calls: 1 } });
+    expect(await store.load(id)).toMatchObject({ rival: RESTING, ai: { calls: 1 } });
   });
 
   it("must be known: without it nobody calls the AI, and the turn waits", async () => {
@@ -460,7 +461,7 @@ it("a server without the AI leaves the choice to the person of a game that has i
 
   expect(await games.act(ANA, id, ASK)).toEqual(OK);
   await vi.advanceTimersByTimeAsync(0);
-  expect(await seen(games, ANA, id)).toMatchObject({ rival: STOPPED });
+  expect(await seen(games, ANA, id)).toMatchObject({ rival: RESTING });
   expect(logs).toEqual([{ gameId: id, reason: "no_ai", message: "The AI can't play" }]);
 
   expect(await games.chooseRival(ANA, id, "simple")).toEqual(OK);

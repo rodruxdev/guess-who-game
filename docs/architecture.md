@@ -293,6 +293,8 @@ stateDiagram-v2
   stopped --> simple: go on with the simple rival
 ```
 
+The browser also learns if the AI is resting: it can't play today, so asking it again won't help until tomorrow.
+
 **When it has stopped**, only the person can start it again, with `rivalChoice`. Moving cards or connecting again doesn't. They can also do nothing and come back within 24 hours, which start again with their choice. After the end there is nothing to choose. So if the last check of the answers fails, the game stays without it.
 
 **A game where the AI stops is free**: it no longer counts as one of the [AI games of the person](#ai-games-of-each-person), whatever they choose then.
@@ -553,7 +555,7 @@ Two more are only for links: `GET /api/auth/magic-link/verify` from the email, a
 | `act` | to the server | One player action, such as a question or a lowered card. With `sendAnyway`, a text that may be offensive is delivered. |
 | `start` | to the server | The admin starts the game |
 | `leave` | to the server | Gives up. When nobody is playing, leaves the room. |
-| `report` | to the server | Ends a game with a friend without a winner. Against the AI, reports one answer, and the game goes on. |
+| `report` | to the server | Ends a game with a friend without a winner. After its end it also works, and changes nothing. Against the AI, reports one answer, and the game goes on. |
 | `rivalChoice` | to the server | When the AI has stopped: asks it again, or goes on with the simple rival |
 | `rematch` | to the server | Asks your friend for another game. When both ask, the room goes back to choosing. |
 | `game` | to the browser | Your complete view, the chat, the deadline and the state of the rival |

@@ -5,7 +5,7 @@ import type { AiNumbers } from "../records";
 import type { Match } from "./match";
 
 /** Change it whenever `Game` or the state of the rules changes. A server only reads the games with its number. */
-export const GAME_FORMAT = 4;
+export const GAME_FORMAT = 5;
 
 /** One person against the rival. `messageFor` builds what the person may see. */
 export interface Game extends Match {
@@ -49,14 +49,15 @@ export const hadAi = ({ rival, ai }: Game): boolean => rival.type === "ai" || ai
 export const hasStopped = ({ rival }: Game): boolean => rival.type === "ai" && rival.hasStopped;
 
 /**
- * The rival does nothing else for now. A game where the AI stops uses no AI game of the person, also if it goes
- * on later. After the end there is nothing to choose, so the AI isn't asked again.
+ * The rival does nothing else for now. An AI is resting when it can't play today. A game where the AI stops uses
+ * no AI game of the person, also if it goes on later. After the end there is nothing to choose, so the AI isn't
+ * asked again.
  */
-export function stopRival(game: Game): Game {
+export function stopRival(game: Game, isResting = false): Game {
   const stopped: Game = { ...game, rivalSince: null };
   if (game.rival.type === "simple") return stopped;
   if (game.state.phase === "ended") return { ...stopped, mismatches: [] };
-  return { ...stopped, rival: { type: "ai", hasStopped: true }, countedIn: [] };
+  return { ...stopped, rival: { type: "ai", hasStopped: true, isResting }, countedIn: [] };
 }
 
 /**

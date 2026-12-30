@@ -40,7 +40,7 @@ it("doesn't use the AI game of the guest if the AI stops afterwards", async () =
 
   expect(await games.act(ACCOUNT, id, { type: "ask", text: "Is it female?" })).toEqual(OK);
 
-  expect((await settled(games, ACCOUNT, id)).rival).toEqual({ type: "ai", hasStopped: true });
+  expect((await settled(games, ACCOUNT, id)).rival).toEqual({ type: "ai", hasStopped: true, isResting: true });
   await vi.waitFor(() => expect(giveBack.mock.calls).toEqual([[["ai:trial:guest"]]]));
 });
 

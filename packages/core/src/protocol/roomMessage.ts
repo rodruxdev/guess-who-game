@@ -26,6 +26,8 @@ export const roomMessageSchema = z.strictObject({
   admin: sideSchema,
   /** When the friend becomes the admin. Null unless the admin is away. */
   adminChangeAt: z.number().nullable(),
+  /** When the room closes if nothing else happens: 30 minutes after a game ends without a rematch. */
+  closesAt: z.number().nullable(),
 });
 
 export type RoomMessage = z.infer<typeof roomMessageSchema>;

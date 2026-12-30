@@ -173,7 +173,7 @@ const COMMANDS: Record<string, Command> = {
   report: {
     use: "[reason]",
     help: "With a friend, end the game without a winner, because they are offensive or unfair. Against the AI, report its last answer.",
-    isUseful: (now) => (now.room ? isPlaying(now) : now.game?.rival.type === "ai" && lastAnswer(now) !== null),
+    isUseful: (now) => (now.room ? isPlaying(now) || hasEnded(now) : !!now.game?.hasAiAnswers && lastAnswer(now) !== null),
     run: report,
   },
   anyway: {

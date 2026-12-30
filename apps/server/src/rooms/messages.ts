@@ -1,7 +1,7 @@
 import { otherSide, type Side } from "@whox-that/core/game";
 import type { GameMessage, RoomMessage } from "@whox-that/core/protocol";
 import { messagesFor, summaryOf, viewOf } from "../games";
-import { adminChangeAt, type Room, type RoomPerson, stateOf } from "./room";
+import { adminChangeAt, closesAt, type Room, type RoomPerson, stateOf } from "./room";
 
 export interface RoomMessages {
   readonly room: RoomMessage;
@@ -38,6 +38,7 @@ function roomMessage(room: Room, side: Side, sentAt: number): RoomMessage {
     rival: rival && personOf(other, rival),
     admin: side === "player" ? admin : otherSide(admin),
     adminChangeAt: adminChangeAt(room),
+    closesAt: closesAt(room),
   };
 }
 
@@ -53,6 +54,7 @@ function gameMessage({ version, settings, people, game }: Room, side: Side, sent
       messages: messagesFor(game, side),
       rival: { type: "person", name: people[otherSide(side)]?.name ?? null },
       rivalTyping: false,
+      hasAiAnswers: false,
       summary: summaryOf(game.state, side),
     }
   );
