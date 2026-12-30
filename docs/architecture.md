@@ -280,7 +280,9 @@ The screen doesn't change between both, so the end of the game isn't seen on the
 
 **After the end**, "Report Ana" is on the final screen (`app/Rematch.tsx`), so nobody avoids a report by giving up first. The result stays the same. When somebody else joins, the button goes away, because the server no longer has that game.
 
-**Nobody is told about a report.** Both final screens only say that the game is over, without a winner. The page of who reported remembers it while it is open, and shows "Reported" instead of the button.
+**Who was reported reads it** on the final screen: their friend reported them and left the game, and we are sorry that it ended this way. The text doesn't say that they did something wrong, because nobody has checked the report. It never tells the reason, or that we can read their messages. `result.reportedBy` says which side did it, so the right person reads it, also after a reload. Who reported only reads that the game ended without a winner.
+
+**A report after the end is silent.** It doesn't end the game, so nothing changes for the other person, and nobody tells them. The page of who reported remembers it while it is open, and shows "Reported" instead of the button.
 
 ## What happens when you ask a question
 
@@ -776,7 +778,7 @@ Two more are only for links: `GET /api/auth/magic-link/verify` from the email, a
 | `act` | to the server | One player action, such as a question or a lowered card. With `sendAnyway`, a text that may be offensive is delivered. |
 | `start` | to the server | The admin starts the game |
 | `leave` | to the server | Gives up. When nobody is playing, leaves the room. |
-| `report` | to the server | Ends a game with a friend without a winner. After its end it also works, and changes nothing. Against the AI, reports one answer, and the game goes on. |
+| `report` | to the server | Ends a game with a friend without a winner, and both know who did it. After its end it also works, but nobody is told. Against the AI, reports one answer, and the game goes on. |
 | `rivalChoice` | to the server | When the AI has stopped: asks it again, or goes on with the simple rival |
 | `rematch` | to the server | Asks your friend for another game. When both ask, the room goes back to choosing. |
 | `game` | to the browser | Your complete view, the chat, the deadline and the state of the rival |

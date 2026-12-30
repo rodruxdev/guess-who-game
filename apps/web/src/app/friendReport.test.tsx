@@ -249,20 +249,56 @@ describe.each(BOTH)("the end, in a game %s", (kind, room, state) => {
     expect(reportAna()).toBeNull();
   });
 
-  it.each([
-    ["en", "The game is over", "It ended without a winner."],
-    ["es", "La partida terminó", "Acabó sin ganador."],
-    ["pt", "O jogo terminou", "Acabou sem vencedor."],
-  ] as const)("says nothing about the report to who was reported, in %s", async (language, title, why) => {
+  describe.each([
+    {
+      language: "en",
+      title: "The game is over",
+      toReported: "Ana reported you and left the game. We're sorry that it ended this way.",
+      toReporter: "It ended without a winner.",
+    },
+    {
+      language: "es",
+      title: "La partida terminó",
+      toReported: "Ana te reportó y salió de la partida. Lamentamos que haya terminado así.",
+      toReporter: "Acabó sin ganador.",
+    },
+    {
+      language: "pt",
+      title: "O jogo terminou",
+      toReported: "Ana denunciou você e saiu do jogo. Lamentamos que tenha terminado assim.",
+      toReporter: "Acabou sem vencedor.",
+    },
+  ] as const)("after a report, in $language", ({ language, title, toReported, toReporter }) => {
     const byThem = play(state, ["rival", { type: "report" }]);
-    const { server } = await openRoom(room, state, { language });
-    await server.showRoom(ENDED, byThem);
-    await server.showRoom({ ...ENDED, rival: null }, byThem);
-    expect(screen.getByRole("heading", { level: 1, name: title })).toBeVisible();
-    expect(screen.getByText(why)).toBeVisible();
-    // The only one is their own button.
-    const words = screen.getByRole("main").textContent.replace(/Report Ana|Reportar a Ana|Denunciar Ana/, "");
-    expect(words).not.toMatch(/report|denunc|draw|empate/i);
+    /** All that the final screen says, without the button to report. */
+    const words = () => screen.getByRole("main").textContent.replace(/Report Ana|Reportar a Ana|Denunciar Ana/, "");
+
+    it("tells who was reported what happened and that we are sorry, and nothing else", async () => {
+      const { server } = await openRoom(room, state, { language });
+      await server.showRoom(ENDED, byThem);
+      await server.showRoom({ ...ENDED, rival: null }, byThem);
+      expect(screen.getByRole("heading", { level: 1, name: title })).toBeVisible();
+      expect(screen.getByText(toReported)).toBeVisible();
+      // No reason, nothing about what we can read, and it isn't a draw.
+      const others = words().replace(toReported, "");
+      expect(others).not.toMatch(/report|denunc|offens|ofens|fair|limpi|read|leer|ler |draw|empate/i);
+    });
+
+    it("tells who reported the same as always, also when they come back", async () => {
+      await openRoom(ENDED, reported(state), { language });
+      expect(screen.getByRole("heading", { level: 1, name: title })).toBeVisible();
+      expect(screen.getByText(toReporter)).toBeVisible();
+      expect(words()).not.toMatch(/report|denunc|sorry|lament/i);
+    });
+  });
+
+  it.each([
+    ["en", "Guest reported you and left the game."],
+    ["es", "Invitado te reportó y salió de la partida."],
+    ["pt", "Convidado denunciou você e saiu do jogo."],
+  ] as const)("calls a friend without a name a guest in that text, in %s", async (language, text) => {
+    await openRoom({ ...ENDED, rival: null }, play(state, ["rival", { type: "report" }]), { language });
+    expect(screen.getByRole("main")).toHaveTextContent(text);
   });
 });
 

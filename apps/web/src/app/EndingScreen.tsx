@@ -41,7 +41,7 @@ interface Props {
 /** For the reasons that tell a number of the rules. */
 const LIMITS = { times: UNKNOWN_DRAW, turns: IDLE_AI_TURNS_DRAW };
 
-function reasonKey({ result: { winner, reason } }: GameSummary, view: GameView) {
+function reasonKey({ result: { winner, reason, reportedBy } }: GameSummary, view: GameView) {
   switch (reason) {
     case "correct_guess":
       return winner === "player" ? "winGuess" : "loseGuess";
@@ -60,7 +60,7 @@ function reasonKey({ result: { winner, reason } }: GameSummary, view: GameView) 
     case "message_limit":
       return "drawMessages";
     case "reported":
-      return "reported";
+      return reportedBy === "rival" ? "reportedYou" : "reported";
   }
 }
 

@@ -411,7 +411,7 @@ export const en = {
     win: "You win",
     lose: "You lose",
     draw: "It's a draw",
-    /** After a report. Neither text says it, because who was reported reads them too. */
+    /** After a report. */
     over: "The game is over",
     rivalCharacter: "The rival's character",
     rivalCharacter_friend: "{{friend}}'s character",
@@ -458,6 +458,8 @@ export const en = {
       drawNoCards: "The rival didn't lower any cards for {{turns}} of its turns in a row.",
       drawMessages: "The chat reached its limit of {{count}} messages.",
       reported: "It ended without a winner.",
+      /** For who was reported. Nobody has checked the report, so it doesn't say that they did something wrong. */
+      reportedYou: "{{friend}} reported you and left the game. We're sorry that it ended this way.",
     },
   },
 };

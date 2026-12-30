@@ -5,7 +5,7 @@ import type { AiNumbers } from "../records";
 import type { Match } from "./match";
 
 /** Change it whenever `Game` or the state of the rules changes. A server only reads the games with its number. */
-export const GAME_FORMAT = 5;
+export const GAME_FORMAT = 6;
 
 /** One person against the rival. `messageFor` builds what the person may see. */
 export interface Game extends Match {

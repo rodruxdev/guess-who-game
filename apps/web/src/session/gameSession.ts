@@ -202,7 +202,7 @@ export function createGameSession({ adapter, random = Math.random, fetch, io, on
     /** The admin starts the game, when both have chosen. */
     start: (): Promise<SendReply> => send("start", {}),
 
-    /** While playing, it also ends the game without a winner. After the end, the game doesn't change. */
+    /** While playing, it also ends the game without a winner, and the friend reads why. After the end, nobody is told. */
     reportFriend: (reason: FriendReason | null): Promise<SendReply> => send("report", reason ? { reason } : {}),
 
     /** After the end. There is another game when both want it. */

@@ -438,6 +438,7 @@ export const es: Translation = {
       drawNoCards: "El rival no bajó ninguna carta en sus últimos {{turns}} turnos.",
       drawMessages: "El chat llegó a su límite de {{count}} mensajes.",
       reported: "Acabó sin ganador.",
+      reportedYou: "{{friend}} te reportó y salió de la partida. Lamentamos que haya terminado así.",
     },
   },
 };

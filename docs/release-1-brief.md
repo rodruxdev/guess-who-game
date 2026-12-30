@@ -84,7 +84,7 @@ OpenAI's moderation checks the messages between friends. We don't mute or ban an
 
 1. If a message may be offensive, the person who wrote it sees a warning and can edit it or send it anyway.
 2. If they send it, the rival sees an alert with the message and the option to leave and report.
-3. Leaving with a report ends the game without a winner.
+3. Leaving with a report ends the game without a winner. The rival reads who reported them and that we are sorry, but not the reason.
 
 ## The simple rival
 
