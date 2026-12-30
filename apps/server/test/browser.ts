@@ -52,7 +52,10 @@ const people: Browser[] = [];
 
 /** A person with a browser. Keeps everything that arrives, for `endAll`. */
 export class Browser {
-  cookie = "";
+  /** By their names, as the server wrote them. */
+  private readonly cookies = new Map<string, string>();
+  /** All the values that they have had. */
+  private readonly cookieValues = new Set<string>();
   /** The address of their home. With only one for all the tests, they would go over its limits. */
   readonly network = ["10", ...Array.from({ length: 3 }, () => randomInt(256))].join(".");
   readonly games: GameMessage[] = [];
@@ -62,6 +65,8 @@ export class Browser {
   /** All the texts that went to the server or came from it in the chat. */
   private readonly texts = new Set<string>();
   private readonly codes = new Set<string>();
+  /** Their emails, and the secrets of their links. */
+  private readonly links = new Set<string>();
   socket!: Socket;
 
   /** The nickname is only for friend rooms, where it is optional. */
@@ -87,8 +92,25 @@ export class Browser {
     // A shorter one, such as "No", is part of other words.
     const texts = [...this.texts].filter((text) => text.length > 3);
     const names = this.games.flatMap(({ characters }) => characters.map(({ name }) => name));
-    const own = [this.network, this.cookie.split("=")[1], this.nickname].filter((value) => value !== undefined);
-    return [...own, ...this.codes, ...texts, ...names];
+    const own = [this.network, this.nickname].filter((value) => value !== undefined);
+    return [...own, ...this.cookieValues, ...this.links, ...this.codes, ...texts, ...names];
+  }
+
+  /** What it sends in the header. */
+  get cookie(): string {
+    return [...this.cookies].map(([name, value]) => `${name}=${value}`).join("; ");
+  }
+
+  /** What comes back from the server, also when it sends the browser to another address. */
+  private keepCookies(response: Response) {
+    for (const setCookie of response.headers.getSetCookie()) {
+      const [, name = "", value = ""] = /^([^=]+)=([^;]*)/.exec(setCookie) ?? [];
+      if (value === "") this.cookies.delete(name);
+      else {
+        this.cookies.set(name, value);
+        this.cookieValues.add(value);
+      }
+    }
   }
 
   /** With what the proxy adds. */
@@ -98,6 +120,7 @@ export class Browser {
 
   async me(server: Address) {
     const response = await fetch(`${server.address}/api/me`, { headers: this.headers });
+    this.keepCookies(response);
     return meSchema.parse(await response.json());
   }
 
@@ -107,8 +130,27 @@ export class Browser {
       headers: { ...this.headers, "content-type": "application/json", origin: address },
       body: JSON.stringify(body),
     });
-    this.cookie = response.headers.get("set-cookie")?.split(";", 1)[0] ?? this.cookie;
+    this.keepCookies(response);
     return { status: response.status, body: await response.json() };
+  }
+
+  async askForLink(server: Address, email: string) {
+    this.links.add(email);
+    const body = { email, callbackURL: "/play", metadata: { language: "es" } };
+    const { status } = await this.post(server, "/api/auth/sign-in/magic-link", body);
+    expect(status).toBe(200);
+  }
+
+  /** Goes to a link of an email, and says where it ends. */
+  async openLink(link: string): Promise<string | null> {
+    this.links.add(new URL(link).searchParams.get("token")!);
+    const response = await fetch(link, { headers: this.headers, redirect: "manual" });
+    this.keepCookies(response);
+    return response.headers.get("location");
+  }
+
+  async signOut(server: Address) {
+    expect((await this.post(server, "/api/auth/sign-out", {})).status).toBe(200);
   }
 
   private askForGame(server: Address, opponent: "ai" | "simple", previousGameId?: string) {

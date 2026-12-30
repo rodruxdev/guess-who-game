@@ -4,37 +4,40 @@ import type { InjectOptions } from "fastify";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Place } from "../games";
 import { aiLike, instantRival, MemoryBudget, MemoryStore, newGames, seen } from "../games/testing";
-import { createGuests } from "../players";
+import { createPlayers, guestIn, type Person } from "../players";
+import { personOfAccount, type Totals } from "../records";
 import { MemoryRoomStore, newRooms } from "../rooms/testing";
-import { addGames, createApp, type Limits } from "./index";
+import { addGames, createApp, createPlaces } from "./index";
+import { newLimits } from "./testing";
 
 const apps: ReturnType<typeof createApp>[] = [];
 afterEach(async () => {
   await Promise.all(apps.splice(0).map((app) => app.close()));
 });
 
-/** Counts as Redis does, but forever. */
-function newLimits() {
-  const counts = new Map<string, number>();
-  const limits: Limits = {
-    take(name, max) {
-      counts.set(name, (counts.get(name) ?? 0) + 1);
-      return Promise.resolve(counts.get(name)! <= max);
-    },
-  };
-  return { counts, limits };
-}
-
 interface Options {
   readonly proxies?: number;
   readonly mayBeOffensive?: (text: string) => Promise<boolean>;
   /** What the AI has already spent today. Without it, there is no AI. */
   readonly spent?: number;
+  /** Who has the cookie "session". Without one, everyone is a guest. */
+  readonly account?: Person["account"];
+  readonly totals?: Totals;
 }
+
+/** The account wins over any other cookie. */
+const accountsWith = (account: Person["account"]) => ({
+  recognize: (cookies = "") =>
+    Promise.resolve(
+      account && cookies.includes("session=")
+        ? { person: { id: personOfAccount(account.id), account }, setCookies: ["session=1; HttpOnly", "cache=1; HttpOnly"] }
+        : { person: null, setCookies: [] },
+    ),
+});
 
 const AI_LIMITS = { newGames: 100, calls: 200 };
 
-function start({ proxies, mayBeOffensive = () => Promise.resolve(false), spent }: Options = {}) {
+function start({ proxies, mayBeOffensive = () => Promise.resolve(false), spent, account = null, totals }: Options = {}) {
   const lines: string[] = [];
   const places = new Map<string, Place>();
   const store = new MemoryStore(places);
@@ -42,9 +45,17 @@ function start({ proxies, mayBeOffensive = () => Promise.resolve(false), spent }
   const { games } = newGames({ store, ai, budget: new MemoryBudget(spent), aiLimits: AI_LIMITS });
   const { rooms } = newRooms({ store: new MemoryRoomStore(places), mayBeOffensive });
   const app = createApp({ logLevel: "trace", logTo: { write: (line) => void lines.push(line) }, proxies, parts: {} });
-  const players = createGuests();
   const { counts, limits } = newLimits();
-  addGames(app, { games, rooms, players, limits, networksKey: Buffer.alloc(32, "k") });
+  addGames(app, {
+    games,
+    rooms,
+    places: createPlaces({ games, rooms }),
+    players: createPlayers(accountsWith(account)),
+    signIn: ["github"],
+    totalsOf: () => (totals ? Promise.resolve(totals) : Promise.reject(new Error("SECRET"))),
+    limits,
+    networksKey: Buffer.alloc(32, "k"),
+  });
   apps.push(app);
   const postTo = (url: string) => (payload: InjectOptions["payload"], headers: Record<string, string> = {}) =>
     app.inject({ method: "POST", url, payload, headers: { host: "game.test", ...headers } });
@@ -59,8 +70,7 @@ function start({ proxies, mayBeOffensive = () => Promise.resolve(false), spent }
     create: postTo("/api/rooms"),
     join: (code: string, headers?: Record<string, string>, payload: InjectOptions["payload"] = {}) =>
       postTo(`/api/rooms/${encodeURIComponent(code)}/join`)(payload, headers),
-    players,
-    idOf: (cookie: string) => players.recognize(cookie)!.id,
+    idOf: (cookie: string) => guestIn(cookie)!.id,
     returnTo: async (cookie: string) =>
       meSchema.parse((await app.inject({ url: "/api/me", headers: { cookie } })).json()).returnTo,
   };
@@ -85,12 +95,19 @@ describe("GET /api/me", () => {
 
     const response = await app.inject("/api/me");
 
-    expect(meSchema.parse(response.json())).toEqual({ type: "guest", name: null, aiGamesLeft: 1, returnTo: null });
+    expect(meSchema.parse(response.json())).toEqual({
+      type: "guest",
+      name: null,
+      aiGamesLeft: 1,
+      returnTo: null,
+      signIn: ["github"],
+      totals: null,
+    });
     expect(response.headers).not.toHaveProperty("set-cookie");
   });
 
   it("has the unfinished game to go back to, only for its person", async () => {
-    const { app, games, players, post } = start();
+    const { app, games, idOf, post } = start();
     const created = await post(NEW);
     const cookie = cookieOf(created);
     const me = async (headers = {}) => meSchema.parse((await app.inject({ url: "/api/me", headers })).json());
@@ -98,29 +115,27 @@ describe("GET /api/me", () => {
     expect((await me({ cookie })).returnTo).toEqual(created.json());
     expect((await me()).returnTo).toBeNull();
 
-    const { id } = players.recognize(cookie)!;
-    await games.leave(id, gamePlaceSchema.parse(created.json()).gameId);
+    await games.leave(idOf(cookie), gamePlaceSchema.parse(created.json()).gameId);
     expect((await me({ cookie })).returnTo).toBeNull();
   });
 });
 
 describe("POST /api/games", () => {
   it("starts a game and keeps the person in a cookie, which nothing else has", async () => {
-    const { games, players, lines, post } = start();
+    const { games, idOf, lines, post } = start();
 
     const response = await post(NEW, { "x-forwarded-proto": "https" });
 
     expect(response.statusCode).toBe(200);
     const { gameId } = gamePlaceSchema.parse(response.json());
-    const { id } = players.recognize(cookieOf(response))!;
-    expect(await seen(games, id, gameId)).toMatchObject({ language: "en", view: { phase: "choosing" } });
+    expect(await seen(games, idOf(cookieOf(response)), gameId)).toMatchObject({ language: "en", view: { phase: "choosing" } });
     expect(response.headers["set-cookie"]).toContain("Secure");
     const secret = cookieOf(response).split("=")[1]!;
     expect(response.body + lines.join("")).not.toContain(secret);
   });
 
   it("keeps the same person in the next game, where the first turn alternates", async () => {
-    const { games, players, post } = start();
+    const { games, idOf, post } = start();
     const first = await post(NEW);
     const cookie = cookieOf(first);
     const { gameId: previousGameId } = gamePlaceSchema.parse(first.json());
@@ -128,9 +143,8 @@ describe("POST /api/games", () => {
     const second = await post({ ...NEW, previousGameId }, { cookie });
 
     expect(cookieOf(second)).toBe(cookie);
-    const { id } = players.recognize(cookie)!;
     const firstTurns = await Promise.all(
-      [first, second].map(async (response) => (await seen(games, id, gamePlaceSchema.parse(response.json()).gameId)).view.firstTurn),
+      [first, second].map(async (response) => (await seen(games, idOf(cookie), gamePlaceSchema.parse(response.json()).gameId)).view.firstTurn),
     );
     expect(new Set(firstTurns).size).toBe(2);
   });
@@ -372,6 +386,61 @@ describe("a nickname that may be offensive or has a link", () => {
     expect(lines.join("")).not.toContain(nickname);
     // Nobody took the place.
     expect((await join(code, { cookie }, { nickname: "Ben" })).statusCode).toBe(200);
+  });
+});
+
+describe("a person with an account", () => {
+  const ANA = { id: "ana", name: "Ana" };
+  const cookie = "session=1";
+  const NONE = { wins: 0, losses: 0, draws: 0 };
+  const totals = { simple: { wins: 2, losses: 1, draws: 0 }, ai: NONE, friend: NONE };
+
+  it("is known with their totals, and gets the cookies of their session again", async () => {
+    const { app } = start({ account: ANA, totals });
+
+    const response = await app.inject({ url: "/api/me", headers: { cookie } });
+
+    expect(meSchema.parse(response.json())).toEqual({
+      type: "account",
+      name: "Ana",
+      aiGamesLeft: 1,
+      returnTo: null,
+      signIn: ["github"],
+      totals,
+    });
+    expect(response.headers["set-cookie"]).toEqual(["session=1; HttpOnly", "cache=1; HttpOnly"]);
+  });
+
+  it("can go back to their game while SQLite fails", async () => {
+    const { app, lines, post } = start({ account: ANA });
+    const created = await post(NEW, { cookie });
+    // They don't need the cookie of a guest.
+    expect(created.headers["set-cookie"]).toEqual(["session=1; HttpOnly", "cache=1; HttpOnly"]);
+
+    const response = await app.inject({ url: "/api/me", headers: { cookie } });
+
+    expect(meSchema.parse(response.json())).toMatchObject({ type: "account", totals: null, returnTo: created.json<object>() });
+    expect(lines.join("")).toContain("The server failed");
+    expect(lines.join("")).not.toContain("SECRET");
+  });
+
+  it.each([
+    ["their nickname", "Anita", ANA, "Anita"],
+    ["the name of the account without one", undefined, ANA, "Ana"],
+    ["no name if the one of the account may be offensive", undefined, { ...ANA, name: "Rude" }, null],
+    ["no name if the one of the account has a link", undefined, { ...ANA, name: "ana.gg" }, null],
+    ["no name if there is none", undefined, { ...ANA, name: null }, null],
+  ])("shows a friend %s", async (_what, nickname, account, expected) => {
+    const mayBeOffensive = (text: string) => Promise.resolve(text === "Rude");
+    const { rooms, create, join, idOf } = start({ account, mayBeOffensive });
+    const guest = await create(NEW_ROOM);
+    const code = codeOf(guest);
+
+    expect((await join(code, { cookie }, { nickname })).statusCode).toBe(200);
+    expect((await rooms.messagesFor(idOf(cookieOf(guest)), code))?.room.rival?.name).toBe(expected);
+
+    const own = codeOf(await create({ ...NEW_ROOM, nickname }, { cookie }));
+    expect((await rooms.messagesFor(personOfAccount(account.id), own))?.room.player.name).toBe(expected);
   });
 });
 
