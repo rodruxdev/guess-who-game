@@ -69,9 +69,30 @@ describe("when OpenAI fails", () => {
       () => fails(500, TEXT),
     );
 
-    for (let times = 0; times < 5; times++) expect(await mayBeOffensive(TEXT)).toBe(false);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    for (let times = 0; times < 5; times++) {
+      expect(await mayBeOffensive(TEXT)).toBe(false);
+      vi.setSystemTime(Date.now() + 10_000);
+    }
 
     expect(logs).toMatchObject([{ reason: "server_error" }, { reason: "rate_limited" }]);
+  });
+
+  it("nobody asks it again for 10 seconds", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { mayBeOffensive, requests } = start(
+      () => fails(500, TEXT),
+      () => moderates(true),
+    );
+    const failedAt = Date.now();
+    expect(await mayBeOffensive(TEXT)).toBe(false);
+
+    vi.setSystemTime(failedAt + 9_999);
+    expect(await mayBeOffensive(TEXT)).toBe(false);
+    expect(requests).toHaveLength(1);
+
+    vi.setSystemTime(failedAt + 10_000);
+    expect(await mayBeOffensive(TEXT)).toBe(true);
   });
 
   it.each([

@@ -218,8 +218,9 @@ export function createSockets(options: SocketsOptions) {
         if (connection.waiting === MAX_WAITING || !connection.fits()) return reply(tooMany());
         connection.waiting++;
         inOrder(connection, async () => {
-          reply(await answer(data));
+          const answered = await answer(data);
           connection.waiting--;
+          reply(answered);
         });
       });
     }

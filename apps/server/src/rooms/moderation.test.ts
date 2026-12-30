@@ -95,8 +95,10 @@ describe("OpenAI", () => {
     await act(rooms, other, code, { type: "answer", text: "No" });
     await act(rooms, asker, code, { type: "requestBetter", text: "Really?" });
     await act(rooms, other, code, { type: "dontKnow" });
-    // The rules refuse it.
+    // The rules refuse them.
     expect(await rooms.act(asker, code, { type: "ask", text: " " })).toMatchObject({ ok: false });
+    expect(await rooms.act(other, code, { type: "answer", text: "Not my turn" })).toMatchObject({ ok: false });
+    expect(await rooms.act("a stranger", code, { type: "ask", text: "Who is it?" })).toEqual(refused("room_not_found"));
 
     expect(mayBeOffensive.mock.calls).toEqual([["Is it bald?"], ["Is it very bald?"], ["No"], ["Really?"]]);
   });

@@ -226,12 +226,19 @@ export function createRooms(options: RoomsOptions) {
       changeOwn(personId, code, (room, side, at) => disconnect(room, side, connection, at)),
 
     /**
-     * Its text is checked once, before loading the room, because that can take 2 seconds. With `sendAnyway`,
-     * a text that may be offensive is delivered with a mark.
+     * Its text is checked once, before the change, because that can take 2 seconds. With `sendAnyway`, a text
+     * that may be offensive is delivered with a mark.
      */
     async act(personId: string, code: string, action: PlayerAction, sendAnyway = false): Promise<Reply> {
       const text = textOf(action);
-      if (text !== null && hasLink(text)) return refusal("link_not_allowed");
+      if (text !== null) {
+        if (hasLink(text)) return refusal("link_not_allowed");
+        // What the game doesn't accept isn't sent to OpenAI.
+        const room = await store.load(code);
+        const side = room && sideOf(room, personId);
+        const attempt = side ? act(room, side, action, false, now()) : NOT_FOUND;
+        if ("ok" in attempt) return attempt;
+      }
       const isMarked = text !== null && (await mayBeOffensive(text));
       if (isMarked && !sendAnyway) return refusal("may_be_offensive");
       return changeOwn(personId, code, (room, side, at) => act(room, side, action, isMarked, at));

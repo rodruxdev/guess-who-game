@@ -1,3 +1,4 @@
+import type { Reply } from "@whox-that/core/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { newRooms } from "../rooms/testing";
 import { createPersonRates, createRate, type Rate } from "./rate";
@@ -95,9 +96,9 @@ describe("the server refuses", () => {
   });
 
   it("more than 50 messages that wait, without stopping the others, and then answers in order", async () => {
-    let answer: (isOffensive: boolean) => void = () => {};
-    const mayBeOffensive = vi.fn(() => new Promise<boolean>((resolve) => (answer = resolve)));
-    const { rooms } = newRooms({ mayBeOffensive });
+    let answer: (reply: Reply) => void = () => {};
+    const { rooms } = newRooms();
+    const act = vi.spyOn(rooms, "act").mockImplementation(() => new Promise((resolve) => (answer = resolve)));
     const server = await newServer({ rooms });
     const [ana, ben] = [newPerson(), newPerson()];
     const roomCode = await rooms.create(ana.id, { language: "en", timerMinutes: null, callMode: false, nickname: null });
@@ -113,10 +114,10 @@ describe("the server refuses", () => {
 
     expect(await Promise.all(messages.slice(50))).toEqual([TOO_MANY, TOO_MANY, TOO_MANY]);
     expect(await bens.send("leave")).toEqual(NOT_WATCHING);
-    expect(mayBeOffensive).toHaveBeenCalledOnce();
+    expect(act).toHaveBeenCalledOnce();
     expect(answered).toEqual([50, 51, 52]);
-    answer(false);
-    // There is no game yet.
+    answer({ ok: false, error: { code: "not_available" } });
+    // There is no game yet, so nobody can start it.
     expect(new Set((await Promise.all(messages.slice(0, 50))).map((reply) => JSON.stringify(reply)))).toEqual(
       new Set([JSON.stringify(refused("not_available"))]),
     );

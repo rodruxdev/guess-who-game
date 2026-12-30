@@ -272,9 +272,9 @@ sequenceDiagram
 
 **The server decides the mark.** It asks OpenAI each time, so a browser that sends `sendAnyway` from the start gets the mark too.
 
-**Before loading the room.** OpenAI can take up to 2 seconds. Meanwhile the next messages of that connection wait, so their order stays the same, and nobody else waits.
+**Before changing the room.** OpenAI can take up to 2 seconds. Meanwhile the next messages of that connection wait, so their order stays the same, and nobody else waits. OpenAI only receives a text that the game would accept at that moment.
 
-**When OpenAI fails** or takes longer, the text is delivered without a mark, because a chat must not stop for this. The log has the code of the failure once, until it works again, and never the text. A server without `OPENAI_API_KEY` checks nothing, and says so in the log when it starts.
+**When OpenAI fails** or takes longer, the text is delivered without a mark, because a chat must not stop for this. The server doesn't ask again for 10 seconds, so a broken OpenAI doesn't delay every message. The log has the code of the failure once, until it works again, and never the text. A server without `OPENAI_API_KEY` checks nothing, and says so in the log when it starts.
 
 **Links** (`rooms/links.ts`) are always refused, without asking OpenAI: `http://`, `www.`, an address with a path such as `t.me/abc`, and one without a path only if it has a common ending, such as `.com`. People often forget the space after a dot, so "She is old.Is he bald?" isn't a link.
 
