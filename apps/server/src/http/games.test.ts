@@ -3,7 +3,7 @@ import { CAST } from "@whox-that/core/rival/testing";
 import type { InjectOptions } from "fastify";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Place } from "../games";
-import { MemoryStore, newGames, seen } from "../games/testing";
+import { aiLike, instantRival, MemoryBudget, MemoryStore, newGames, seen } from "../games/testing";
 import { createGuests } from "../players";
 import { MemoryRoomStore, newRooms } from "../rooms/testing";
 import { addGames, createApp, type Limits } from "./index";
@@ -28,13 +28,18 @@ function newLimits() {
 interface Options {
   readonly proxies?: number;
   readonly mayBeOffensive?: (text: string) => Promise<boolean>;
+  /** What the AI has already spent today. Without it, there is no AI. */
+  readonly spent?: number;
 }
 
-function start({ proxies, mayBeOffensive = () => Promise.resolve(false) }: Options = {}) {
+const AI_LIMITS = { newGames: 100, calls: 200 };
+
+function start({ proxies, mayBeOffensive = () => Promise.resolve(false), spent }: Options = {}) {
   const lines: string[] = [];
   const places = new Map<string, Place>();
   const store = new MemoryStore(places);
-  const { games } = newGames({ store });
+  const ai = spent === undefined ? null : aiLike(instantRival());
+  const { games } = newGames({ store, ai, budget: new MemoryBudget(spent), aiLimits: AI_LIMITS });
   const { rooms } = newRooms({ store: new MemoryRoomStore(places), mayBeOffensive });
   const app = createApp({ logLevel: "trace", logTo: { write: (line) => void lines.push(line) }, proxies, parts: {} });
   const players = createGuests();
@@ -130,10 +135,30 @@ describe("POST /api/games", () => {
     expect(new Set(firstTurns).size).toBe(2);
   });
 
-  it("isn't available against the AI yet", async () => {
-    const { post } = start();
+  it("starts a game against the AI while the budget of the day has room", async () => {
+    const { games, post, idOf } = start({ spent: 99 });
 
-    expectError(await post({ ...NEW, opponent: "ai" }), 409, "not_available");
+    const response = await post({ ...NEW, opponent: "ai" });
+
+    expect(response.statusCode).toBe(200);
+    const { gameId } = gamePlaceSchema.parse(response.json());
+    expect(await seen(games, idOf(cookieOf(response)), gameId)).toMatchObject({ rival: { type: "ai", hasStopped: false } });
+  });
+
+  it.each([
+    ["the server has no AI", undefined, 409, "not_available"],
+    ["the budget of the day is spent", 100, 503, "ai_budget_spent"],
+  ])("starts nothing against the AI when %s, and the person stays where they were", async (_why, spent, status, code) => {
+    const { post, counts, returnTo } = start({ spent });
+    const former = await post(NEW);
+    const cookie = cookieOf(former);
+    const before = [...counts];
+
+    expectError(await post({ ...NEW, opponent: "ai" }, { cookie }), status, code);
+
+    expect(await returnTo(cookie)).toEqual(former.json());
+    expect([...counts]).toEqual(before);
+    expect((await post(NEW, { cookie })).statusCode).toBe(200);
   });
 
   it.each<[string, InjectOptions["payload"], Record<string, string>]>([

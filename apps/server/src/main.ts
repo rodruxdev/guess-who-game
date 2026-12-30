@@ -4,14 +4,14 @@ import { fileURLToPath } from "node:url";
 import { createAvatarAdapter } from "@whox-that/core/characters";
 import type { Reply } from "@whox-that/core/protocol";
 import { createScriptedRival } from "@whox-that/core/rival";
-import { createModerator } from "./ai";
+import { type AiCall, createModerator, createOpenAiRival } from "./ai";
 import { readConfig } from "./config";
 import { createArchive, createRedis } from "./data";
-import { createCards, createGames } from "./games";
+import { createCards, createGames, type NewAi } from "./games";
 import { addGames, createApp } from "./http";
 import { createExporters, createMonitor } from "./monitoring";
 import { createGuests } from "./players";
-import { createRecorder, createReporter } from "./records";
+import { createAnswerReporter, createRecorder, createReporter } from "./records";
 import { createRooms, newCode } from "./rooms";
 import { createSockets } from "./sockets";
 import { atMost, createStop } from "./stop";
@@ -68,18 +68,37 @@ const countLost = (type: "game" | "room") => ({
 const ifOk = (add: () => void) => (reply: Reply) => {
   if (reply.ok) add();
 };
-const { openAiKey } = config;
-if (!openAiKey) app.log.warn("There is no OPENAI_API_KEY, so nobody checks if a message is offensive");
-const cards = createCards({ adapter: createAvatarAdapter(), ...shared });
+/** All that uses OpenAI, or null without a key. */
+const openAi = config.openAiKey === null ? null : { apiKey: config.openAiKey, baseURL: config.openAiUrl };
+if (!openAi) app.log.warn("There is no OPENAI_API_KEY: nobody checks if a message is offensive, and the AI doesn't play");
+const adapter = createAvatarAdapter();
+const { name: series } = await adapter.loadSet();
+const newAi: NewAi | null =
+  openAi &&
+  ((onCall) => {
+    const countedCall = (call: AiCall) => {
+      count.aiCall(call);
+      onCall(call);
+    };
+    return monitor.watch("rival", createOpenAiRival({ ...openAi, series, onCall: countedCall }));
+  });
+/** In millionths of a dollar. */
+const aiDaily = Math.round(config.aiDailyUsd * 1_000_000);
+const budget = redis.budget(Date.now);
+const cards = createCards({ adapter, ...shared });
 const games = monitor.after(
   createGames({
     store: monitor.after(redis.gameStore(app.log), countLost("game")),
     rival: monitor.watch("rival", createScriptedRival()),
+    ai: newAi,
+    budget,
+    aiLimits: { newGames: aiDaily, calls: 2 * aiDaily },
     cards,
     deliver,
+    newReport: createAnswerReporter(config.reportsKey),
     ...shared,
   }),
-  { start: () => count.gameStarted("simple") },
+  { start: (_id, _personId, { opponent = "simple" }) => count.gameStarted(opponent) },
 );
 const rooms = monitor.after(
   createRooms({
@@ -87,7 +106,7 @@ const rooms = monitor.after(
     cards,
     newCode,
     mayBeOffensive: monitor.moderator((fetch) =>
-      openAiKey ? createModerator({ apiKey: openAiKey, log: app.log, fetch }) : () => Promise.resolve(false),
+      openAi ? createModerator({ ...openAi, log: app.log, fetch }) : () => Promise.resolve(false),
     ),
     aliveAmong: redis.aliveAmong,
     deliver,
@@ -116,7 +135,11 @@ const sockets = createSockets({
   log: app.log,
   measure: monitor.message,
 });
-monitor.observe({ connections: sockets.count, outbox: redis.outbox.count });
+monitor.observe({
+  connections: sockets.count,
+  outbox: redis.outbox.count,
+  ...(newAi && aiDaily > 0 && { aiBudget: async () => (await budget.spent()) / aiDaily }),
+});
 
 const stop = createStop(
   [

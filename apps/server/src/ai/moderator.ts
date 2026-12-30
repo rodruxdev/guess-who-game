@@ -4,6 +4,8 @@ import { failureOf } from "./openAi";
 
 export interface ModeratorOptions {
   readonly apiKey: string;
+  /** Where OpenAI is. Without it, the library decides. */
+  readonly baseURL?: string;
   readonly log: { error(details: object, message: string): void };
   readonly fetch?: typeof fetch;
 }
@@ -36,9 +38,9 @@ async function inTime<Result>(work: (signal: AbortSignal) => Promise<Result>): P
 }
 
 /** Asks OpenAI if a text may be offensive. If it doesn't answer, the text goes on as if it weren't. */
-export function createModerator({ apiKey, log, fetch }: ModeratorOptions) {
+export function createModerator({ apiKey, baseURL, log, fetch }: ModeratorOptions) {
   // Its logs can have the texts.
-  const client = new OpenAI({ apiKey, fetch, logLevel: "off", maxRetries: 0 });
+  const client = new OpenAI({ apiKey, baseURL, fetch, logLevel: "off", maxRetries: 0 });
   let hasFailed = false;
   let pausedUntil = 0;
 

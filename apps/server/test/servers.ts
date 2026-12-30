@@ -16,8 +16,13 @@ export const REPORTS_KEY = process.env.REPORTS_KEY!;
 export const DATABASE = fileURLToPath(DATABASE_URL);
 const MAIN = fileURLToPath(new URL("../dist/main.js", import.meta.url));
 
-/** The server asks another website for the pictures. In these tests, that one never answers. */
-const WITHOUT_INTERNET = "data:text/javascript,globalThis.fetch = () => new Promise(() => {})";
+/** The server asks another website for the pictures. In these tests, only this computer answers, for a fake OpenAI. */
+const ONLY_HERE = `
+const { fetch } = globalThis;
+globalThis.fetch = (address, options) =>
+  new URL(address).hostname === "127.0.0.1" ? fetch(address, options) : new Promise(() => {});
+`;
+const WITHOUT_INTERNET = `data:text/javascript,${encodeURIComponent(ONLY_HERE)}`;
 
 /** Looks at Redis from outside the server. */
 export async function redisCli(...command: string[]) {
@@ -62,7 +67,7 @@ export async function freePort() {
   return port;
 }
 
-/** As if it were behind a proxy, so each person of a test can come from their own address. It has no key of OpenAI. */
+/** As if it were behind a proxy, so each person of a test can come from their own address. Unless the test gives it one, it has no key of OpenAI. */
 export async function startServer(environment: Record<string, string> = {}): Promise<Server> {
   const port = await freePort();
   const server = spawn(process.execPath, ["--import", WITHOUT_INTERNET, MAIN], {

@@ -68,7 +68,7 @@ describe("a text that may be offensive", () => {
     expect(await rooms.report(other, code, "offensive")).toEqual(OK);
 
     const report = store.outbox.find((entry): entry is Report => entry.type === "report")!;
-    expect(contentOf(report).messages).toEqual(["Is it a rude word?"]);
+    expect(contentOf(report)).toMatchObject({ messages: ["Is it a rude word?"] });
   });
 
   it("has no mark if it isn't one, whatever the browser says", async () => {

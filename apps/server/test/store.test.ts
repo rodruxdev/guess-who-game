@@ -140,6 +140,38 @@ it("counts together what several servers let a person do, until the time of the 
   expect(await take()).toEqual([true, true]);
 });
 
+it("adds together what the AI costs in several servers, by the day in UTC", async () => {
+  // Days that no other test uses.
+  let time = Date.UTC(2001, 0, 1, 23, 59);
+  const [first, second] = [one.redis.budget(() => time), two.redis.budget(() => time)];
+  expect(await first.spent()).toBe(0);
+
+  await Promise.all([first.spend(10), second.spend(20), first.spend(5)]);
+
+  expect(await Promise.all([first.spent(), second.spent()])).toEqual([35, 35]);
+  expect(Number(await redisCli("TTL", "ai:spent:2001-01-01"))).toBeGreaterThan(2 * 24 * 60 * 60);
+  time = Date.UTC(2001, 0, 2);
+  expect(await second.spent()).toBe(0);
+});
+
+it("doesn't know what the AI costs without Redis, and adds what it missed when it comes back", async () => {
+  const cable = await redisCable();
+  const redis = createRedis(cable.url);
+  redis.connect(log);
+  await until(() => redis.ping());
+  const budget = redis.budget(() => Date.UTC(2001, 0, 3));
+  await budget.spend(1);
+
+  cable.cut();
+  await expect(budget.spend(10)).rejects.toThrow();
+  await expect(budget.spend(20)).rejects.toThrow();
+  await expect(budget.spent()).rejects.toThrow();
+  await cable.join();
+
+  await until(async () => expect(await budget.spent()).toBe(31));
+  await redis.close();
+});
+
 it("says that it hears the others again after losing only that connection", async () => {
   const redis = createRedis(REDIS_URL);
   const heard: string[] = [];

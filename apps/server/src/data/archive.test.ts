@@ -20,6 +20,26 @@ const GAME: FinishedGame = {
   reason: "reported",
   turns: 7,
 };
+const AI = {
+  model: "gpt-6-luna",
+  promptVersion: "2",
+  calls: 40,
+  failures: 3,
+  inputTokens: 300_000,
+  outputTokens: 20_000,
+  cost: 41_500,
+  simpleTookOver: true,
+};
+const WITHOUT_AI = {
+  ai_model: null,
+  ai_prompt_version: null,
+  ai_calls: null,
+  ai_failures: null,
+  ai_input_tokens: null,
+  ai_output_tokens: null,
+  ai_cost: null,
+  ai_simple_took_over: null,
+};
 const REPORT: Report = {
   type: "report",
   id: "game-1/player",
@@ -74,9 +94,30 @@ describe("the archive", () => {
         winner: null,
         reason: "reported",
         turns: 7,
+        ...WITHOUT_AI,
       },
     ]);
     expect(await archive.reports()).toEqual([REPORT]);
+  });
+
+  it("keeps the numbers of the AI in their own columns", async () => {
+    const archive = openArchive();
+
+    await archive.keep({ ...GAME, rival: "ai", ai: AI });
+
+    expect(await rowsOf("finished_games")).toMatchObject([
+      {
+        rival: "ai",
+        ai_model: "gpt-6-luna",
+        ai_prompt_version: "2",
+        ai_calls: 40,
+        ai_failures: 3,
+        ai_input_tokens: 300_000,
+        ai_output_tokens: 20_000,
+        ai_cost: 41_500,
+        ai_simple_took_over: 1,
+      },
+    ]);
   });
 
   it("forgets only the reports from before a moment, and gives the newest one first", async () => {
@@ -96,7 +137,7 @@ describe("the archive", () => {
     await Promise.all(archives.map((archive, index) => archive.keep({ ...GAME, id: `game-${index}` })));
 
     expect(await rowsOf("finished_games")).toHaveLength(2);
-    expect(await rowsOf("__drizzle_migrations")).toHaveLength(1);
+    expect(await rowsOf("__drizzle_migrations")).toHaveLength(2);
   });
 
   it("doesn't fail before the first query, and tries again with the next one", async () => {

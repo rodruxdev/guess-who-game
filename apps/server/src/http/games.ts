@@ -74,14 +74,15 @@ export function addGames(app: FastifyInstance, options: GamesOptions) {
   app.get("/api/me", async ({ headers }) => {
     const person = players.recognize(headers.cookie);
     const place = person && (await placeOf(person.id));
-    // There are no accounts and no AI yet, so nothing counts its games.
+    // There are no accounts yet, so nothing counts the AI games of each person.
     return { type: "guest", name: null, aiGamesLeft: 1, returnTo: place && toBrowser(place) };
   });
 
   app.post("/api/games", async (request, reply) => {
     const { success, data } = newGameSchema.safeParse(request.body);
     if (!success) return sendError(reply, "invalid_request");
-    if (data.opponent === "ai") return sendError(reply, "not_available");
+    const refusal = data.opponent === "ai" ? await games.whyNoAi() : null;
+    if (refusal) return sendError(reply, refusal);
     if (!(await isAllowed(request, ENTERING))) return sendError(reply, "too_many_requests");
     return enter(request, reply, async (personId) => ({ type: "game", id: await games.start(personId, data) }));
   });

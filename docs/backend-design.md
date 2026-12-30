@@ -4,7 +4,7 @@
 
 The server runs every game. It keeps both hidden characters, checks every action and sends each person only what they may see. The rules are the ones the frontend already uses.
 
-Already built, and described in [architecture.md](architecture.md#server): complete games against the simple rival, friend rooms with call mode and rematches, the sockets, Redis, guests, several servers at the same time, finished games and reports in SQLite, the check of offensive messages and links, the limits, and the monitoring.
+Already built, and described in [architecture.md](architecture.md#server): complete games against the AI and the simple rival, the budget of the AI, friend rooms with call mode and rematches, the sockets, Redis, guests, several servers at the same time, finished games and reports in SQLite, the check of offensive messages and links, the limits, and the monitoring.
 
 The [brief](release-1-brief.md) says what the game does. The [task document](../odd/tasks/backend-mvp.md) says who builds each part and in what order.
 
@@ -41,7 +41,7 @@ graph TD
 
 ### What the folders of the server still need
 
-`games` needs to play with the AI, which is built in `ai`. `players` needs the accounts and the AI games of each day, with their tables in `data`. As today, each folder receives interfaces (such as `Archive`), and `main.ts` picks the real pieces.
+`players` needs the accounts and the AI games of each day, with their tables in `data`. As today, each folder receives interfaces (such as `Archive`), and `main.ts` picks the real pieces.
 
 ## Messages that are missing
 
@@ -51,9 +51,7 @@ The [others](architecture.md#messages) are built.
 |---|---|
 | `/api/auth/*` | Login, handled by Better Auth |
 | `GET /api/me` | The name of the account, and how many AI games are left |
-| `POST /api/games` | A game against the AI, with its limits and its budget |
-| `report` | In an AI game, reporting one answer |
-| `rivalChoice` | After the AI fails: continue with the simple rival, or try again |
+| `POST /api/games` | The AI games of each person and day |
 
 ## Offensive messages
 
@@ -74,14 +72,13 @@ Finished games and reports [are built](architecture.md#what-lasts). These are mi
 |---|---|---|
 | Accounts and sessions | What Better Auth needs, the name and the language | Until the account is deleted |
 | Totals | Wins, losses and draws per account | With the account |
-| Daily use | AI games per person and day, and AI cost per day | 30 days |
-| Finished games, for the AI | The model, the version of the prompt, the calls, tokens, failures and cost, and whether the simple rival took over | No limit |
+| Daily use | AI games per person and day | 30 days |
 
 Players must be told that we can read what is reported.
 
 ## AI
 
-The rival and its evals are built, and [architecture.md](architecture.md#ai-rival) explains them. The server doesn't use them yet.
+The rival, its evals and its games are built. architecture.md explains [the rival](architecture.md#ai-rival), [the games](architecture.md#games-against-the-ai) and [the money](architecture.md#the-money-of-the-ai).
 
 ### How it improves
 
@@ -96,22 +93,19 @@ Start with the least information and add more only if the evals ask for it.
 
 The first run of the evals is the baseline. The owner then decides which result is good enough.
 
-### When the AI fails
+### What is missing when the AI fails
 
-The server retries twice by itself. Then the player chooses to continue with the simple rival, or to come back within 24 hours. That game doesn't use a daily game. When the daily AI budget runs out, new games offer the simple rival.
+- A game where the AI stopped doesn't use a daily game of the person.
+- The screen to choose between the simple rival and trying again.
+- When the budget of the day is spent, the screen of a new game offers the simple rival.
 
 ## Monitoring
 
 It [is built](architecture.md#monitoring), and also the numbers of the AI. The server only has to give them when it uses the AI: each call, and how much of today's money is spent.
 
-Grafana keeps 14 days and shows how things work now. SQLite has what the server needs to decide, such as the AI cost of the day, and what we compare months later, such as two versions of the prompt.
+Grafana keeps 14 days and shows how things work now. SQLite has what we compare months later, such as two versions of the prompt.
 
 ## Run it on a computer
 
 The [README](../README.md#everything-with-docker) explains it. Still missing: a screen that uses the server.
 
-## Tests
-
-| What | How |
-|---|---|
-| AI | A fake OpenAI for failures and odd replies. The real one only in the evals. |

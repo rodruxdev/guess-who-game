@@ -14,7 +14,11 @@ type Rival = FinishedGame["rival"];
 const SECONDS = [0.005, 0.02, 0.1, 0.5, 2, 10];
 
 /** With and without call mode, which only exists between friends. The type check fails if a rival is missing. */
-const CALL_MODES: Record<Rival, readonly boolean[]> = { simple: [false], friend: [false, true] };
+const CALL_MODES: Record<Rival, readonly boolean[]> = {
+  simple: [false],
+  ai: [false],
+  friend: [false, true],
+};
 const RIVALS = Object.keys(CALL_MODES) as Rival[];
 const REASONS = Object.keys({
   correct_guess: true,

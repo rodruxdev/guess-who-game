@@ -114,10 +114,20 @@ export class Browser {
     return { status: response.status, body: await response.json() };
   }
 
-  async newGame(server: Address, previousGameId?: string): Promise<string> {
-    const { status, body } = await this.post(server, "/api/games", { opponent: "simple", language: "en", previousGameId });
+  private askForGame(server: Address, opponent: "ai" | "simple", previousGameId?: string) {
+    return this.post(server, "/api/games", { opponent, language: "en", previousGameId });
+  }
+
+  async newGame(server: Address, previousGameId?: string, opponent: "ai" | "simple" = "simple"): Promise<string> {
+    const { status, body } = await this.askForGame(server, opponent, previousGameId);
     expect(status).toBe(200);
     return gamePlaceSchema.parse(body).gameId;
+  }
+
+  /** The error of a game against the AI that can't start. */
+  async cantPlayAi(server: Address) {
+    const { status, body } = await this.askForGame(server, "ai");
+    return { status, code: errorBodySchema.parse(body).error.code };
   }
 
   /** Returns its code. */
@@ -175,8 +185,8 @@ export class Browser {
   }
 
   /** A new game, connected and watching it. */
-  async enter(server: Address): Promise<string> {
-    const gameId = await this.newGame(server);
+  async enter(server: Address, opponent?: "ai" | "simple"): Promise<string> {
+    const gameId = await this.newGame(server, undefined, opponent);
     await this.connect(server);
     await this.watch(gameId);
     return gameId;
@@ -191,7 +201,7 @@ export class Browser {
     expect(await send(this.socket, name, {})).toEqual({ ok: true });
   }
 
-  /** Waits for a view after this version where the simple rival has nothing to do. */
+  /** Waits for a view after this version where the rival has nothing to do. */
   async settled(after: number, timeout?: number): Promise<GameMessage> {
     return until(() => {
       expect(this.game.version).toBeGreaterThan(after);

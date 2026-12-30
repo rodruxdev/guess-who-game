@@ -2,7 +2,7 @@ import { type Client, createClient } from "@libsql/client";
 import { desc, DrizzleQueryError, lt } from "drizzle-orm";
 import { drizzle, type LibSQLDatabase } from "drizzle-orm/libsql";
 import { migrate } from "drizzle-orm/libsql/migrator";
-import type { Archive, Report } from "../records";
+import type { Archive, FinishedGame, Report } from "../records";
 import { finishedGames, reports } from "./tables";
 
 /** How long to wait while another process writes in the same file. Meanwhile, this whole process does nothing else. */
@@ -31,6 +31,21 @@ function inTime<Result>(work: Promise<Result>): Promise<Result> {
   });
   return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
+
+/** The columns of a finished game. The ones of the AI stay null if it didn't play. */
+const rowOf = ({ ai, ...game }: FinishedGame): typeof finishedGames.$inferInsert => ({
+  ...game,
+  ...(ai && {
+    aiModel: ai.model,
+    aiPromptVersion: ai.promptVersion,
+    aiCalls: ai.calls,
+    aiFailures: ai.failures,
+    aiInputTokens: ai.inputTokens,
+    aiOutputTokens: ai.outputTokens,
+    aiCost: ai.cost,
+    aiSimpleTookOver: ai.simpleTookOver,
+  }),
+});
 
 /** What lasts, in SQLite. It opens the database for the first query, so a server can start without it. */
 export function createArchive({ url, tables }: ArchiveOptions): SqliteArchive {
@@ -72,7 +87,7 @@ export function createArchive({ url, tables }: ArchiveOptions): SqliteArchive {
     async keep(entry) {
       await run<unknown>((database) =>
         entry.type === "game"
-          ? database.insert(finishedGames).values(entry).onConflictDoNothing()
+          ? database.insert(finishedGames).values(rowOf(entry)).onConflictDoNothing()
           : database.insert(reports).values(entry).onConflictDoNothing(),
       );
     },

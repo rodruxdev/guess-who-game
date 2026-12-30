@@ -4,29 +4,50 @@ import type { Language } from "@whox-that/core/shared";
 
 export type ReportReason = (typeof REPORT_REASONS)[number];
 
+/** What the AI did in a game, only in numbers. */
+export interface AiNumbers {
+  readonly model: string;
+  /** Of the prompts. */
+  readonly promptVersion: string;
+  /** The requests to OpenAI. */
+  readonly calls: number;
+  /** The calls that gave nothing useful. */
+  readonly failures: number;
+  /** Without the calls where OpenAI didn't say it. */
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  /** In millionths of a dollar. If OpenAI didn't say it, the most that the call could cost. */
+  readonly cost: number;
+}
+
 /** What is kept of a game that has ended. No names, chat or characters. */
 export interface FinishedGame {
   readonly type: "game";
   /** The one of the game, so it can't be kept twice. */
   readonly id: string;
   readonly endedAt: number;
-  readonly rival: "simple" | "friend";
+  readonly rival: "simple" | "ai" | "friend";
   readonly callMode: boolean;
   readonly language: Language;
   /** With a friend, "person" is any of the two. Null if nobody won. */
   readonly winner: "person" | "rival" | null;
   readonly reason: EndReason;
   readonly turns: number;
+  /** Only if the AI played. */
+  readonly ai?: AiNumbers & {
+    /** The AI stopped, and the person went on with the simple rival. */
+    readonly simpleTookOver: boolean;
+  };
 }
 
 export interface Report {
   readonly type: "report";
-  /** `<game>/<side of who reports>`, so each person can report a game once. */
+  /** `<game>/<side of who reports>` for a friend, and `<game>/<message>` for an answer, so each one is there once. */
   readonly id: string;
   readonly reportedAt: number;
   readonly reason: ReportReason | null;
   readonly language: Language;
-  /** Encrypted: the nickname of the reported person, and what they wrote in that game. */
+  /** Encrypted: one of the contents of reports.ts. */
   readonly text: string;
 }
 

@@ -100,7 +100,8 @@ describe("a watched object", () => {
     expect(await shelf.add(2)).toBe(3);
     await expect(shelf.fail()).rejects.toThrow("SECRET");
 
-    expect(add.mock.calls).toEqual([[3]]);
+    // The result, and what it received.
+    expect(add.mock.calls).toEqual([[3, 2]]);
     expect(fail).not.toHaveBeenCalled();
     expect(shelf.name).toBe("shelf");
   });
