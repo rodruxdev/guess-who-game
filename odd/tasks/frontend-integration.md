@@ -28,8 +28,8 @@ Text in quotes is the owner's, from 2026-12-30.
 
 Each one is a branch on top of the previous one.
 
-- [ ] W1 | F5 | inline | Step 1: one address for the page and the server, in Vite, nginx and Docker | PR of W2
-- [ ] W2 | F4-F6 | worker | Step 2: `session/requests.ts` and `session/connection.ts`, with their tests. Nothing changes on the screens. | after W1
+- [x] W1 | F5 | inline | Step 1: one address for the page and the server, in Vite, nginx and Docker | PR 42
+- [x] W2 | F4-F6 | worker | Step 2: `session/requests.ts` and `session/connection.ts`, with their tests. Nothing changes on the screens. | PR 42
 - [ ] W3 | F3-F7 | worker | Step 3: today's game against the simple rival, run by the server. The connection messages. The browser tests with the server and Redis. | after W2
 - [ ] W4 | F3, D1-D4 | worker | Step 4: choose the rival, the AI has stopped, no AI today, report an answer | after W3
 - [ ] W5 | F3-F7 | worker | Step 5: create, join, wait, choose and start, the friend is away, give up, rematch. One browser test with two people. | after W4
@@ -40,3 +40,4 @@ Each one is a branch on top of the previous one.
 ## Log
 
 - FL1 (2026-12-30). The owner asked for the integration without the login. The backend (28 to 41) is still in review, so these pull requests start from 41.
+- FL2 (2026-12-30). W1 evidence: through nginx in Docker and through Vite, the page, a new game, the cookie and the socket work, and a page of another site is refused. W2 evidence: lint, typecheck and 435 tests of the web app pass, and each of 41 rules that were broken on purpose made a test fail.

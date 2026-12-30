@@ -95,7 +95,11 @@ const fromCore = (folders, message) => [
   { regex: "^\\..*/packages/", message: "Import the core by its name, such as '@whox-that/core/game'." },
   { regex: "^\\..*/(web|server)(/|$)", message: "The web app and the server only share the core: move the code there." },
 ];
-const webBorder = (folder, allowed, coreFolders, message, others = []) =>
+const ONLY_IN_SESSION = {
+  regex: "^socket\\.io-client(/|$)",
+  message: "Only session knows Socket.IO: export what you need from its index.",
+};
+const webBorder = (folder, allowed, coreFolders, message, others = [ONLY_IN_SESSION]) =>
   border(`apps/web/src/${folder}`, allowed, message, (helpers) => [
     ...fromCore([...coreFolders, ...helpers], message),
     ...others,
@@ -169,12 +173,16 @@ const borders = [
     "The messages only import '../game', '../characters' and '../shared': do the rest where they are used.",
   ),
 
-  { files: ["apps/web/**/*.{ts,tsx}"], rules: restrict(fromCore(CORE_FOLDERS, USE_ENTRIES)) },
+  {
+    files: ["apps/web/**/*.{ts,tsx}"],
+    rules: restrict([...fromCore(CORE_FOLDERS, USE_ENTRIES), ONLY_IN_SESSION]),
+  },
   {
     files: ["apps/web/src/*.{ts,tsx}"],
     rules: restrict([
       { regex: `^\\./(?!(${ENTRIES.join("|")})$)`, message: USE_ENTRIES },
       ...fromCore(CORE_FOLDERS, USE_ENTRIES),
+      ONLY_IN_SESSION,
     ]),
   },
   webBorder("app", ENTRIES, CORE_FOLDERS, USE_ENTRIES),
@@ -185,7 +193,7 @@ const borders = [
       `apps/web/src/scene/${group}`,
       ["types", "scene\\.css", ...SCENE_GROUPS.slice(index + 1).map((later) => `${later}/[^/]+`)],
       USE_LATER_GROUP,
-      () => fromCore([], USE_LATER_GROUP),
+      () => [...fromCore([], USE_LATER_GROUP), ONLY_IN_SESSION],
     ),
   ),
   webBorder("session", [], CORE_FOLDERS, "The session only imports the core: do the rest in app.", [NO_SCREEN]),
