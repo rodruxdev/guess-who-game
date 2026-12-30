@@ -19,6 +19,8 @@ interface GamesOptions {
   readonly signIn: Accounts["ways"];
   readonly totalsOf: (accountId: string) => Promise<Totals>;
   readonly limits: Limits;
+  /** If Redis is almost full. Then nobody starts anything new, so the open games have room to go on. */
+  readonly isFull: () => Promise<boolean>;
   /** So Redis never has an address, not even as a hash that can be found by trying. */
   readonly networksKey: Buffer;
   /** Its date decides when the AI games of a new day start. */
@@ -39,7 +41,7 @@ const toBrowser = ({ type, id }: Place) => (type === "game" ? { gameId: id } : {
 
 /** The games against the rival, and the rooms of friends. Each person is in one of them at most. */
 export function addGames(app: FastifyInstance, options: GamesOptions) {
-  const { games, rooms, places, players, signIn, totalsOf, limits, networksKey, now } = options;
+  const { games, rooms, places, players, signIn, totalsOf, limits, isFull, networksKey, now } = options;
   const { placeOf } = places;
   const fits = createFits(limits, networksKey);
   const aiGames = createAiGames({ limits, networksKey, now });
@@ -145,6 +147,7 @@ export function addGames(app: FastifyInstance, options: GamesOptions) {
   app.post("/api/games", async (request, reply) => {
     const { success, data } = newGameSchema.safeParse(request.body);
     if (!success) return sendError(reply, "invalid_request");
+    if (await isFull()) return sendError(reply, "server_full");
     const visitor = await visitorIn(request, ENTERING);
     if (!visitor) return sendError(reply, "too_many_requests");
     const isAgainstAi = data.opponent === "ai";
@@ -161,6 +164,7 @@ export function addGames(app: FastifyInstance, options: GamesOptions) {
   app.post("/api/rooms", async (request, reply) => {
     const { success, data } = newRoomSchema.safeParse(request.body);
     if (!success) return sendError(reply, "invalid_request");
+    if (await isFull()) return sendError(reply, "server_full");
     const visitor = await visitorIn(request, ENTERING);
     if (!visitor) return sendError(reply, "too_many_requests");
     if (!(await rooms.canBeCalled(data.nickname))) return sendError(reply, "offensive_nickname");

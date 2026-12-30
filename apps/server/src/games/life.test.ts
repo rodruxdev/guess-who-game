@@ -1,11 +1,12 @@
 import type { Character, CharacterSetAdapter } from "@whox-that/core/characters";
 import { CAST } from "@whox-that/core/rival/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, adapterWith, MemoryStore, newGames, seen, settled, startedGame } from "./testing";
+import { act, adapterWith, aiLike, instantRival, MemoryStore, newGames, seen, settled, startedGame } from "./testing";
 
 const ANA = "ana";
 const OK = { ok: true };
 const HOUR = 60 * 60_000;
+const MINUTE = 60_000;
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -141,6 +142,69 @@ describe("24 hours without an action", () => {
     await vi.advanceTimersByTimeAsync(2_000);
 
     expect(await games.unfinishedGameOf(ANA)).toBe(id);
+    await games.stop();
+  });
+});
+
+describe("a game where the person hasn't chosen a character", () => {
+  it.each(["simple", "ai"] as const)("ends after 30 minutes against the %s rival, and nothing is left of it", async (opponent) => {
+    const store = new MemoryStore();
+    const findMismatches = vi.fn(() => Promise.resolve([]));
+    const rival = { ...instantRival(), findMismatches };
+    const { games, logs } = newGames({ store, rival, ai: aiLike(rival) });
+    const id = await games.start(ANA, { language: "en", opponent });
+    games.run();
+
+    await vi.advanceTimersByTimeAsync(30 * MINUTE - 1);
+    expect(await games.unfinishedGameOf(ANA)).toBe(id);
+    await vi.advanceTimersByTimeAsync(2_000);
+
+    // Who still looks at it learns that it has ended.
+    expect((await seen(games, ANA, id)).summary?.result).toEqual({ winner: "rival", reason: "abandoned" });
+    expect(await games.unfinishedGameOf(ANA)).toBeNull();
+    expect([store.outbox, [...store.work], logs]).toEqual([[], [], []]);
+    // It has no answers to check.
+    expect(findMismatches).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(await games.messageFor(ANA, id)).toBeNull();
+    await games.stop();
+  });
+
+  it("is deleted soon after they leave it, also if they had moved cards", async () => {
+    const store = new MemoryStore();
+    const { games } = newGames({ store });
+    const id = await games.start(ANA, { language: "en" });
+    await act(games, ANA, id, { type: "setCard", position: 0, down: true });
+
+    expect(await games.leave(ANA, id)).toEqual(OK);
+    expect(await games.watch(ANA, id)).toEqual(OK);
+
+    expect([store.outbox, [...store.work]]).toEqual([[], []]);
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(await games.messageFor(ANA, id)).toBeNull();
+  });
+
+  it("is deleted by itself if no server ends it", async () => {
+    const { games } = newGames();
+    const id = await games.start(ANA, { language: "en" });
+
+    await vi.advanceTimersByTimeAsync(40 * MINUTE);
+
+    expect(await games.messageFor(ANA, id)).toBeNull();
+  });
+
+  it("has 24 hours from the moment when they choose", async () => {
+    const { games } = newGames();
+    games.run();
+    const id = await games.start(ANA, { language: "en" });
+    await vi.advanceTimersByTimeAsync(29 * MINUTE);
+    expect(await games.act(ANA, id, { type: "choose", character: CAST[0]!.id })).toEqual(OK);
+
+    await vi.advanceTimersByTimeAsync(24 * HOUR - 1_000);
+    expect(await games.unfinishedGameOf(ANA)).toBe(id);
+    await vi.advanceTimersByTimeAsync(3_000);
+
+    expect(await games.unfinishedGameOf(ANA)).toBeNull();
     await games.stop();
   });
 });

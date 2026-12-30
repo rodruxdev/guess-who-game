@@ -8,7 +8,7 @@ import { type AiCall, createModerator, createOpenAiRival, DEFAULT_MODEL } from "
 import { readConfig } from "./config";
 import { createArchive, createRedis } from "./data";
 import { createCards, createGames, type NewAi } from "./games";
-import { addAccounts, addGames, createApp, createPlaces } from "./http";
+import { addAccounts, addGames, createApp, createIsFull, createPlaces } from "./http";
 import { createExporters, createMonitor } from "./monitoring";
 import { createAccounts, createEmailSender, createPlayers } from "./players";
 import { createAnswerReporter, createRecorder, createReporter } from "./records";
@@ -77,12 +77,12 @@ const adapter = createAvatarAdapter();
 const { name: series } = await adapter.loadSet();
 const newAi: NewAi | null =
   openAi &&
-  ((onCall) => {
+  (({ reserve, onCall }) => {
     const countedCall = (call: AiCall) => {
       count.aiCall(call);
       onCall(call);
     };
-    return monitor.watch("rival", createOpenAiRival({ ...openAi, series, onCall: countedCall }));
+    return monitor.watch("rival", createOpenAiRival({ ...openAi, series, reserve, onCall: countedCall }));
   });
 if (newAi) count.aiStarts(DEFAULT_MODEL);
 /** In millionths of a dollar. */
@@ -120,6 +120,8 @@ const rooms = monitor.after(
   { create: count.roomCreated, join: ifOk(count.roomJoined), start: ifOk(() => count.gameStarted("friend")) },
 );
 const places = createPlaces({ games, rooms });
+/** Unlike the date, nobody can move it back, and then a person would wait for too long. */
+const steadyNow = () => performance.now();
 const { publicUrl, google, github, email } = config;
 /** Null if there is no way to sign in, and then everyone is a guest. */
 const accounts =
@@ -146,6 +148,7 @@ addGames(app, {
   places,
   signIn: accounts?.ways ?? [],
   totalsOf: archive.totalsOf,
+  isFull: createIsFull({ memoryUsed: redis.memoryUsed, now: steadyNow, log: app.log }),
   now: Date.now,
   ...limiting,
 });
@@ -155,15 +158,16 @@ const sockets = createSockets({
   games,
   rooms,
   players,
+  proxies: config.proxies,
   announcements: redis.announcements(app.log),
-  // Unlike the date, nobody can move it back, and then a person would wait for too long.
-  now: () => performance.now(),
+  now: steadyNow,
   log: app.log,
   measure: monitor.message,
 });
 monitor.observe({
   connections: sockets.count,
   outbox: redis.outbox.count,
+  redisMemory: redis.memoryUsed,
   ...(newAi && aiDaily > 0 && { aiBudget: async () => (await budget.spent()) / aiDaily }),
 });
 

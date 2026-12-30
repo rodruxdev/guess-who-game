@@ -1,6 +1,6 @@
 import type { Reply } from "@whox-that/core/protocol";
 import type { Rival, RivalFailure } from "@whox-that/core/rival";
-import { addCalls, type AiBudget, type AiCall, type AiLimits, type NewAi, openAi } from "./ai";
+import { addCalls, type AiBudget, type AiLimits, hasNamed, type NewAi, openAi } from "./ai";
 import { type Game, stopRival } from "./game";
 import type { Log } from "./log";
 import { applyPlay, askNext } from "./rivalTurn";
@@ -30,11 +30,8 @@ export interface RivalWorkOptions {
   readonly change: (id: string, step: (game: Game) => Game) => Promise<Reply>;
 }
 
-/** Who plays in one try, and the calls of the AI in it. */
-interface Player {
-  readonly rival: Rival;
-  readonly allCalls: () => Promise<readonly AiCall[]>;
-}
+/** Who plays in one try, and how it went for the AI. */
+type Player = Pick<ReturnType<typeof openAi>, "rival" | "end">;
 
 /** What the rivals are doing in this server. */
 export function createRivalWork(options: RivalWorkOptions) {
@@ -47,21 +44,32 @@ export function createRivalWork(options: RivalWorkOptions) {
       // Another server takes it later, when its lease ends.
     });
 
-  /** For the next try, or why there can't be more. It fails without the budget, and then nobody plays. */
-  async function playerFor({ rival }: Game): Promise<Player | "no_ai" | "ai_budget_spent"> {
-    if (rival.type === "simple") return { rival: simple, allCalls: () => Promise.resolve([]) };
-    // Such as when another server with another configuration started the game.
-    if (!ai) return "no_ai";
-    return (await budget.spent()) < aiLimits.calls ? openAi(ai, budget, log) : "ai_budget_spent";
+  /** For the next try. Null if this server has no AI, such as when another one started the game. */
+  function playerFor({ rival }: Game): Player | null {
+    if (rival.type === "simple") return { rival: simple, end: () => Promise.resolve({ calls: [], hadMoney: true }) };
+    return ai && openAi(ai, budget, aiLimits.calls, log);
+  }
+
+  /** The AI can't play today. */
+  async function rest(id: string, since: number, reason: "no_ai" | "ai_budget_spent"): Promise<void> {
+    log.error({ gameId: id, reason }, "The AI can't play");
+    await change(id, (newest) => (newest.rivalSince === since ? stopRival(newest, { isResting: true }) : newest));
   }
 
   /**
    * One try. Null if the rival has played, or if the game no longer waits for this. The numbers of the AI are
-   * saved in the same step, and also when what it did isn't used.
+   * saved in the same step, and also when what it did isn't used. It fails if nobody knows the budget, and then
+   * nobody has called the AI.
    */
-  async function play(game: Game, player: Player, isLast: boolean, signal: AbortSignal): Promise<RivalFailure | null> {
+  async function play(
+    game: Game,
+    player: Player,
+    isLast: boolean,
+    signal: AbortSignal,
+  ): Promise<RivalFailure | "ai_budget_spent" | null> {
     const result = await askNext(player.rival, game, now(), signal);
-    const calls = await player.allCalls();
+    const { calls, hadMoney } = await player.end();
+    if (!hadMoney) return "ai_budget_spent";
     let failure: RivalFailure | null = null;
     await change(game.id, (newest) => {
       failure = null;
@@ -74,7 +82,7 @@ export function createRivalWork(options: RivalWorkOptions) {
         failure = next;
       } else if (result.reason === "aborted") return counted;
       else failure = result.cause;
-      return isLast ? stopRival(counted) : counted;
+      return isLast ? stopRival(counted, { isProvoked: hasNamed(calls) }) : counted;
     });
     if (failure !== null) {
       const codes = calls.length > 0 && { calls: calls.map(({ result }) => result) };
@@ -91,13 +99,11 @@ export function createRivalWork(options: RivalWorkOptions) {
       }
       const game = await store.load(work.id);
       if (game?.rivalSince !== since) return;
-      const player = await playerFor(game);
-      if (typeof player === "string") {
-        log.error({ gameId: work.id, reason: player }, "The AI can't play");
-        await change(work.id, (newest) => (newest.rivalSince === since ? stopRival(newest, true) : newest));
-        return;
-      }
-      if ((await play(game, player, index === PAUSES_MS.length - 1, signal)) === null) return;
+      const player = playerFor(game);
+      if (!player) return rest(work.id, since, "no_ai");
+      const failure = await play(game, player, index === PAUSES_MS.length - 1, signal);
+      if (failure === "ai_budget_spent") return rest(work.id, since, failure);
+      if (failure === null) return;
     }
   }
 

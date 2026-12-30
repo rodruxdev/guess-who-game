@@ -10,10 +10,11 @@ import {
 import { Server, type Socket } from "socket.io";
 import type { z } from "zod";
 import { type Games, type Place, textOf } from "../games";
-import { isSameHost } from "../http";
+import { addressOf, isSameHost } from "../http";
 import type { Person, Players } from "../players";
 import type { Rooms } from "../rooms";
 import type { Announcements, Arrival } from "./announcements";
+import { createOpenSockets } from "./openSockets";
 import { createPersonRates, createRate, type Rate } from "./rate";
 
 /** More than enough for any message. A bigger one cuts the connection. */
@@ -30,6 +31,8 @@ export interface SocketsOptions {
   readonly games: Games;
   readonly rooms: Rooms;
   readonly players: Players;
+  /** How many proxies of ours are in front, as for the app. */
+  readonly proxies: number;
   readonly announcements: Announcements;
   /** In milliseconds, to know how long ago a message arrived. */
   readonly now: () => number;
@@ -76,9 +79,10 @@ function parts(sent: readonly unknown[]) {
 
 /** Socket.IO on the same port as the app. It keeps who is connected here, and what they watch. */
 export function createSockets(options: SocketsOptions) {
-  const { server, serverId, games, rooms, players, announcements, now, log } = options;
+  const { server, serverId, games, rooms, players, proxies, announcements, now, log } = options;
   const { measure = (_name, answer) => answer() } = options;
   const personRates = createPersonRates(now);
+  const openSockets = createOpenSockets();
   const connections = new Set<Connection>();
   /** The closed ones, until their rooms know it. */
   const leaving = new Set<Connection>();
@@ -149,6 +153,10 @@ export function createSockets(options: SocketsOptions) {
 
   async function isAllowed(request: IncomingMessage): Promise<boolean> {
     if (isClosing || !isSameHost(request.headers)) return false;
+    // It counts from now, so many at the same moment can't all enter, until its connection closes for any reason.
+    const release = openSockets.take(addressOf(request, proxies));
+    if (!release) return false;
+    request.socket.once("close", release);
     // Nobody else listens yet. If the browser goes away while SQLite answers, the error would end the process.
     request.socket.on("error", () => undefined);
     try {

@@ -209,7 +209,7 @@ Also build all that is in [The connection](#the-connection), except what is abou
 
 **Easy to get wrong:**
 
-- **The message `leave` loses the game.** Today `session.leave` only closes the screen, and `app/GameApp.tsx:56` calls it when the component goes away, also when another tab plays. In development, React does it once by itself at the start. There, and in "Leave", only disconnect the socket. The game waits 24 hours on the server.
+- **The message `leave` loses the game.** Today `session.leave` only closes the screen, and `app/GameApp.tsx:56` calls it when the component goes away, also when another tab plays. In development, React does it once by itself at the start. There, and in "Leave", only disconnect the socket. The game waits 24 hours on the server, or 30 minutes if the person hasn't chosen a character.
 - **A new game ends the former one as a loss**, also when a person joins a room. The dialog "Start a new game?" must say it.
 - **"Play again"** is `POST /api/games` with `previousGameId`, so the other side starts. Then `watch` the new game with the same connection.
 - **Two quick clicks on a card** send the same action twice. The second one gets `card_unchanged`: ignore it.
@@ -310,7 +310,7 @@ How to read them:
 - `room.` and `game.` are the fields of the last message of that name, and `view.` is `game.view`. In them, `player` is always the person who looks at the screen.
 - **The friend** is `room.rival.name`, or the text "Guest" if it is null. Here the friend is called Ana.
 - **Every button that sends something** stays disabled until the reply, so nobody sends it twice.
-- **Errors** only names the special ones. Any request can also fail with `too_many_requests`, `server_error` or `unreachable`, and any socket message with `too_many_messages`, `server_error` or no reply. [Section 5](#5-every-error-code) has their texts.
+- **Errors** only names the special ones. Any request can also fail with `too_many_requests`, `server_error` or `unreachable`, a new game or room with `server_full`, and any socket message with `too_many_messages`, `server_error` or no reply. [Section 5](#5-every-error-code) has their texts.
 - Texts in quotes are proposals in English. `design/system.md` has the rules of the design: when a button can lose something, the safe one is orange and goes first.
 
 ### Home
@@ -464,10 +464,11 @@ The texts go in `i18n`, one for each language, with the same keys. The type chec
 | `room_not_found` | No open room has this code, or the person isn't in it | "There is no open room with this code. Check it with your friend." | Stays in the form, or goes home after `watch` |
 | `room_full` | The room already has two people | "This room is full." | Stays in the form |
 | `offensive_nickname` | The nickname may be offensive, or has a link | "Choose another nickname. This one may be offensive or has a link." | Next to the nickname |
-| `no_ai_games_left` | An account has used its games of today. A guest has used theirs, or the guests of their network have used all of today. | "You have no games left against the AI today. The simple rival has no limit." For a guest: "Sign in to play more games against the AI. The simple rival has no limit." | [No AI today](#no-ai-today) |
+| `no_ai_games_left` | An account has used its games of today. A guest has used theirs. Or the guests or the accounts of their network have used all of today. | "You have no games left against the AI today. The simple rival has no limit." For a guest: "Sign in to play more games against the AI. The simple rival has no limit." | [No AI today](#no-ai-today) |
 | `ai_budget_spent` | The app has spent the money of the day, in UTC | "The AI is resting until tomorrow. The simple rival still plays." | The same |
 | `not_available` | It depends on the message. In `POST /api/games`: this server has no AI. In the others: too early or too late. | "The AI isn't available now." In the others: "That isn't possible now." | Shows what the last message says |
 | `too_many_requests` | More than 30 new games, rooms and joins in 10 minutes, or 20 joins. A whole network has its own limit. | "Too many tries. Wait some minutes." | Keeps the form |
+| `server_full` | `POST /api/games` and `POST /api/rooms`, while Redis is almost full. The open games and rooms go on, and a friend can still join. | "There are too many games now. Wait some minutes." | Keeps the form |
 | `server_error` | Something broke in the server, such as Redis | "The server has a problem. Try again in a moment." | Keeps what was written |
 | `rejected` | The rules refuse the action | The table below | |
 | `may_be_offensive` | OpenAI says that the text may be offensive | [The warning](#the-warning-and-the-alert) | |

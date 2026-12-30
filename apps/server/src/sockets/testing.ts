@@ -81,8 +81,9 @@ export async function newServer({
   rooms = newRooms().rooms,
   now = Date.now,
   players = createPlayers(null),
+  proxies = 0,
   measure,
-}: Partial<Pick<SocketsOptions, "games" | "rooms" | "now" | "players" | "measure">> & { redis?: FakeRedis } = {}) {
+}: Partial<Pick<SocketsOptions, "games" | "rooms" | "now" | "players" | "proxies" | "measure">> & { redis?: FakeRedis } = {}) {
   const server = createServer().listen(0, "127.0.0.1");
   await once(server, "listening");
   const link = redis.link();
@@ -90,7 +91,7 @@ export async function newServer({
   const log = { error: (details: object) => void logs.push(details) };
   const serverId = `server-${++servers}`;
   const { announcements } = link;
-  const sockets = createSockets({ server, serverId, games, rooms, players, announcements, now, log, measure });
+  const sockets = createSockets({ server, serverId, games, rooms, players, proxies, announcements, now, log, measure });
   ends.push(() => server.close(), () => sockets.close());
   const address = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   return { ...link, logs, address, serverId, count: sockets.count, stop: () => sockets.close() };

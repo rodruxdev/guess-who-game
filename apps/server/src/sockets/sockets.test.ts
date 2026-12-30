@@ -169,8 +169,8 @@ describe("when Redis comes back", () => {
 
 describe("a game against the AI", () => {
   it("receives the report of one answer, and the choice of the person when the AI stops", async () => {
-    // There is money for one call.
-    const { games } = newGames({ ai: aiLike(instantRival()), aiLimits: { newGames: 1, calls: 250_000 } });
+    // There is money for one try, which reserves twice what it costs.
+    const { games } = newGames({ ai: aiLike(instantRival()), aiLimits: { newGames: 1, calls: 500_000 } });
     const server = await newServer({ games });
     const ana = newPerson();
     const gameId = await startedGame(games, ana.id, "player", "ai");

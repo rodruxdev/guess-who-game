@@ -63,7 +63,7 @@ The server reads these variables, and the ones to [let people sign in](#let-peop
 |---|---|---|
 | `PORT` | The port of the server | `3000` |
 | `HOST` | The address where it listens | `127.0.0.1` |
-| `REDIS_URL` | Where Redis is | `redis://127.0.0.1:6379` |
+| `REDIS_URL` | Where Redis is. Give it a maximum of memory (`maxmemory`), as `compose.yaml` does: then the server stops new games [before it is full](docs/architecture.md#limits), and the open ones go on. | `redis://127.0.0.1:6379` |
 | `LOG_LEVEL` | How much it logs: `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent` | `info` |
 | `OPENAI_API_KEY` | A secret. With it, the AI can play, which costs money. OpenAI also checks if the messages between friends and their nicknames may be offensive, for free. `docker compose up` also takes it from the file `.env`. | The AI doesn't play, and nobody checks the messages |
 | `AI_DAILY_USD` | How many dollars the AI can spend each day, in all the games together. After that, new games can't have it until the next day in UTC. The ones that have already started can go on until twice this amount. With `0`, the AI doesn't play. Each person also has [a limit of games](docs/architecture.md#ai-games-of-each-person). | `0.16`, about $5 per month |

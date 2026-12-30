@@ -5,7 +5,7 @@ import { createScriptedRival, type Rival } from "@whox-that/core/rival";
 import { CAST, createSeededRandom, groupsTruth, understandQuestion } from "@whox-that/core/rival/testing";
 import { expect, vi } from "vitest";
 import { createAnswerReporter, decrypt, type Entry, type Report, reportContentSchema } from "../records";
-import type { AiBudget, AiCall, NewAi } from "./ai";
+import type { AiBudget, AiCall, NewAi, Reserve } from "./ai";
 import { createCards } from "./cards";
 import type { Game } from "./game";
 import { createGames, type Games, type GamesOptions } from "./games";
@@ -115,11 +115,15 @@ export const contentOf = ({ id, text }: Report) =>
 
 /** Counts as Redis does, but forever. */
 export class MemoryBudget implements AiBudget {
+  /** The highest total that it has had. */
+  highest = 0;
   constructor(public total = 0) {}
   spent = () => Promise.resolve(this.total);
-  spend = (amount: number) => {
-    this.total += amount;
-    return Promise.resolve();
+  reserve = (most: number, limit: number): Promise<Reserve | null> => {
+    if (this.total + most > limit) return Promise.resolve(null);
+    this.total += most;
+    this.highest = Math.max(this.highest, this.total);
+    return Promise.resolve({ settle: (cost) => Promise.resolve(void (this.total += cost - most)) });
   };
 }
 
@@ -133,16 +137,17 @@ export const CALL: AiCall = {
 };
 
 /**
- * An AI that plays as this rival, and makes one call each time. A failure of the rival is one of the call.
+ * An AI that plays as this rival, and makes one call each time, after its reserve. A failure of the rival is one of the call.
  * As the real one, it checks nothing after the end if there were no questions.
  */
 export const aiLike =
   (rival: Rival): NewAi =>
-  (onCall) => {
+  ({ reserve, onCall }) => {
     const withCall =
       (job: keyof Rival): Rival[typeof job] =>
       async (context) => {
         if (job === "findMismatches" && context.view.history.length === 0) return [];
+        await reserve([CALL.mostUsd]);
         try {
           const reply = await rival[job](context);
           onCall(CALL);
