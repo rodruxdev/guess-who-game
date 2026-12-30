@@ -90,6 +90,24 @@ it("tells each step of a turn once, with the time that is left", () => {
   ]);
 });
 
+it("tells the ready-made questions and their answers in words", () => {
+  const first = play(started(), ["player", { type: "endTurn" }]);
+  const asked = play(first, ["rival", { type: "askReady", question: "facialHair:yes" }]);
+  const said = { id: "m", params: {} } as const;
+  const chat: ChatMessage[] = [
+    { ...said, role: "rival", key: "chat.question", params: { question: "facialHair:yes" } },
+    { ...said, role: "player", key: "chat.no" },
+    { ...said, role: "rival", key: "chat.yes" },
+  ];
+
+  expect(tell(GAME, gameOf(first), gameOf(asked, { version: 2, messages: chat }))[1]).toEqual([
+    'Ana asked: "Does your character have a beard or a mustache?"',
+    'You answered: "No"',
+    'Ana answered: "Yes"',
+    "Answer with /yes, /no or /dontknow.",
+  ]);
+});
+
 it("tells when a friend stops playing, and when the win can be claimed", () => {
   const before = gameOf(started());
   const { other } = before.view;

@@ -119,6 +119,8 @@ You can play against the simple rival or the AI, create a room, or join one with
 | `/choose 5` | Chooses your character, by the number of its card |
 | `/start` | The admin of a room starts the game |
 | `/guess 5` | Guesses your rival's character |
+| `/questions hair`, `/ask 12` | With a friend: shows the ready-made questions of a topic, and asks one of them by its number |
+| `/yes`, `/no` | Answers a ready-made question |
 | `/accept`, `/better` | Accepts the answer, or asks for a better one. You can add a text to `/better`. |
 | `/dontknow`, `/clarify` | Says that you don't know, or asks for a clearer question. You can add a text to `/clarify`. |
 | `/lower 3 12`, `/raise 3` | Lowers or raises cards |
@@ -235,6 +237,7 @@ If step 4 comes before the server sends anything, the alert "The server is down"
 - **Title:** `apps/web/src/app/title.ts` is the only place with the name of the game.
 - **Texts:** `apps/web/src/i18n` has one file for each language. The type check fails if a text is missing.
 - **Numbers of the rules:** `packages/core/src/game/limits.ts` has all of them, and the texts take them from there. Another number of cards also needs other grids in `apps/web/src/scene`; the type check fails until both agree.
+- **Questions between friends:** `packages/core/src/shared/questions.ts` has the ready-made ones, by topic, in the three languages. Today only the server and `npm run play` use them. A new one is one more line, with a code made from the facts of the characters.
 - **Characters:** a character set is an adapter that turns any source into one common format.
   1. Write an adapter that implements `CharacterSetAdapter`. `packages/core/src/characters/testing/inventedAdapter.ts` is a small example.
   2. Give it at least 24 characters.
@@ -250,7 +253,7 @@ If step 4 comes before the server sends anything, the alert "The server is down"
 | `packages/core/src/game` | The rules, without any interface |
 | `packages/core/src/rival` | The simple rival, which follows a script |
 | `packages/core/src/characters` | The common format and the character set |
-| `packages/core/src/shared` | What several folders use: the languages and how to compare words |
+| `packages/core/src/shared` | What several folders use: the languages, the ready-made questions and how to compare words |
 | `apps/web/src/session` | All that the screens know of the server: the requests, the connection and the last game that arrived |
 | `apps/web/src/i18n` | The texts in the three languages |
 | `apps/web/src/scene` | The 3D board and the flat one |

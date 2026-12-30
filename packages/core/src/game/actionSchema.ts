@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { QUESTION_CODES } from "../shared";
 import { MAX_MESSAGE_LENGTH } from "./limits";
 
 /** What a side can do. Only a person's texts are limited here: the AI's have their own limit. */
@@ -8,6 +9,9 @@ const sideActions = (text: z.ZodString) =>
     z.strictObject({ type: z.literal("ask"), text }),
     z.strictObject({ type: z.literal("guess"), character: z.string() }),
     z.strictObject({ type: z.literal("answer"), text }),
+    /** Games between people only: a question by its code, and its answer. */
+    z.strictObject({ type: z.literal("askReady"), question: z.enum(QUESTION_CODES) }),
+    z.strictObject({ type: z.literal("answerReady"), answer: z.enum(["yes", "no"]) }),
     z.strictObject({ type: z.literal("dontKnow") }),
     z.strictObject({ type: z.literal("requestBetter"), text: text.optional() }),
     /** The answering side asks for a clearer question; the asker keeps the turn. */

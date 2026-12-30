@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import type { QuestionCode } from "../shared";
 import { type Action, actionSchema, playerActionSchema } from "./actionSchema";
 import { IDLE_AI_TURNS_DRAW, MAX_INVALID_MESSAGES, UNKNOWN_DRAW } from "./limits";
 import { mentions } from "./names";
@@ -9,6 +10,7 @@ import {
   clarificationsLeft,
   isBeingPlayed,
   openQuestion,
+  openReady,
   otherSide,
   requestsLeft,
   sideToAct,
@@ -22,6 +24,7 @@ import type {
   Phase,
   QuestionEntry,
   QuestionOutcome,
+  ReadyEntry,
   Rejection,
   RejectionCode,
   Side,
@@ -44,6 +47,8 @@ const STEPS: readonly Action["type"][] = [
   "ask",
   "guess",
   "answer",
+  "askReady",
+  "answerReady",
   "dontKnow",
   "requestBetter",
   "askToClarify",
@@ -127,6 +132,10 @@ function perform(move: Move, action: Action): Verdict {
       return guess(move, action.character);
     case "answer":
       return answer(move, action.text);
+    case "askReady":
+      return askReady(move, action.question);
+    case "answerReady":
+      return answerReady(move, action.answer);
     case "requestBetter":
       return requestBetter(move, action.text ?? "");
     case "askToClarify":
@@ -205,6 +214,7 @@ function answer(move: Move, text: string): Verdict {
   const { state, side, events } = move;
   const rejection = outOfTurn(move, "answering");
   if (rejection) return rejection;
+  if (openReady(state)) return reject("wrong_phase");
   if (isBlank(text)) return reject("empty_message");
   // Only the answerer's own name is blocked: "she is Aang's friend" is a fair answer.
   if (mentions(text, namesOf(state, state.sides[side].secret))) return reject("names_secret");
@@ -214,6 +224,40 @@ function answer(move: Move, text: string): Verdict {
   if (requestsLeft(state) > 0) enter(move, "reviewing");
   // "Then the game moves on": the answer to the last request needs no review.
   else acceptAnswer(move);
+  return null;
+}
+
+/** It can't name a character, so it is never a guess. */
+function askReady(move: Move, code: QuestionCode): Verdict {
+  const { state, side, events } = move;
+  if (state.mode !== "human") return reject("human_games_only");
+  const rejection = outOfTurn(move, "asking");
+  if (rejection) return rejection;
+  state.history.push({
+    type: "ready",
+    id: state.history.length + 1,
+    turnNumber: state.turnNumber,
+    side,
+    question: code,
+    answer: null,
+  });
+  state.messageCount += 1;
+  events.push({ type: "askedReady", side, question: code });
+  enter(move, "answering");
+  return null;
+}
+
+/** A yes or a no is always clear, so nobody reviews it. */
+function answerReady(move: Move, answer: "yes" | "no"): Verdict {
+  const { state, side, events } = move;
+  const rejection = outOfTurn(move, "answering");
+  if (rejection) return rejection;
+  const ready: Mutable<ReadyEntry> | null = openReady(state);
+  if (!ready) return reject("wrong_phase");
+  ready.answer = answer;
+  state.messageCount += 1;
+  events.push({ type: "answeredReady", side, answer });
+  enter(move, "lowering");
   return null;
 }
 
@@ -255,7 +299,9 @@ function dontKnow(move: Move): Verdict {
   const own = state.sides[side];
   own.unknownCount += 1;
   state.messageCount += 1;
-  closeQuestion(state, "unknown");
+  const ready: Mutable<ReadyEntry> | null = openReady(state);
+  if (ready) ready.answer = "dontKnow";
+  else closeQuestion(state, "unknown");
   events.push({ type: "didNotKnow", side, count: own.unknownCount });
   if (own.unknownCount >= UNKNOWN_DRAW) end(move, null, "unknown_answers");
   else enter(move, "asking");
@@ -327,10 +373,10 @@ function tick(move: Move): Verdict {
     passTurn(move);
   } else if (state.phase === "answering") {
     state.sides[late].missedTurns += 1;
-    if (question(state).answers.length > 0) acceptAnswer(move);
+    if (openQuestion(state)?.answers.length) acceptAnswer(move);
     else {
       // The asker shouldn't lose the turn because the other side is away.
-      closeQuestion(state, "unanswered");
+      if (!openReady(state)) closeQuestion(state, "unanswered");
       enter(move, "asking");
     }
   } else if (state.phase === "reviewing") acceptAnswer(move);

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CHARACTER_COUNT, type GameSummary, type GameView, type Rejection } from "../game";
+import { QUESTION_CODES } from "../shared";
 
 /**
  * What the rules tell each person, as schemas. The types of the rules explain each field. A test
@@ -8,6 +9,8 @@ import { CHARACTER_COUNT, type GameSummary, type GameView, type Rejection } from
 
 export const countSchema = z.number().int().nonnegative();
 export const sideSchema = z.enum(["player", "rival"]);
+/** Of a ready-made question. */
+export const questionCodeSchema = z.enum(QUESTION_CODES);
 
 export const endReasonSchema = z.enum([
   "correct_guess",
@@ -30,6 +33,15 @@ const questionSchema = z.strictObject({
   requests: z.array(z.string()).readonly(),
   outcome: z.enum(["open", "accepted", "unknown", "unanswered", "unclear"]),
   clarification: z.string().optional(),
+});
+
+const readySchema = z.strictObject({
+  type: z.literal("ready"),
+  id: countSchema,
+  turnNumber: countSchema,
+  side: sideSchema,
+  question: questionCodeSchema,
+  answer: z.enum(["yes", "no", "dontKnow"]).nullable(),
 });
 
 const guessSchema = z.strictObject({
@@ -81,7 +93,7 @@ export const viewSchema = z
       missedTurns: countSchema,
       connected: z.boolean(),
     }),
-    history: z.array(z.discriminatedUnion("type", [questionSchema, guessSchema])).readonly(),
+    history: z.array(z.discriminatedUnion("type", [questionSchema, readySchema, guessSchema])).readonly(),
     messageCount: countSchema,
     messageLimit: countSchema.nullable(),
     invalidCount: countSchema,
@@ -106,6 +118,7 @@ export const summarySchema = z.strictObject({
     .array(
       z.discriminatedUnion("type", [
         questionSchema.extend({ markedAsNotMatching: z.boolean() }),
+        readySchema,
         guessSchema,
       ]),
     )

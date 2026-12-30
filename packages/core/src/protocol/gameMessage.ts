@@ -2,7 +2,7 @@ import { z } from "zod";
 import { characterSchema } from "../characters";
 import { CHARACTER_COUNT } from "../game";
 import { idSchema, languageSchema, nameSchema, sentAtSchema } from "./fields";
-import { countSchema, endReasonSchema, sideSchema, summarySchema, viewSchema } from "./view";
+import { countSchema, endReasonSchema, questionCodeSchema, sideSchema, summarySchema, viewSchema } from "./view";
 
 const textSchema = z.strictObject({
   id: idSchema,
@@ -21,8 +21,23 @@ const textSchema = z.strictObject({
 const buttonSchema = z.strictObject({
   id: idSchema,
   role: sideSchema,
-  key: z.enum(["chat.invalidMessage", "chat.dontKnow", "chat.requestBetter", "chat.askToClarify"]),
+  key: z.enum([
+    "chat.invalidMessage",
+    "chat.yes",
+    "chat.no",
+    "chat.dontKnow",
+    "chat.requestBetter",
+    "chat.askToClarify",
+  ]),
   params: z.strictObject({}),
+});
+
+/** A ready-made question. `questionText` writes it in the language of each screen. */
+const readySchema = z.strictObject({
+  id: idSchema,
+  role: sideSchema,
+  key: z.literal("chat.question"),
+  params: z.strictObject({ question: questionCodeSchema }),
 });
 
 const event = <Key extends string, Params extends z.ZodRawShape>(key: Key, params: Params) =>
@@ -38,6 +53,7 @@ const chatMessageSchema = z.union([
   textSchema,
   z.discriminatedUnion("key", [
     buttonSchema,
+    readySchema,
     event("event.turnStarted", { side: sideSchema, turnNumber: countSchema }),
     /** With the name of the character. */
     event("event.guessed", { side: sideSchema, character: z.string(), correct: z.boolean() }),

@@ -24,6 +24,7 @@ Text in quotes is the owner's, from 2026-12-30.
 - F14. About a chat where children and adults could talk: "we can use A for now". Between two people there is no free text: ready-made questions, the answers Yes, No and I don't know, and nicknames from a list. Call mode stays: "the idea is that the communication between users is off the game". Free text between people isn't planned, so its code goes away: the warning, the alert and the check of links.
 - F15. Against the AI and the simple rival, the text stays open. Before the first game with the AI, a dialog says that it is from OpenAI, not to write personal data, and to ask the parents under 18. A filter stops emails and phone numbers before OpenAI, and each request has a code of the person that means nothing outside the game. Nobody asks for an email.
 - F16. "let's take the risk and continue with this. I'll be monitoring anyway and if the numbers of users start growing we'll need to think in the parent consent and somehow to detect children."
+- F17. "As we are removing the actual chat, you can later do a PR to remove all the logic related to report". That is, between friends. About the report of a wrong answer of the AI: "Keep that other type of report."
 
 ## Decisions
 
@@ -46,9 +47,11 @@ Each one is a branch on top of the previous one.
 - [x] W8 | F1-F8 | inline | Every test, friend games on the real screens, `docs/architecture.md`, and the guide without what is built | PR 48
 - [x] W9 | F10-F12 | worker | The warnings about the money of the AI, an unfinished game is a draw, and what the reported person reads | PR 49
 - [x] W10 | F9 | worker | A card moves at once, and goes back if the server refuses it | PR 50
-- [ ] W11 | F14 | worker | The rules, the messages and the server of the ready-made questions, and the nicknames from a list | after W10
-- [ ] W12 | F14 | worker | The screens of the ready-made questions | after W11
-- [ ] W13 | F15 | worker | The dialog, the filter and the code before the AI | after W12
+- [x] W11 | F14 | worker | The rules, the messages and the server learn the ready-made questions, next to the free text | PR 51
+- [ ] W12 | F14 | worker | The screens of a friend game use them, and the nicknames come from a list | after W11
+- [ ] W13 | F14 | worker | The free text between people goes away, with its check, its warning and its alert | after W12
+- [ ] W14 | F17 | worker | The reports between friends go away | after W13
+- [ ] W15 | F15 | worker | The dialog, the filter and the code before the AI | after W14
 
 ## Log
 
@@ -62,3 +65,4 @@ Each one is a branch on top of the previous one.
 - FL8 (2026-12-30). W8 evidence: the 21 open branches (28 to 48) join from GitHub without conflicts, with 31 right after 39 or at the end. On the joined code, types, lint, 2,048 tests, 89 with real servers, the 4 browser tests and the Docker image pass. With `docker compose`, two friends played a whole game through nginx. An agent that didn't write the code played everything in a real browser, and found one medium and seven low problems. PR 48 fixes them. Not tried: the real OpenAI, `run-e2e` on GitHub, a real screen reader, and friends who play while Redis is away for more than 45 seconds.
 - FL9 (2026-12-30). W9 evidence: lint, typecheck, 2,044 unit tests, 90 with real servers and the 4 browser tests pass; 17 rules broken on purpose made a test fail. Decided: the message `leave` still gives up; a report after the end stays silent; the server says which side reported. The laws were read on official pages: the ECA Digital of Brazil (Lei 15.211/2025, art. 21) limits messages between users by default, and the contract of OpenAI (3.3) asks for the consent of the parents. A lawyer has to confirm it before going online.
 - FL10 (2026-12-30). W10 evidence: lint, typecheck, 708 tests of the web app and the 4 browser tests pass; 18 rules were broken on purpose, and one test got stricter. In a real browser with 2 seconds of delay, a card fell at once, and a refused one went back with its text. Decided: only the cards move at once; when the turn ends, a card on its way stays as the person wants it, because the rules let them move cards in any turn.
+- FL11 (2026-12-30). W11 evidence: lint, typecheck, 2,106 unit tests, 90 with real servers and the 4 browser tests pass; 10 rules broken on purpose made a test fail. Decided: 113 questions in 7 topics; after Yes or No the asker lowers cards at once; after "I don't know" the asker keeps the turn, as before; a question that is rude, that almost names a character or that nobody fits is left out. The parent corrected six texts in English afterwards, and ran the unit tests, lint and typecheck again.

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 import type { GameState } from "../game";
-import type { Language } from "../shared";
+import { type Language, questionAbout } from "../shared";
 import {
   askRival,
   createScriptedRival,
@@ -10,7 +10,6 @@ import {
 } from "./index";
 import { BRAM, CAST, contextFor, createSeededRandom, MIRA, play, startedWith } from "./testing";
 import { understandAnswer, understandQuestion } from "./understand";
-import { questionAbout } from "./phrases";
 import { ALL_CONCEPTS, type Concept } from "./vocabulary";
 
 const now = () => Promise.resolve();
@@ -42,7 +41,7 @@ describe("asking", () => {
     const asked = ALL_CONCEPTS.filter(({ ask }) => ask);
     expect(asked.length).toBeGreaterThan(40);
     for (const concept of asked) {
-      const text = questionAbout(concept, language);
+      const text = questionAbout(concept.say, language);
       const { language: detected, meaning } = understandQuestion(text, language);
       expect({ text, detected, meaning }).toEqual({
         text,

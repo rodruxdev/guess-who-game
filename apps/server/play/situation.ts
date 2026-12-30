@@ -69,8 +69,11 @@ export function waitingFor(now: Situation): string | null {
   if (hasStopped(now)) {
     return "The AI doesn't answer. Ask it again with /tryagain, go on with /simple, or use /quit and come back within 24 hours.";
   }
-  const { phase, toAct, own } = game.view;
+  const { phase, toAct, own, history } = game.view;
   const rival = rivalOf(game);
+  if (phase === "answering" && toAct === "player" && history.at(-1)?.type === "ready") {
+    return "Answer with /yes, /no or /dontknow.";
+  }
   if (phase !== "choosing") return toAct === "rival" ? `${rival} ${STEPS[phase][1]}.` : STEPS[phase][0];
   if (own.secret === null) return "Choose your character with /choose and the number of its card.";
   if (!room?.rival?.hasChosen) return `${rival} has to choose a character.`;

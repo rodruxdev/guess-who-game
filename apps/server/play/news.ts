@@ -1,5 +1,6 @@
 import { type EndReason, otherSide, type Side } from "@whox-that/core/game";
 import type { ChatMessage, GameMessage, RoomMessage } from "@whox-that/core/protocol";
+import { questionText } from "@whox-that/core/shared";
 import { board, cardOf, clock, nameOf, rivalOf, type Situation, status, waitingFor } from "./situation";
 
 /** The lines to write after a message: only what changed, and what the game waits for if that is new. */
@@ -108,6 +109,12 @@ function chatLines(game: GameMessage): string[] {
       return `${who(role)} ${role === turn ? "asked" : "answered"}: "${text}"${MARKS[status]}`;
     }
     switch (message.key) {
+      case "chat.question":
+        return `${who(message.role)} asked: "${questionText(message.params.question, "en")}"`;
+      case "chat.yes":
+        return `${who(message.role)} answered: "Yes"`;
+      case "chat.no":
+        return `${who(message.role)} answered: "No"`;
       case "chat.dontKnow":
         return `${who(message.role)} didn't know the answer.`;
       case "chat.requestBetter":

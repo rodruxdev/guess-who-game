@@ -1,19 +1,16 @@
-import type { Character, CharacterAttributes } from "../characters";
-import { type Language, LANGUAGES, toWords } from "../shared";
+import { type Attribute, type Character, type Fact, valuesOf } from "../characters";
+import { type Language, LANGUAGES, type Predicate, toWords } from "../shared";
 import {
   ALL_CONCEPTS,
-  type Attribute,
   COLOR_TERMS,
   type Concept,
   CONCEPTS,
   EYE_COLORS,
   EYE_NOUN,
-  type Fact,
   HAIR_COLORS,
   HAIR_NOUN,
   HAIR_ONLY_COLOR,
   HAS_HAIR,
-  type Predicate,
 } from "./vocabulary";
 
 export interface Claim {
@@ -385,16 +382,6 @@ function plainConcept(fact: Fact): Concept {
     say: say[attribute] ?? { es: `es ${label}`, pt: `é ${label}`, en: ["is", `a ${label}`] },
     ask: true,
   };
-}
-
-/** The known values of an attribute; null when it is unknown. */
-export function valuesOf(
-  attributes: CharacterAttributes,
-  attribute: Attribute,
-): readonly string[] | null {
-  const value = attributes[attribute];
-  if (value === "unknown") return null;
-  return Array.isArray(value) ? value : [value];
 }
 
 export const describeFact = (

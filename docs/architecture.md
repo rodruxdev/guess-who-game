@@ -66,10 +66,10 @@ In `packages/core/src`:
 | Folder | What it does | Start reading at |
 |---|---|---|
 | `game` | Rules: turns, answers, guesses, endings. Plain TypeScript; its only package is zod. | `applyAction.ts` |
-| `characters` | One common character format, the draw of 24, and the adapter for the current API. | `character.ts`, `adapter.ts` |
+| `characters` | One common character format, the draw of 24, the adapter for the current API, and what the data says about each character. | `character.ts`, `adapter.ts` |
 | `rival` | What any opponent must do (`Rival`), and the simple one, which follows a script. Only the server uses it. | `rival.ts` |
 | `protocol` | Every message between the browser and the server. | `sockets.ts`, `http.ts` |
-| `shared` | What several folders use: the list of languages and how to compare words. | `index.ts` |
+| `shared` | What several folders use: the list of languages, [the ready-made questions](#ready-made-questions) and how to compare words. | `index.ts` |
 
 In `apps/web/src`:
 
@@ -625,9 +625,23 @@ Every change calls `settle` before its own step. So when the time of a step is o
 
 **Enter first, leave later.** Each person is in one game or one room. Who creates or joins a room enters it, and only then leaves the place where they were. So a wrong code or a full room changes nothing, and their game goes on.
 
+### Ready-made questions
+
+Two friends can also play without writing. One chooses a question, and the other one answers yes, no or "I don't know". The server and `npm run play` have it, and the screens will use it next. Until then, it is next to the free text, and each question is of one kind: a text can't answer a ready-made one.
+
+**Only codes travel.** `shared/questions.ts` has each question with its topic and its text in three languages. Its code is made from the facts of the characters, such as `hairColor:brown`, or `roles:royal+roles:ruler` for any of the two. The browser sends `askReady` with the code, and `answerReady` with `yes` or `no`. The chat and the history also have codes, so each person reads the game in their own language. The schemas refuse a code that isn't in the list.
+
+**The rules** (`game/applyAction.ts`):
+
+- After a yes or a no, the person who asked lowers cards. There is nothing to accept, and nothing to ask better.
+- After "I don't know", or if the time to answer ends, the person who asked keeps the turn and asks another one. It is the same as with a text.
+- A code never names a character, so it is never a guess. A test checks it in the texts.
+
+**Which ones to show.** `questionsFor` of `characters/knowledge.ts` gives the ones that are true for at least one of the 24 characters. The simple rival uses the same data and the same words, in `rival/vocabulary.ts`. It also understands some things that aren't in the list, because they name a character, are rude about a body or are too close to another question.
+
 ### Offensive messages and links
 
-Only for the texts and the nicknames of friends. The chat with the simple rival has nobody to protect.
+Only for the texts and the nicknames of friends. A [ready-made question](#ready-made-questions) or its answer is a code, so nothing checks it. The chat with the simple rival has nobody to protect.
 
 ```mermaid
 sequenceDiagram
@@ -671,7 +685,7 @@ When Redis comes back after a failure, each server tells the rooms again who is 
 
 | What | At most | The error |
 |---|---|---|
-| Texts of a person | 10 in 10 seconds | `too_many_messages` |
+| Texts, ready-made questions and their answers, of a person | 10 in 10 seconds | `too_many_messages` |
 | Guesses of a person in call mode, so nobody tries the 24 cards. With turns, a wrong guess already costs the turn. | 3 in 30 seconds | `too_many_messages` |
 | All the messages of a connection | 200 in 10 seconds | `too_many_messages` |
 | Messages of a connection that wait for their turn | 50 | `too_many_messages` |

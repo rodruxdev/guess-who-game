@@ -5,7 +5,7 @@ import {
   MAX_REQUESTS,
   SURRENDER_FROM,
 } from "./limits";
-import type { GameState, QuestionEntry, Side, SideState } from "./types";
+import type { GameState, QuestionEntry, ReadyEntry, Side, SideState } from "./types";
 
 export const otherSide = (side: Side): Side => (side === "player" ? "rival" : "player");
 
@@ -17,10 +17,16 @@ export function sideToAct({ phase, turn }: GameState): Side | null {
   return phase === "answering" ? otherSide(turn) : turn;
 }
 
-/** The question being answered or reviewed, if any. */
+/** The written question being answered or reviewed, if any. */
 export function openQuestion({ history }: GameState): QuestionEntry | null {
   const last = history.at(-1);
   return last?.type === "question" && last.outcome === "open" ? last : null;
+}
+
+/** The ready-made question being answered, if any. */
+export function openReady({ phase, history }: GameState): ReadyEntry | null {
+  const last = history.at(-1);
+  return phase === "answering" && last?.type === "ready" ? last : null;
 }
 
 export function requestsLeft(state: GameState): number {
