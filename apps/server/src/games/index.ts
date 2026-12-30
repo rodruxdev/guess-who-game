@@ -11,4 +11,4 @@ export { apply, showAction, textOf } from "./match";
 export type { Match } from "./match";
 export { lookForWork } from "./pendingWork";
 export { messagesFor, summaryOf, viewOf } from "./sides";
-export type { GameStore, GameWork, Place, Plan, Work, WorkStore } from "./store";
+export type { GameStore, GameWork, HandOver, Place, Plan, Work, WorkStore } from "./store";

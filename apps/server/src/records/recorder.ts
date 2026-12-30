@@ -19,7 +19,7 @@ export interface RecorderOptions {
 export interface Recorder {
   /** Right after they are saved in the outbox. It doesn't fail, and nobody waits for it. */
   readonly deliver: (entries: readonly Entry[]) => void;
-  /** Until `stop`, delivers what is still in the outbox and deletes the old reports. */
+  /** Until `stop`, delivers what is still in the outbox and deletes the old reports and sessions. */
   readonly run: () => void;
   /** Waits for the entries that are on their way. */
   readonly stop: () => Promise<void>;
@@ -48,7 +48,7 @@ export function createRecorder({ outbox, archive, now, log }: RecorderOptions): 
   }
   const keeping = attempts("An entry is still in the outbox");
   const reading = attempts("The outbox can't be read");
-  const forgetting = attempts("The old reports weren't deleted");
+  const forgetting = attempts("The old reports and sessions weren't deleted");
 
   /** Another server may do the same at once, because the archive never keeps an entry twice. */
   const keep = (entry: Entry) =>
@@ -65,6 +65,7 @@ export function createRecorder({ outbox, archive, now, log }: RecorderOptions): 
       if (now() >= forgetAt) {
         await forgetting(async () => {
           await archive.forgetReports(now() - REPORT_MS);
+          await archive.forgetSessions(now());
           forgetAt = now() + FORGET_EVERY_MS;
         });
       }

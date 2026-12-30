@@ -1,4 +1,4 @@
-import type { Place, Plan, WorkStore } from "../games";
+import type { HandOver, Place, Plan, WorkStore } from "../games";
 import type { Room } from "./room";
 
 /** Where the rooms are, each one with its game. Each method is one step: nobody sees half of it. */
@@ -17,6 +17,11 @@ export interface RoomStore extends WorkStore<"room"> {
    * False if the saved one isn't the version before it.
    */
   save(room: Room, plan: Plan<"room">, entering?: string): Promise<boolean>;
+  /**
+   * The same, for a room where `to` has replaced `from`: it is their place, and `from` no longer has one. Also
+   * false if it isn't the place of `from` now, or if `to` isn't in `previous`.
+   */
+  handOver(room: Room, plan: Plan<"room">, handOver: HandOver): Promise<boolean>;
   /** Changes when a server looks at it again. False if the saved one isn't this version. */
   lookLater(room: Room, due: number): Promise<boolean>;
   /** Deletes it and tells every server. False if the saved one isn't this version. */

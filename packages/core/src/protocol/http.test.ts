@@ -12,12 +12,18 @@ import {
   ROOM_CODE_LENGTH,
   roomCodeSchema,
   roomPlaceSchema,
+  signInByEmailSchema,
+  signInReplySchema,
+  signInSchema,
 } from "./index";
 import { withUnknownField } from "./testing";
 
 const ID = "V1StGXR8_Z5jdHi6B-myT";
 const room = { language: "pt", timerMinutes: 2, callMode: false, nickname: "Ana" };
-const me = { type: "guest", name: null, aiGamesLeft: 1, returnTo: null };
+const me = { type: "guest", name: null, aiGamesLeft: 1, returnTo: null, signIn: ["google"], totals: null };
+const NONE = { wins: 0, losses: 0, draws: 0 };
+const totals = { simple: NONE, ai: { wins: 3, losses: 2, draws: 1 }, friend: NONE };
+const link = { email: "ana@example.com", callbackURL: "/play", metadata: { language: "pt" } };
 
 describe("a room code", () => {
   it("has characters that nobody mistakes for others", () => {
@@ -91,6 +97,16 @@ describe("what the browser asks for", () => {
     }
   });
 
+  it("signs in by email or with another site, and goes back to the start by default", () => {
+    expect(signInByEmailSchema.parse(link)).toEqual(link);
+    expect(signInByEmailSchema.parse({ ...link, callbackURL: undefined }).callbackURL).toBe("/");
+    expect(signInSchema.parse({ provider: "github" })).toEqual({ provider: "github", callbackURL: "/" });
+    for (const change of [{ email: "ana" }, { email: `${"a".repeat(250)}@example.com` }, { metadata: { language: "fr" } }]) {
+      expect(signInByEmailSchema.safeParse({ ...link, ...change }).success).toBe(false);
+    }
+    expect(signInSchema.safeParse({ provider: "facebook" }).success).toBe(false);
+  });
+
   it("creates a room with one of the timers or none", () => {
     for (const timerMinutes of [1, 2, 5, null]) {
       expect(newRoomSchema.parse({ ...room, timerMinutes })).toEqual({ ...room, timerMinutes });
@@ -111,7 +127,7 @@ describe("what the server replies", () => {
   it("says who you are, the AI games left and where you can return to", () => {
     for (const reply of [
       me,
-      { type: "account", name: "Ana", aiGamesLeft: 0, returnTo: { gameId: ID } },
+      { type: "account", name: "Ana", aiGamesLeft: 0, returnTo: { gameId: ID }, signIn: [], totals },
       { ...me, returnTo: { roomCode: "AB2XYZ" } },
     ]) {
       expect(meSchema.parse(reply)).toEqual(reply);
@@ -122,6 +138,9 @@ describe("what the server replies", () => {
       { aiGamesLeft: null },
       { aiGamesLeft: -1 },
       { returnTo: { gameId: ID, roomCode: "AB2XYZ" } },
+      { signIn: ["password"] },
+      { totals: { ...totals, ai: { wins: -1, losses: 0, draws: 0 } } },
+      { totals: { simple: NONE } },
     ]) {
       expect(meSchema.safeParse({ ...me, ...change }).success).toBe(false);
     }
@@ -139,7 +158,10 @@ it.each([
   ["a new game", newGameSchema, { opponent: "ai", language: "es" }],
   ["a new room", newRoomSchema, room],
   ["joining a room", joinRoomSchema, { nickname: "Ana" }],
-  ["who you are", meSchema, { ...me, returnTo: { gameId: ID } }],
+  ["who you are", meSchema, { ...me, returnTo: { gameId: ID }, totals }],
+  ["signing in by email", signInByEmailSchema, link],
+  ["signing in with another site", signInSchema, { provider: "google", callbackURL: "/" }],
+  ["the reply with the address of that site", signInReplySchema, { url: "https://github.com/login", redirect: true }],
   ["the reply with a game", gamePlaceSchema, { gameId: ID }],
   ["the reply with a room", roomPlaceSchema, { roomCode: "AB2XYZ" }],
   ["an error", errorBodySchema, { error: { code: "room_full" } }],

@@ -191,11 +191,16 @@ export function connect(room: Room, side: Side, connection: string, now: number)
   return tellRules(countEmpty(changePerson(room, side, { connection, awaySince: null }), now), side, now);
 }
 
-/** Does nothing if the person already has another connection. */
-export function disconnect(room: Room, side: Side, connection: string, now: number): Room {
-  if (room.people[side]?.connection !== connection) return room;
+/** Does nothing if nobody has this connection now, such as when they already have another one. */
+export function disconnect(room: Room, connection: string, now: number): Room {
+  const side = SIDES.find((each) => room.people[each]?.connection === connection);
+  if (!side) return room;
   return tellRules(countEmpty(changePerson(room, side, { connection: null, awaySince: now }), now), side, now);
 }
+
+/** The person of this side has signed in, and now they are their account. Nobody can be on both sides. */
+export const handOver = (room: Room, side: Side, to: string): Room =>
+  sideOf(room, to) ? room : changePerson(room, side, { personId: to });
 
 /** With `mayBeOffensive`, the text of the action has a mark. */
 export function act(
@@ -266,7 +271,7 @@ export function settle(room: Room, now: number, isAlive: (server: string) => boo
   let settled = room;
   for (const side of SIDES) {
     const connection = room.people[side]?.connection;
-    if (connection && !isAlive(serverOf(connection))) settled = disconnect(settled, side, connection, now);
+    if (connection && !isAlive(serverOf(connection))) settled = disconnect(settled, connection, now);
   }
 
   const changeAt = adminChangeAt(settled);

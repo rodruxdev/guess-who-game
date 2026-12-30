@@ -272,13 +272,21 @@ A choice in [create a room](#create-a-room), a countdown in `app/GameHeader.tsx`
 
 ### Step 8: accounts
 
-<!-- check: accounts -->
-
-All of this comes from the design, because the code of the server isn't merged yet. Everything about accounts is here, except their lines in [section 5](#5-every-error-code).
+Everything about accounts is here, except their lines in [section 5](#5-every-error-code).
 
 - **Files:** `session/requests.ts`, `app/HomeScreen.tsx`, a new `app/AccountDialog.tsx`, and `i18n`, where `soon` disappears.
-- **Better Auth** answers in `/api/auth/*`: Google, GitHub and a link by email. No passwords. Use its client for the browser, in the version of the server, and only in `session`.
-- **`GET /api/me` gets two fields:** `signIn`, with the ways that this server has, and the totals of the account, or null. Show only the ways that are there. `aiGamesLeft` becomes the real number: 1 for a guest, once, and 3 each day for an account.
+- **Use plain requests**, as for the games, and only in `session`. The server uses Better Auth, but it refuses most of its requests, so the client that Better Auth has for the browser doesn't work here. These are all:
+
+| Request | Body | Then |
+|---|---|---|
+| `POST /api/auth/sign-in/social` | `signInSchema`: `provider` and `callbackURL` | Go to the `url` of the reply (`signInReplySchema`) |
+| `POST /api/auth/sign-in/magic-link` | `signInByEmailSchema`: `email`, `callbackURL` and `metadata.language` | Show "The link was sent" |
+| `POST /api/auth/sign-out` | None | Connect the socket again |
+| `POST /api/auth/delete-user` | None | The same |
+
+- **`callbackURL`** is the path of the game where the browser comes back, such as `/`. If something failed, the address also has `?error=` with a code, such as `INVALID_TOKEN` for an old link or `email_not_verified`. Take it out of the address after you read it.
+- **`GET /api/me`** says who they are. `signIn` has the ways that this server has, so show only those. `totals` is null for a guest, and also if the server can't read them now. `name` can be null in an account, because the link by email gives none.
+- **`aiGamesLeft`** is 1 for a guest, once, and 3 each day for an account. It is 0 for everybody if the server has no AI or has spent the money of the day. A new guest can also have 0, because all the guests of a network share 5 each day.
 - **After signing in or out, connect the socket again** and ask for `GET /api/me`. A connection keeps the person that it had at the start.
 - **What a guest was doing comes with them**, unless the account already had an unfinished game or a room. Then the account keeps its own. So look at `returnTo` again.
 - **The link by email** works once, for 10 minutes. It can be opened in another browser, and then that one is signed in, not this one. It has its own limit, with `too_many_requests`.
@@ -288,7 +296,7 @@ All of this comes from the design, because the code of the server isn't merged y
 |---|---|---|
 | Sign in, from the home screen | A dialog with the ways of `signIn`. Without any, there is no button for it. | "Go on with Google", "Go on with GitHub", and a field for the email with "Send me a link" |
 | The link was sent | "Look at your email. The link works for 10 minutes, and only once." If it is too late: "This link doesn't work any more. Ask for another one." | "Close" |
-| Signed in | The name, the games against the AI that are left today, and the wins, losses and draws against each kind of rival. A game that ended with a report doesn't count. | "Sign out" |
+| Signed in | The name, or "Your account" without one, the games against the AI that are left today, and the wins, losses and draws against each kind of rival. A game that ended with a report doesn't count. | "Sign out" |
 | Delete the account | A dialog: "This deletes your name, your email and your totals. You can't undo it." | "Keep it", "Delete my account" |
 
 In a room without a nickname, the friend sees the name of the account.
@@ -456,7 +464,7 @@ The texts go in `i18n`, one for each language, with the same keys. The type chec
 | `room_not_found` | No open room has this code, or the person isn't in it | "There is no open room with this code. Check it with your friend." | Stays in the form, or goes home after `watch` |
 | `room_full` | The room already has two people | "This room is full." | Stays in the form |
 | `offensive_nickname` | The nickname may be offensive, or has a link | "Choose another nickname. This one may be offensive or has a link." | Next to the nickname |
-| `no_ai_games_left` | The person has used their games against the AI <!-- check: accounts --> | "You have no games left against the AI today. The simple rival has no limit." For a guest: "You have used your free game against the AI." | [No AI today](#no-ai-today) |
+| `no_ai_games_left` | An account has used its games of today. A guest has used theirs, or the guests of their network have used all of today. | "You have no games left against the AI today. The simple rival has no limit." For a guest: "Sign in to play more games against the AI. The simple rival has no limit." | [No AI today](#no-ai-today) |
 | `ai_budget_spent` | The app has spent the money of the day, in UTC | "The AI is resting until tomorrow. The simple rival still plays." | The same |
 | `not_available` | It depends on the message. In `POST /api/games`: this server has no AI. In the others: too early or too late. | "The AI isn't available now." In the others: "That isn't possible now." | Shows what the last message says |
 | `too_many_requests` | More than 30 new games, rooms and joins in 10 minutes, or 20 joins. A whole network has its own limit. | "Too many tries. Wait some minutes." | Keeps the form |

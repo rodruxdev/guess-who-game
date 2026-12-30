@@ -12,7 +12,10 @@ export const ERROR_CODES = [
   "room_full",
   /** The nickname may be offensive or has a link, so the person has to type another one. */
   "offensive_nickname",
-  /** This person has used their AI games of the day. The simple rival has no limit. */
+  /**
+   * This person has no AI games left: an account until tomorrow, and a guest until they sign in. Also when the
+   * guests of their network have used all of today. The simple rival has no limit.
+   */
   "no_ai_games_left",
   /** The app has spent its AI budget of the day. The simple rival still plays. */
   "ai_budget_spent",

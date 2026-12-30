@@ -19,7 +19,7 @@ These buttons only explain that they are not ready:
 
 A real AI rival needs a server. See the [brief](docs/release-1-brief.md) and the [backend design](docs/backend-design.md).
 
-The server can already run a complete game against the AI, against the scripted rival or between two friends, but the web app doesn't use it yet. Until then, the rival's character is saved in your browser with the game, so anyone who opens the browser's tools can find it.
+The server can already run a complete game against the AI, against the scripted rival or between two friends, and people can sign in, but the web app doesn't use it yet. Until then, the rival's character is saved in your browser with the game, so anyone who opens the browser's tools can find it.
 
 [`docs/frontend-integration.md`](docs/frontend-integration.md) has the steps to connect them, and the screens that are missing.
 
@@ -57,7 +57,7 @@ docker compose up redis
 npm run dev:server
 ```
 
-The server reads these variables. The last two have no default, and without them it doesn't start. For work on your computer, the commands of this page already give them: a file `apps/server/whox-that.db`, which Git ignores, and a key that isn't secret.
+The server reads these variables, and the ones to [let people sign in](#let-people-sign-in). The last two have no default, and without them it doesn't start. For work on your computer, the commands of this page already give them: a file `apps/server/whox-that.db`, which Git ignores, and a key that isn't secret.
 
 | Variable | What it is | Default |
 |---|---|---|
@@ -66,13 +66,47 @@ The server reads these variables. The last two have no default, and without them
 | `REDIS_URL` | Where Redis is | `redis://127.0.0.1:6379` |
 | `LOG_LEVEL` | How much it logs: `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent` | `info` |
 | `OPENAI_API_KEY` | A secret. With it, the AI can play, which costs money. OpenAI also checks if the messages between friends and their nicknames may be offensive, for free. `docker compose up` also takes it from the file `.env`. | The AI doesn't play, and nobody checks the messages |
-| `AI_DAILY_USD` | How many dollars the AI can spend each day, in all the games together. After that, new games can't have it until the next day in UTC. The ones that have already started can go on until twice this amount. With `0`, the AI doesn't play. | `0.16`, about $5 per month |
+| `AI_DAILY_USD` | How many dollars the AI can spend each day, in all the games together. After that, new games can't have it until the next day in UTC. The ones that have already started can go on until twice this amount. With `0`, the AI doesn't play. Each person also has [a limit of games](docs/architecture.md#ai-games-of-each-person). | `0.16`, about $5 per month |
 | `OPENAI_BASE_URL` | Where OpenAI is. The tests put a fake one there. | `https://api.openai.com/v1` |
 | `PROXIES` | How many proxies of ours are in front of the server, from 0 to 9. Some [limits](docs/architecture.md#limits) need the address of each person, and a proxy hides it. With a wrong number, everybody shares those limits, or anybody can avoid them. | `0` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Where the server sends [how it works](#see-how-the-server-works), such as `http://127.0.0.1:4318` | It sends nothing |
 | `OTEL_EXPORTER_OTLP_HEADERS` | A secret. What that address asks for to let the server in, such as `Authorization=Basic%20abc`. | None |
 | `DATABASE_URL` | Where SQLite is. A file, such as `file:/data/whox-that.db`, or a hosted database, such as `libsql://database.example?authToken=...`. An address with `https:` also works. The token is a secret. | |
-| `REPORTS_KEY` | A secret that encrypts the reports: 32 bytes in base64. `openssl rand -base64 32` makes one. If you lose it, nobody can read the reports that it encrypted. | |
+| `REPORTS_KEY` | A secret that encrypts the reports: 32 bytes in base64. `openssl rand -base64 32` makes one. It also signs the cookies of the accounts, so the server doesn't start with the key for development if `PUBLIC_URL` is on the internet. If you change or lose it, nobody can read the reports that it encrypted, and everybody has to sign in again. | |
+
+### Let people sign in
+
+Without these variables, everyone plays as a guest. Each way to sign in needs its two variables, and the server doesn't start with only one of them. `docker compose up` also takes them from the file `.env`. For `npm run dev:server`, they must be in the terminal.
+
+| Variable | What it is |
+|---|---|
+| `PUBLIC_URL` | The address that people write in the browser, without a path, such as `https://game.example`. By default, `http://localhost:` and the port. Always open the game with this address: with `127.0.0.1` instead of `localhost`, signing in fails. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | From Google. The second one is a secret. |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | From GitHub. The second one is a secret. |
+| `EMAIL_URL` | A secret: the email server with its user and password, such as `smtps://user:password@smtp.example`. Write `@` as `%40` inside the user or the password, and other symbols in the same way. |
+| `EMAIL_FROM` | Who sends the emails, such as `The game <game@game.example>` |
+
+**Google**
+
+1. Open the [Google Cloud console](https://console.cloud.google.com/) and create a project.
+2. In "Google Auth Platform", write the name of the app and an email for questions. Choose "External" users.
+3. In "Clients", create a client of the type "Web application".
+4. In "Authorized redirect URIs", add the address where Google sends people back: `http://localhost:3000/api/auth/callback/google`. For the server on the internet, `https://game.example/api/auth/callback/google`.
+5. Copy the client ID and the client secret.
+6. While the app is in testing, only the people that you add in "Audience" can sign in. Publish it there for everybody. It only asks for the name and the email, so Google doesn't have to review it.
+
+**GitHub**
+
+1. In GitHub, open Settings, "Developer settings", "OAuth Apps", and create one.
+2. In "Homepage URL", write the `PUBLIC_URL`.
+3. In "Authorization callback URL", write `http://localhost:3000/api/auth/callback/github`. An app of GitHub has only one of these, so make another app for the server on the internet, with `https://game.example/api/auth/callback/github`.
+4. Create a client secret, and copy it with the client ID.
+
+**Links by email**
+
+1. Choose a service that sends emails with SMTP, and prove there that your domain is yours. It gives you some lines for the DNS of the domain (SPF and DKIM). Without them, the emails go to spam.
+2. Copy its server, user and password to `EMAIL_URL`. The port is 465 if you don't write one, and the connection is always encrypted.
+3. Turn off the option that counts who opens the links, if it has one. It changes the links, and it could open them before the person.
 
 ### Play in a terminal
 
@@ -124,7 +158,7 @@ Enter without a text shows what the game waits for, and how long is left.
 | `npm run test:e2e` | Builds the game and plays it in a real browser, with limits so the computer stays usable |
 | `npm run test:e2e:ci` | The same without limits; it only runs in CI |
 | `npm run evals` | Measures how well the AI plays, with the real OpenAI. It costs money, so only the owner runs it. |
-| `npm run tables` | After a change in `apps/server/src/data/tables.ts`, writes the SQL that changes the real tables. Commit it too. |
+| `npm run tables` | After a change in `tables.ts` or `accountTables.ts` of `apps/server/src/data`, writes the SQL that changes the real tables. Commit it too. |
 | `npm run reports` | Shows what people reported, already decrypted |
 | `npm run grafana` | Sends the charts and the alerts to [Grafana Cloud](#in-grafana-cloud) |
 | `npm run deploy` | Publishes `apps/web/dist` to GitHub Pages; build first |

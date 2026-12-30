@@ -1,6 +1,9 @@
+import { io } from "socket.io-client";
 import type { Reply } from "@whox-that/core/protocol";
 import { describe, expect, it, vi } from "vitest";
 import { aiLike, instantRival, MemoryStore, newGames, settled, startedGame } from "../games/testing";
+import { createPlayers, type Visitor } from "../players";
+import { personOfAccount } from "../records";
 import { type Browser, connect, newPerson, newRedis, newServer, NOT_WATCHING, OK, refused } from "./testing";
 
 const ELSEWHERE = { reason: "opened_elsewhere" };
@@ -64,6 +67,39 @@ describe("the connections of one person", () => {
 
     await vi.waitFor(() => expect(both.flatMap(({ closed }) => closed)).toEqual([ELSEWHERE]));
     await expectOnly(both.find(({ closed }) => closed.length === 0)!);
+  });
+});
+
+describe("a person with an account", () => {
+  const cookie = "session=1";
+
+  it("is recognized once, when they connect", async () => {
+    const id = personOfAccount("ana");
+    const recognize = vi.fn(
+      (): Promise<Visitor> => Promise.resolve({ person: { id, account: { id: "ana", name: "Ana" } }, setCookies: [] }),
+    );
+    const { games } = newGames();
+    const server = await newServer({ games, players: createPlayers({ recognize }) });
+    const gameId = await games.start(id, { language: "en" });
+
+    const browser = await connect(server, { cookie });
+
+    expect(await browser.send("watch", { gameId })).toEqual(OK);
+    expect(browser.games.map((game) => game.id)).toEqual([gameId]);
+    // It can't give the browser a new cookie, so it doesn't renew the session.
+    expect(recognize.mock.calls).toEqual([[cookie, false]]);
+  });
+
+  it("can't connect while SQLite fails, not even as the guest of the other cookie", async () => {
+    const recognize = () => Promise.reject(new Error("no"));
+    const server = await newServer({ players: createPlayers({ recognize }) });
+    const extraHeaders = { cookie: `${cookie}; ${newPerson().cookie}` };
+
+    const socket = io(server.address, { transports: ["websocket"], forceNew: true, reconnection: false, extraHeaders });
+    await new Promise((resolve) => socket.once("connect_error", resolve));
+
+    expect(socket.connected).toBe(false);
+    expect(server.logs).toEqual([{ err: expect.any(Error) as Error }]);
   });
 });
 

@@ -27,6 +27,7 @@ const STOPPED = { type: "ai", hasStopped: true, isResting: false };
 const PLAYING = { type: "ai", hasStopped: false, isResting: false };
 const RESTING = { type: "ai", hasStopped: true, isResting: true };
 const HOUR = 60 * 60_000;
+const COUNTED_IN = ["ai:trial:ana", "ai:trials:2001-01-01:home"];
 const allNames = CAST.map(({ name }) => name).join(", ");
 
 beforeEach(() => {
@@ -54,7 +55,7 @@ function brokenAi() {
 async function stoppedGame(options: Partial<GamesOptions> = {}) {
   const broken = brokenAi();
   const server = start({ ai: broken.ai, ...options });
-  const id = await startedGame(server.games, ANA, "player", "ai");
+  const id = await startedGame(server.games, ANA, "player", "ai", COUNTED_IN);
   expect(await server.games.act(ANA, id, ASK)).toEqual(OK);
   await allTries();
   return { ...broken, ...server, id };
@@ -209,8 +210,9 @@ describe("an AI that fails 3 times", () => {
 
   it("after the end isn't asked again, and the line of the game has the numbers from before", async () => {
     const findMismatches = vi.fn(breaks);
-    const { games, store } = start({ ai: aiLike({ ...instantRival(), findMismatches }) });
-    const id = await startedGame(games, ANA, "player", "ai");
+    const giveBack = vi.fn(() => Promise.resolve());
+    const { games, store } = start({ ai: aiLike({ ...instantRival(), findMismatches }), giveBack });
+    const id = await startedGame(games, ANA, "player", "ai", COUNTED_IN);
     await games.act(ANA, id, ASK);
     await allTries();
 
@@ -222,6 +224,75 @@ describe("an AI that fails 3 times", () => {
     expect(findMismatches).toHaveBeenCalledTimes(3);
     expect(await store.load(id)).toMatchObject({ mismatches: [], ai: { calls: 4 }, rival: PLAYING });
     expect(finished(store)).toMatchObject([{ id, ai: { calls: 1, failures: 0 } }]);
+    // They could play it until the end, so it counts.
+    expect(giveBack).not.toHaveBeenCalled();
+  });
+});
+
+describe("a game that counts as one of the person", () => {
+  it.each(["simple", "tryAgain"] as const)("is given back once when the AI stops, also if they choose %s", async (choice) => {
+    const giveBack = vi.fn(() => Promise.resolve());
+    const { games, answer, id } = await stoppedGame({ giveBack });
+    expect(giveBack.mock.calls).toEqual([[COUNTED_IN]]);
+
+    expect(await games.chooseRival(ANA, id, choice)).toEqual(OK);
+    await allTries();
+
+    // With "tryAgain", it has stopped again.
+    expect(answer).toHaveBeenCalledTimes(choice === "simple" ? 3 : 6);
+    expect(await games.leave(ANA, id)).toEqual(OK);
+    expect(giveBack).toHaveBeenCalledOnce();
+  });
+
+  it("is given back once when two servers see that the AI has stopped", async () => {
+    const giveBack = vi.fn(() => Promise.resolve());
+    const { games: first, store } = start({ ai: null, giveBack });
+    const { games: second } = start({ ai: null, giveBack }, store);
+    const id = await startedGame(first, ANA, "player", "ai", COUNTED_IN);
+    await vi.advanceTimersByTimeAsync(0);
+    // The first server saves the question, and then waits before it saves that the AI has stopped.
+    let saves = 0;
+    let goOn = () => {};
+    store.beforeSave = () => {
+      saves += 1;
+      return saves === 2 ? new Promise<void>((resolve) => (goOn = resolve)) : Promise.resolve();
+    };
+    expect(await first.act(ANA, id, ASK)).toEqual(OK);
+
+    store.work.set(`rival:${id}`, Date.now());
+    second.run();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await seen(second, ANA, id)).toMatchObject({ rival: STOPPED });
+    expect(giveBack.mock.calls).toEqual([[COUNTED_IN]]);
+    goOn();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(saves).toBe(3);
+    expect(giveBack).toHaveBeenCalledOnce();
+    await second.stop();
+  });
+
+  it("goes on when it can't be given back, and the log says it without saying whose it is", async () => {
+    const { games, logs, id } = await stoppedGame({ giveBack: () => Promise.reject(new Error(COUNTED_IN.join())) });
+
+    expect(await seen(games, ANA, id)).toMatchObject({ rival: STOPPED });
+    expect(logs).toContainEqual({ err: expect.any(Error) as Error, message: "An AI game wasn't given back" });
+    expect(await games.chooseRival(ANA, id, "simple")).toEqual(OK);
+    await allTries();
+    expect(await seen(games, ANA, id)).toMatchObject({ rival: { type: "simple" }, view: { phase: "reviewing" } });
+  });
+
+  it.each([
+    ["the store fails", () => Promise.reject(new Error("no"))],
+    ["other games always come first", () => Promise.resolve(false)],
+  ])("is given back when it can't start because %s", async (_why, create) => {
+    const giveBack = vi.fn(() => Promise.resolve());
+    const { games, store } = start({ ai: aiLike(instantRival()), giveBack });
+    store.create = create;
+
+    await expect(games.start(ANA, { language: "en", opponent: "ai", countedIn: COUNTED_IN })).rejects.toThrow();
+
+    expect(giveBack.mock.calls).toEqual([[COUNTED_IN]]);
   });
 });
 

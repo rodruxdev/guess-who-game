@@ -2,7 +2,8 @@ import { type Client, createClient } from "@libsql/client";
 import { desc, DrizzleQueryError, lt } from "drizzle-orm";
 import { drizzle, type LibSQLDatabase } from "drizzle-orm/libsql";
 import { migrate } from "drizzle-orm/libsql/migrator";
-import type { Archive, FinishedGame, Report } from "../records";
+import type { Archive, FinishedGame, Report, Totals } from "../records";
+import { addToTotals, createAccountsDatabase, deleteOldSessions, deleteTotals, readTotals } from "./accounts";
 import { finishedGames, reports } from "./tables";
 
 /** How long to wait while another process writes in the same file. Meanwhile, this whole process does nothing else. */
@@ -20,6 +21,10 @@ interface ArchiveOptions {
 interface SqliteArchive extends Archive {
   /** The newest one first. */
   readonly reports: () => Promise<readonly Report[]>;
+  /** For Better Auth. Its first query opens the database too. */
+  readonly accounts: ReturnType<typeof createAccountsDatabase>;
+  readonly totalsOf: (accountId: string) => Promise<Totals>;
+  readonly forgetTotals: (accountId: string) => Promise<void>;
   /** A query that is still running fails. */
   readonly close: () => Promise<void>;
 }
@@ -32,7 +37,10 @@ function inTime<Result>(work: Promise<Result>): Promise<Result> {
   return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
-/** The columns of a finished game. The ones of the AI stay null if it didn't play. */
+/**
+ * The columns of a finished game. The ones of the AI stay null if it didn't play. Drizzle ignores what has no
+ * column, such as the accounts.
+ */
 const rowOf = ({ ai, ...game }: FinishedGame): typeof finishedGames.$inferInsert => ({
   ...game,
   ...(ai && {
@@ -85,15 +93,27 @@ export function createArchive({ url, tables }: ArchiveOptions): SqliteArchive {
 
   return {
     async keep(entry) {
-      await run<unknown>((database) =>
-        entry.type === "game"
-          ? database.insert(finishedGames).values(rowOf(entry)).onConflictDoNothing()
-          : database.insert(reports).values(entry).onConflictDoNothing(),
-      );
+      await run<unknown>((database) => {
+        if (entry.type === "report") return database.insert(reports).values(entry).onConflictDoNothing();
+        const line = database.insert(finishedGames).values(rowOf(entry)).onConflictDoNothing();
+        const [first, ...others] = addToTotals(database, entry);
+        // All of it or nothing, and the line at the end, because it tells the others that the game is already counted.
+        return first ? database.batch([first, ...others, line]) : line;
+      });
     },
 
     async forgetReports(before) {
       await run((database) => database.delete(reports).where(lt(reports.reportedAt, before)));
+    },
+
+    forgetSessions: (now) => run((database) => deleteOldSessions(database, new Date(now))),
+
+    accounts: createAccountsDatabase((statement) => inTime(ready().then(() => client!.execute(statement)))),
+
+    totalsOf: (accountId) => run((database) => readTotals(database, accountId)),
+
+    async forgetTotals(accountId) {
+      await run((database) => deleteTotals(database, accountId));
     },
 
     async reports() {

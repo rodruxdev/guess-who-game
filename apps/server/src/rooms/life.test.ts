@@ -144,10 +144,10 @@ describe("a connection", () => {
     await watch(rooms, BEN, code, "two");
     const { version } = (await seen(rooms, ANA, code)).room;
 
-    expect(await rooms.connectionClosed(BEN, code, connectionOf(BEN, "one"))).toEqual(OK);
+    expect(await rooms.connectionClosed(code, connectionOf(BEN, "one"))).toEqual(OK);
     expect((await seen(rooms, ANA, code)).room).toMatchObject({ version, rival: { connected: true } });
 
-    expect(await rooms.connectionClosed(BEN, code, connectionOf(BEN, "two"))).toEqual(OK);
+    expect(await rooms.connectionClosed(code, connectionOf(BEN, "two"))).toEqual(OK);
     expect((await seen(rooms, ANA, code)).room).toMatchObject({ version: version + 1, rival: { connected: false } });
   });
 
