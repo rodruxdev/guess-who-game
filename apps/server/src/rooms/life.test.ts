@@ -217,6 +217,27 @@ describe("after a long time without any server", () => {
 });
 
 describe("a room", () => {
+  it("keeps the plan of a change that comes while a server looks at it", async () => {
+    const store = new MemoryRoomStore();
+    const nothing = (): Promise<void> => Promise.resolve();
+    let meanwhile = nothing;
+    const aliveAmong = async (servers: readonly string[]) => {
+      await meanwhile();
+      return new Set(servers);
+    };
+    const rooms = running({ store, aliveAmong });
+    const code = await anasRoom(rooms);
+    meanwhile = () => {
+      meanwhile = nothing;
+      return goAway(rooms, ANA, code);
+    };
+
+    await pass(31 * SECOND);
+
+    const { emptySince } = (await store.load(code))!;
+    expect([...store.work.values()]).toEqual([emptySince! + 30 * MINUTE]);
+  });
+
   it("closes 30 minutes after the last person leaves it", async () => {
     const store = new MemoryRoomStore();
     const rooms = running({ store });

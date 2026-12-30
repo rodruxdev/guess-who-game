@@ -20,6 +20,12 @@ export class MemoryRoomStore extends MemorySaved<Room, "room"> implements RoomSt
     return true;
   };
 
+  lookLater = (room: Room, due: number) => {
+    if (this.read(room.code)?.version !== room.version) return Promise.resolve(false);
+    this.work.set(`room:${room.code}`, due);
+    return Promise.resolve(true);
+  };
+
   remove = (room: Room) => {
     if (this.read(room.code)?.version !== room.version) return Promise.resolve(false);
     this.erase(room.code);

@@ -68,11 +68,6 @@ export class MemorySaved<Value extends { readonly version: number }, Type extend
       }),
     );
   };
-
-  moveWork = ({ type, id }: Work<Type>, due: number) => {
-    if (this.work.has(`${type}:${id}`)) this.work.set(`${type}:${id}`, due);
-    return Promise.resolve();
-  };
 }
 
 export class MemoryStore extends MemorySaved<Game, GameWork> implements GameStore {
@@ -80,6 +75,11 @@ export class MemoryStore extends MemorySaved<Game, GameWork> implements GameStor
     Promise.resolve(this.writeNew({ type: "game", id: game.id }, game, game.personId, previous, plan));
 
   save = (game: Game, plan: Plan<GameWork>) => this.writeNext(game.id, game, plan);
+
+  moveWork = ({ type, id }: Work<GameWork>, due: number) => {
+    if (this.work.has(`${type}:${id}`)) this.work.set(`${type}:${id}`, due);
+    return Promise.resolve();
+  };
 }
 
 export const adapterWith = (changes: Partial<CharacterSetAdapter> = {}): CharacterSetAdapter => ({

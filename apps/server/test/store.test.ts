@@ -260,6 +260,19 @@ it("keeps both changes when two servers change the same room", async () => {
   });
 });
 
+it("moves the next look at a room only if the room hasn't changed", async () => {
+  const { ana, code } = await twoFriends();
+  const old = (await one.roomStore.load(code))!;
+  expect(await one.rooms.watch(ana, code, "one/a")).toEqual(OK);
+  const nextLook = async () => Number(await redisCli("ZSCORE", "work:room", `room:${code}`));
+  const planned = await nextLook();
+
+  expect(await two.roomStore.lookLater(old, planned + HOUR)).toBe(false);
+  expect(await nextLook()).toBe(planned);
+  expect(await two.roomStore.lookLater((await two.roomStore.load(code))!, planned + HOUR)).toBe(true);
+  expect(await nextLook()).toBe(planned + HOUR);
+});
+
 it("doesn't create a room with a code that is taken, or for a person who has moved", async () => {
   const { ana, code, place } = await twoFriends();
   const room = (await one.roomStore.load(code))!;

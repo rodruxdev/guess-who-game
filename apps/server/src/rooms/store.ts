@@ -17,6 +17,8 @@ export interface RoomStore extends WorkStore<"room"> {
    * False if the saved one isn't the version before it.
    */
   save(room: Room, plan: Plan<"room">, entering?: string): Promise<boolean>;
+  /** Changes when a server looks at it again. False if the saved one isn't this version. */
+  lookLater(room: Room, due: number): Promise<boolean>;
   /** Deletes it and tells every server. False if the saved one isn't this version. */
   remove(room: Room): Promise<boolean>;
 }

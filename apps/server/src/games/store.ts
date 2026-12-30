@@ -22,8 +22,6 @@ export interface Plan<Type extends string> {
 export interface WorkStore<Type extends string> {
   /** The work that is due. Nobody else receives it until `until`. */
   takeWork(now: number, until: number): Promise<readonly Work<Type>[]>;
-  /** Changes when some work is due. Does nothing if it is already done. */
-  moveWork(work: Work<Type>, due: number): Promise<void>;
 }
 
 /** "rival": its turn. "end": the person left and the time to come back is over. */
@@ -39,4 +37,6 @@ export interface GameStore extends WorkStore<GameWork> {
   create(game: Game, previous: Place | null, plan: Plan<GameWork>): Promise<boolean>;
   /** Saves the next version and tells every server. False if the saved one isn't the version before it. */
   save(game: Game, plan: Plan<GameWork>): Promise<boolean>;
+  /** Changes when some work is due. Does nothing if it is already done. */
+  moveWork(work: Work<GameWork>, due: number): Promise<void>;
 }

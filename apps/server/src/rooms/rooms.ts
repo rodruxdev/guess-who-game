@@ -121,7 +121,7 @@ export function createRooms({ store, cards, now, random, newCode, aliveAmong, lo
     const at = now();
     const settled = settle(room, at, (server) => alive.has(server));
     if (settled === "closed") await store.remove(room);
-    else if (settled === room) await store.moveWork(work, nextDue(room, at));
+    else if (settled === room) await store.lookLater(room, nextDue(room, at));
     else await save(settled, at);
   }
 

@@ -1,4 +1,4 @@
-import type { Place, Plan, WorkStore } from "../games";
+import type { Place, Plan, Work } from "../games";
 import { CHANGES_CHANNEL, CLOSINGS_CHANNEL } from "./announcements";
 import type { Client, Log } from "./connection";
 import { named, nameOf } from "./names";
@@ -44,6 +44,12 @@ const SAVE = `
 ${CHECK_VERSION}
 ${WRITE}
 redis.call("PUBLISH", "${CHANGES_CHANNEL}", ARGV[1])
+return 1`;
+
+/** ARGV[3] is some work, and ARGV[4] is when it is due. */
+const MOVE_WORK = `
+${CHECK_VERSION}
+redis.call("ZADD", KEYS[2], "XX", ARGV[4], ARGV[3])
 return 1`;
 
 /** From ARGV[3], all its work. */
@@ -128,21 +134,24 @@ export function createSaved<Value extends { readonly version: number }, WorkType
     return [text, String(deleteAt), entering === undefined ? "" : placeKey(entering), ...pairs];
   }
 
-  const workStore: WorkStore<WorkType> = {
-    async takeWork(now, until) {
+  return {
+    /** The work that is due. Nobody else receives it until `until`. */
+    async takeWork(now: number, until: number): Promise<readonly Work<WorkType>[]> {
       const taken = await redis.eval(TAKE_WORK, {
         keys: [workKey],
         arguments: [String(now), String(until), String(MAX_WORK), keyOf("")],
       });
       return (taken as string[]).map((name) => named<WorkType>(name));
     },
-    async moveWork(work, due) {
+
+    /** Changes when some work is due. Does nothing if it is already done. */
+    async moveWork(work: Work<WorkType>, due: number): Promise<void> {
       await redis.zAdd(workKey, { value: nameOf(work), score: due }, { condition: "XX" });
     },
-  };
 
-  return {
-    ...workStore,
+    /** The same. False if the saved value isn't this version, because a newer one has its own plan. */
+    moveWorkOf: (id: string, { version }: Value, type: WorkType, due: number) =>
+      run(MOVE_WORK, id, [], String(version), [nameOf({ type, id }), String(due)]),
 
     /** Null also if this server can't read it. It stays for another version of the server. */
     async load(id: string): Promise<Value | null> {
