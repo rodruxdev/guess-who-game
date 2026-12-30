@@ -1,0 +1,97 @@
+import { randomBytes } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { signInReplySchema } from "@whox-that/core/protocol";
+import { afterEach } from "vitest";
+import { createArchive } from "../data";
+import { rowsIn } from "../data/testing";
+import { type AccountsOptions, createAccounts } from "./accounts";
+
+export const PUBLIC_URL = "https://game.test";
+const TABLES = join(import.meta.dirname, "../../migrations");
+
+const ends: (() => Promise<unknown>)[] = [];
+afterEach(async () => {
+  for (const end of ends.splice(0).reverse()) await end();
+});
+
+/** What the browser keeps after an answer. A cookie without a value was deleted. */
+export const cookiesOf = ({ headers }: Response) =>
+  headers
+    .getSetCookie()
+    .map((setCookie) => setCookie.split(";", 1)[0]!)
+    .filter((cookie) => !cookie.endsWith("="))
+    .join("; ");
+
+/** The same cookies when the one that saves asking SQLite is over. */
+export const withoutCache = (cookies: string) =>
+  cookies
+    .split("; ")
+    .filter((cookie) => !cookie.includes("session_data"))
+    .join("; ");
+
+/** The accounts of a server with a new SQLite. The emails stay in `sent`. */
+export async function newAccounts(options: Partial<AccountsOptions> = {}) {
+  const folder = await mkdtemp(join(tmpdir(), "whox-that-accounts-"));
+  const url = pathToFileURL(join(folder, "test.db")).href;
+  const archive = createArchive({ url, tables: TABLES });
+  ends.push(
+    () => rm(folder, { recursive: true }),
+    () => archive.close(),
+  );
+  const sent: { email: string; link: string; language: string }[] = [];
+  const logs: object[] = [];
+  const say = (details: object, message: string) => void logs.push({ ...details, message });
+  const accounts = createAccounts({
+    database: archive.accounts,
+    publicUrl: PUBLIC_URL,
+    secret: randomBytes(32).toString("base64"),
+    google: null,
+    github: null,
+    sendLink: (email, link, language) => Promise.resolve(void sent.push({ email, link, language })),
+    handOver: () => Promise.resolve(),
+    forgetTotals: archive.forgetTotals,
+    log: { info: say, error: say },
+    ...options,
+  });
+
+  const post = (path: string, body: object, cookie = "", origin = PUBLIC_URL) =>
+    accounts.handle({ method: "POST", url: `/api/auth/${path}`, headers: { cookie, origin }, body });
+
+  /** Goes to an address of the server, as a browser does with a link. */
+  function open(link: string, cookie = "", language = "en") {
+    const { pathname, search } = new URL(link);
+    const headers = { cookie, "accept-language": language };
+    return accounts.handle({ method: "GET", url: pathname + search, headers, body: {} });
+  }
+
+  async function askForLink(email: string, cookie?: string): Promise<string> {
+    const goBack = { callbackURL: "/play", errorCallbackURL: "/play" };
+    await post("sign-in/magic-link", { email, ...goBack, metadata: { language: "es" } }, cookie);
+    return sent.at(-1)!.link;
+  }
+
+  return {
+    accounts,
+    archive,
+    sent,
+    logs,
+    post,
+    open,
+    askForLink,
+    /** Returns the cookies of the session. */
+    signIn: async (email: string, cookie?: string) => cookiesOf(await open(await askForLink(email, cookie), cookie)),
+    /** Goes to Google or GitHub and comes back with a code. */
+    signInWith: async (provider: "google" | "github", cookie = "") => {
+      const response = await post("sign-in/social", { provider, callbackURL: "/play", errorCallbackURL: "/play" }, cookie);
+      const { url: trip } = signInReplySchema.parse(await response.json());
+      const state = new URL(trip).searchParams.get("state");
+      const cookies = [cookie, cookiesOf(response)].filter((part) => part !== "").join("; ");
+      return { trip, back: await open(`${PUBLIC_URL}/api/auth/callback/${provider}?code=SECRET-CODE&state=${state}`, cookies) };
+    },
+    /** Looks at the file without the archive. */
+    rowsOf: (table: string) => rowsIn(url, table),
+  };
+}

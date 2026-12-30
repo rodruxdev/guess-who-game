@@ -29,6 +29,10 @@ describe("readConfig", () => {
       openAiUrl: "https://api.openai.com/v1",
       aiDailyUsd: 0.16,
       proxies: 0,
+      publicUrl: "http://localhost:3000",
+      google: null,
+      github: null,
+      email: null,
       monitoring: null,
     });
     expect(() => readConfig({})).toThrow(
@@ -49,6 +53,13 @@ describe("readConfig", () => {
       OPENAI_BASE_URL: "http://127.0.0.1:4000/v1",
       AI_DAILY_USD: "1.5",
       PROXIES: "2",
+      PUBLIC_URL: "https://game.example/",
+      GOOGLE_CLIENT_ID: "google-id",
+      GOOGLE_CLIENT_SECRET: "google-secret",
+      GITHUB_CLIENT_ID: "github-id",
+      GITHUB_CLIENT_SECRET: "github-secret",
+      EMAIL_URL: "smtps://user%40game.example:secret@smtp.example",
+      EMAIL_FROM: "The game <game@example.com>",
       OTEL_EXPORTER_OTLP_ENDPOINT: "https://otlp.example/otlp",
       OTEL_EXPORTER_OTLP_HEADERS: "Authorization=Basic%20c2VjcmV0==, X-Other=1",
       HOME: "/home/someone",
@@ -65,11 +76,21 @@ describe("readConfig", () => {
       openAiUrl: "http://127.0.0.1:4000/v1",
       aiDailyUsd: 1.5,
       proxies: 2,
+      publicUrl: "https://game.example",
+      google: { clientId: "google-id", clientSecret: "google-secret" },
+      github: { clientId: "github-id", clientSecret: "github-secret" },
+      email: { url: "smtps://user%40game.example:secret@smtp.example", from: "The game <game@example.com>" },
       monitoring: {
         endpoint: "https://otlp.example/otlp",
         headers: { Authorization: "Basic c2VjcmV0==", "X-Other": "1" },
       },
     });
+  });
+
+  it("refuses the key for development in a server on the internet", () => {
+    const REPORTS_KEY = Buffer.from("not-secret-only-for-development!").toString("base64");
+    expect(messageFor({ REPORTS_KEY, PUBLIC_URL: "http://localhost:3000" })).toBeUndefined();
+    expect(messageFor({ REPORTS_KEY, PUBLIC_URL: "https://game.example" })).toMatch(/^REPORTS_KEY must be a new one/);
   });
 
   it("doesn't send the secret of the monitoring without encryption", () => {
@@ -85,6 +106,50 @@ describe("readConfig", () => {
 
   it("takes an empty key of OpenAI as none", () => {
     for (const key of ["", " "]) expect(readConfig({ ...REQUIRED, OPENAI_API_KEY: key }).openAiKey).toBeNull();
+  });
+
+  it("takes the empty variables of the accounts as none, with the address of its own port", () => {
+    const names = ["PUBLIC_URL", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "EMAIL_URL", "EMAIL_FROM"];
+    const empty = Object.fromEntries(names.map((name) => [name, ""]));
+
+    expect(readConfig({ ...REQUIRED, ...empty, PORT: "8081" })).toMatchObject({
+      publicUrl: "http://localhost:8081",
+      google: null,
+      email: null,
+    });
+  });
+
+  it.each([
+    ["GOOGLE_CLIENT_ID", "secret", "GOOGLE_CLIENT_SECRET"],
+    ["GITHUB_CLIENT_SECRET", "secret", "GITHUB_CLIENT_ID"],
+    ["EMAIL_URL", "smtp://127.0.0.1:2525", "EMAIL_FROM"],
+    ["EMAIL_FROM", "game@example.com", "EMAIL_URL"],
+  ])("needs the other one with %s", (name, value, missing) => {
+    expect(messageFor({ [name]: value })).toBe(`${missing} must be there too, because ${name} is there.`);
+  });
+
+  it.each(["secret", "http://secret.example", "https://secret.example/game", "https://user:secret@game.example", "ftp://localhost"])(
+    "refuses the public address %s without repeating it",
+    (address) => {
+      expect(messageFor({ PUBLIC_URL: address })).toBe(
+        "PUBLIC_URL must be an address without a path, such as https://game.example.",
+      );
+    },
+  );
+
+  it.each(["secret", "smtp://user:secret@smtp.example", "smtps:", "smtps://secret%zz@smtp.example", "https://smtp.example/secret"])(
+    "refuses the email server %s without repeating it",
+    (address) => {
+      expect(messageFor({ EMAIL_URL: address, EMAIL_FROM: "game@example.com" })).toBe(
+        "EMAIL_URL must be an address, such as smtps://user:password@smtp.example.",
+      );
+    },
+  );
+
+  it.each(["secret", "The game", "game@example.com\r\nBcc: secret@example.com", "<secret>"])("refuses the sender %j", (sender) => {
+    expect(messageFor({ EMAIL_URL: "smtps://smtp.example", EMAIL_FROM: sender })).toBe(
+      "EMAIL_FROM must be an email address, such as game@example.com.",
+    );
   });
 
   it("has no monitoring without an address, also when both are empty", () => {

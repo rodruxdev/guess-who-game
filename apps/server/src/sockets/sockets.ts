@@ -1,4 +1,4 @@
-import type { Server as HttpServer } from "node:http";
+import type { IncomingMessage, Server as HttpServer } from "node:http";
 import {
   type GameMessage,
   type Reply,
@@ -11,7 +11,7 @@ import { Server, type Socket } from "socket.io";
 import type { z } from "zod";
 import { type Games, type Place, textOf } from "../games";
 import { isSameHost } from "../http";
-import type { Players } from "../players";
+import type { Person, Players } from "../players";
 import type { Rooms } from "../rooms";
 import type { Announcements, Arrival } from "./announcements";
 import { createPersonRates, createRate, type Rate } from "./rate";
@@ -107,11 +107,11 @@ export function createSockets(options: SocketsOptions) {
 
   /** Tells the rooms that it no longer watches. The ones that can't be told now stay for the next time. */
   async function stopCounting(connection: Connection): Promise<void> {
-    const { personId, place, countedIn } = connection;
+    const { place, countedIn } = connection;
     for (const code of countedIn) {
       if (place?.type === "room" && place.id === code) continue;
       try {
-        await rooms.connectionClosed(personId, code, nameOf(connection));
+        await rooms.connectionClosed(code, nameOf(connection));
         countedIn.delete(code);
       } catch (err) {
         log.error({ err }, "A room doesn't know that a connection was closed");
@@ -144,12 +144,30 @@ export function createSockets(options: SocketsOptions) {
     }
   }
 
+  /** Who sent the request of each connection. They are that person until it closes, also if they sign in or out. */
+  const people = new WeakMap<IncomingMessage, Person>();
+
+  async function isAllowed(request: IncomingMessage): Promise<boolean> {
+    if (isClosing || !isSameHost(request.headers)) return false;
+    // Nobody else listens yet. If the browser goes away while SQLite answers, the error would end the process.
+    request.socket.on("error", () => undefined);
+    try {
+      const { person } = await players.recognize(request.headers.cookie, false);
+      if (person) people.set(request, person);
+      // The server may have started to close meanwhile.
+      return person !== null && !isClosing;
+    } catch (err) {
+      // The browser tries again by itself.
+      log.error({ err }, "A person who connects can't be recognized");
+      return false;
+    }
+  }
+
   const io = new Server<ToServer, ToBrowser>(server, {
     transports: ["websocket"],
     serveClient: false,
     maxHttpBufferSize: MAX_MESSAGE_BYTES,
-    allowRequest: ({ headers }, decide) =>
-      decide(null, !isClosing && isSameHost(headers) && players.recognize(headers.cookie) !== null),
+    allowRequest: (request, decide) => void isAllowed(request).then((canEnter) => decide(null, canEnter)),
   });
 
   /** All that a person may see of a place. Null if they have nothing there now. */
@@ -295,7 +313,7 @@ export function createSockets(options: SocketsOptions) {
   }
 
   io.on("connection", (socket) => {
-    const person = players.recognize(socket.request.headers.cookie);
+    const person = people.get(socket.request);
     if (!person) return;
     const connection: Connection = {
       socket,

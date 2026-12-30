@@ -15,6 +15,13 @@
       "when": 1798594386178,
       "tag": "0001_strong_naoko",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798596395288,
+      "tag": "0002_omniscient_garia",
+      "breakpoints": true
     }
   ]
 }

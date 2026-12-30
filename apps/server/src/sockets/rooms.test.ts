@@ -1,6 +1,7 @@
 import { CAST } from "@whox-that/core/rival/testing";
 import { describe, expect, it, vi } from "vitest";
 import { newGames } from "../games/testing";
+import { personOfAccount } from "../records";
 import {
   announcedRooms,
   type Browser,
@@ -297,12 +298,25 @@ describe("a connection", () => {
   });
 
   it("that another server had closed by mistake counts again", async () => {
-    const { rooms, one, code, anas, bens, ana } = await twoFriends();
+    const { rooms, one, code, anas, bens } = await twoFriends();
 
-    await rooms.connectionClosed(ana.id, code, `${one.serverId}/${anas.socket.id}`);
+    await rooms.connectionClosed(code, `${one.serverId}/${anas.socket.id}`);
 
     await vi.waitFor(() => expect(hereFrom(bens, -2)).toEqual([false, true]));
     expect(anas.closed).toEqual([]);
+  });
+
+  it("of a guest who has signed in can't act, and the friend sees when it closes", async () => {
+    const { rooms, one, code, anas, bens, ana } = await twoFriends();
+
+    await rooms.handOver(ana.id, personOfAccount("ana"), () => Promise.resolve(true));
+
+    expect(await anas.send("act", CHOOSE)).toMatchObject({ ok: false });
+    expect(bens.rooms.at(-1)?.rival).toMatchObject({ name: "Ana", connected: true });
+    anas.socket.disconnect();
+    await vi.waitFor(() => expect(bens.rooms.at(-1)?.rival?.connected).toBe(false));
+    expect((await rooms.messagesFor(personOfAccount("ana"), code))?.room.state).toBe("choosing");
+    expect(one.logs).toEqual([]);
   });
 
   it("ends in Redis before the server stops", async () => {
@@ -331,9 +345,9 @@ describe("when Redis comes back", () => {
   });
 
   it("the room knows again the connections that the others had closed meanwhile", async () => {
-    const { rooms, one, code, anas, bens, ana } = await twoFriends();
+    const { rooms, one, code, anas, bens } = await twoFriends();
     one.lose();
-    await rooms.connectionClosed(ana.id, code, `${one.serverId}/${anas.socket.id}`);
+    await rooms.connectionClosed(code, `${one.serverId}/${anas.socket.id}`);
     await vi.waitFor(() => expect(bens.rooms.at(-1)?.rival?.connected).toBe(false));
 
     one.comeBack();

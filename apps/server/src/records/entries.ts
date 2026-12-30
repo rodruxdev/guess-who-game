@@ -20,6 +20,12 @@ export interface AiNumbers {
   readonly cost: number;
 }
 
+/** How a game ended for one account. */
+export interface Played {
+  readonly account: string;
+  readonly result: "win" | "loss" | "draw";
+}
+
 /** What is kept of a game that has ended. No names, chat or characters. */
 export interface FinishedGame {
   readonly type: "game";
@@ -38,7 +44,14 @@ export interface FinishedGame {
     /** The AI stopped, and the person went on with the simple rival. */
     readonly simpleTookOver: boolean;
   };
+  /** Only if somebody with an account played, and nobody reported it. It goes to their totals, and not to the line of the game. */
+  readonly accounts?: readonly Played[];
 }
+
+/** The finished games of an account, against each kind of rival. */
+export type Totals = Readonly<
+  Record<FinishedGame["rival"], { readonly wins: number; readonly losses: number; readonly draws: number }>
+>;
 
 export interface Report {
   readonly type: "report";
@@ -63,8 +76,10 @@ export interface Outbox {
 
 /** What lasts. */
 export interface Archive {
-  /** Does nothing if it already has it. */
+  /** Does nothing if it already has it. A finished game also changes the totals of its accounts, in the same step. */
   keep(entry: Entry): Promise<void>;
   /** Deletes the reports from before this moment. */
   forgetReports(before: number): Promise<void>;
+  /** Deletes the sessions of the accounts, and the links by email, whose time was over at this moment. */
+  forgetSessions(now: number): Promise<void>;
 }

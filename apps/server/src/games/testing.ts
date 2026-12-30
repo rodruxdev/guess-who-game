@@ -10,7 +10,7 @@ import { createCards } from "./cards";
 import type { Game } from "./game";
 import { createGames, type Games, type GamesOptions } from "./games";
 import type { Log } from "./log";
-import type { GameStore, GameWork, Place, Plan, Work } from "./store";
+import type { GameStore, GameWork, HandOver, Place, Plan, Work } from "./store";
 
 /** Keeps values with their work and their people, as text, as Redis does. */
 export class MemorySaved<Value extends { readonly version: number }, Type extends string> {
@@ -53,6 +53,16 @@ export class MemorySaved<Value extends { readonly version: number }, Type extend
     return true;
   }
 
+  protected async writeHandedOver(place: Place, value: Value, plan: Plan<Type>, { from, to, previous }: HandOver): Promise<boolean> {
+    await this.beforeSave();
+    if (this.places.get(from)?.id !== place.id || this.places.get(to)?.id !== previous?.id) return false;
+    if (this.read(place.id)?.version !== value.version - 1) return false;
+    this.write(place.id, value, plan);
+    this.places.delete(from);
+    this.places.set(to, place);
+    return true;
+  }
+
   protected erase(id: string) {
     this.values.delete(id);
     for (const name of this.work.keys()) if (name.endsWith(`:${id}`)) this.work.delete(name);
@@ -80,6 +90,9 @@ export class MemoryStore extends MemorySaved<Game, GameWork> implements GameStor
     Promise.resolve(this.writeNew({ type: "game", id: game.id }, game, game.personId, previous, plan));
 
   save = (game: Game, plan: Plan<GameWork>) => this.writeNext(game.id, game, plan);
+
+  handOver = (game: Game, plan: Plan<GameWork>, handOver: HandOver) =>
+    this.writeHandedOver({ type: "game", id: game.id }, game, plan, handOver);
 
   moveWork = ({ type, id }: Work<GameWork>, due: number) => {
     if (this.work.has(`${type}:${id}`)) this.work.set(`${type}:${id}`, due);

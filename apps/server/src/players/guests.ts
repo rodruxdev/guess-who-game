@@ -1,15 +1,16 @@
 import { createHash, randomBytes } from "node:crypto";
 
-export interface Person {
+export interface Account {
   readonly id: string;
+  /** Null if they have none, or if it can't be a nickname. Nobody has checked if it is offensive. */
+  readonly name: string | null;
 }
 
-/** Knows who sends a request from its `Cookie` header. */
-export interface Players {
-  /** Null for someone new. */
-  recognize(cookies: string | undefined): Person | null;
-  /** The same person, or a new one, with the `Set-Cookie` that makes the browser remember them. */
-  enter(cookies: string | undefined, isHttps: boolean): { person: Person; setCookie: string };
+export interface Person {
+  /** What the rest of the server and Redis know them by. */
+  readonly id: string;
+  /** Null for a guest. */
+  readonly account: Account | null;
 }
 
 const SECRET_BYTES = 32;
@@ -23,17 +24,18 @@ const secretIn = (cookies = "") => GUEST.exec(cookies)?.[1];
 /** The rest of the server and Redis only have this, so nobody can enter with what they see there. */
 const personWith = (secret: string): Person => ({
   id: createHash("sha256").update(secret).digest("base64url"),
+  account: null,
 });
 
-/** People without an account. Whoever has the secret of the cookie is that person. */
-export const createGuests = (): Players => ({
-  recognize(cookies) {
-    const secret = secretIn(cookies);
-    return secret === undefined ? null : personWith(secret);
-  },
-  enter(cookies, isHttps) {
-    const secret = secretIn(cookies) ?? randomBytes(SECRET_BYTES).toString("base64url");
-    const setCookie = `guest=${secret}; Max-Age=${MAX_AGE}; Path=/; HttpOnly; SameSite=Lax${isHttps ? "; Secure" : ""}`;
-    return { person: personWith(secret), setCookie };
-  },
-});
+/** The guest of a `Cookie` header: whoever has the secret of the cookie is that person. Null without one. */
+export function guestIn(cookies: string | undefined): Person | null {
+  const secret = secretIn(cookies);
+  return secret === undefined ? null : personWith(secret);
+}
+
+/** The same guest, or a new one, with the `Set-Cookie` that makes the browser remember them. */
+export function enterAsGuest(cookies: string | undefined, isHttps: boolean): { person: Person; setCookie: string } {
+  const secret = secretIn(cookies) ?? randomBytes(SECRET_BYTES).toString("base64url");
+  const setCookie = `guest=${secret}; Max-Age=${MAX_AGE}; Path=/; HttpOnly; SameSite=Lax${isHttps ? "; Secure" : ""}`;
+  return { person: personWith(secret), setCookie };
+}

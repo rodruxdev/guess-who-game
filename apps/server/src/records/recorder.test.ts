@@ -36,10 +36,11 @@ function start(...entries: Entry[]) {
   const kept: Entry[] = [];
   const keep = vi.fn<Archive["keep"]>((entry) => Promise.resolve(void kept.push(entry)));
   const forgetReports = vi.fn<Archive["forgetReports"]>(() => Promise.resolve());
+  const forgetSessions = vi.fn<Archive["forgetSessions"]>(() => Promise.resolve());
   const logs: object[] = [];
   const log = { error: (details: object) => void logs.push(details) };
-  const recorder = createRecorder({ outbox, archive: { keep, forgetReports }, now: Date.now, log });
-  return { recorder, waiting, kept, keep, forgetReports, logs };
+  const recorder = createRecorder({ outbox, archive: { keep, forgetReports, forgetSessions }, now: Date.now, log });
+  return { recorder, waiting, kept, keep, forgetReports, forgetSessions, logs };
 }
 
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
@@ -109,14 +110,15 @@ it("ends the look after 3 failures, and goes on with the next one", async () => 
   await recorder.stop();
 });
 
-it("deletes the reports of 30 days ago when it starts and every hour, and soon again if that fails", async () => {
-  const { recorder, forgetReports, logs } = start();
+it("deletes the reports of 30 days ago and the old sessions when it starts and every hour, and soon again if that fails", async () => {
+  const { recorder, forgetReports, forgetSessions, logs } = start();
   const startedAt = Date.now();
   forgetReports.mockRejectedValueOnce(new Error("no"));
   recorder.run();
 
   await pass(HOUR);
   expect(forgetReports.mock.calls).toEqual([[startedAt - 30 * DAY], [startedAt + 30 * SECOND - 30 * DAY]]);
+  expect(forgetSessions.mock.calls).toEqual([[startedAt + 30 * SECOND]]);
   expect(logs).toHaveLength(1);
 
   await pass(30 * SECOND);

@@ -78,6 +78,7 @@ const finishedIn = (before: Game, after: Game, at: number) =>
     rival: hadAi(after) ? "ai" : "simple",
     language: after.language,
     endedAt: at,
+    people: { player: after.personId },
     ...(after.ai && { ai: { ...after.ai, simpleTookOver: after.rival.type === "simple" } }),
   });
 
@@ -222,6 +223,24 @@ export function createGames(options: GamesOptions) {
       const place = await store.placeOf(personId);
       const game = place?.type === "game" ? await loadOwn(personId, place.id) : null;
       return game && game.state.phase !== "ended" ? game.id : null;
+    },
+
+    /**
+     * Gives the unfinished game of a guest to their account, if the account `isFree`: without a game or a room
+     * of its own. If not, everything stays as it was.
+     */
+    async handOver(from: string, to: string, isFree: () => Promise<boolean>): Promise<void> {
+      for (let tries = 0; tries < MAX_TRIES; tries++) {
+        const place = await store.placeOf(from);
+        const game = place?.type === "game" ? await loadOwn(from, place.id) : null;
+        if (!game || game.state.phase === "ended") return;
+        // Before asking if they are free, so if they enter another place meanwhile, the store refuses this.
+        const previous = await store.placeOf(to);
+        if (!(await isFree())) return;
+        const next: Game = { ...game, version: game.version + 1, personId: to };
+        if (await store.handOver(next, planFor(next, game), { from, to, previous })) return;
+      }
+      throw new Error("Other changes always came first");
     },
 
     /** Everything that this person may see. Null if they have no such game. */
