@@ -62,12 +62,43 @@ The server reads these variables. All of them are optional.
 | `REDIS_URL` | Where Redis is | `redis://127.0.0.1:6379` |
 | `LOG_LEVEL` | How much it logs: `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent` | `info` |
 
+### Play in a terminal
+
+The screens don't use the server yet, so there is a small client to try it. It is only a tool for development. With the server running, use one terminal for each person:
+
+```sh
+npm run play
+npm run play -- --as friend
+```
+
+You can play against the scripted rival, create a room, or join one with its code. What you write is a question or an answer, and commands start with `/`. `/help` shows the ones that you can use at that moment:
+
+| Command | What it does |
+|---|---|
+| `/choose 5` | Chooses your character, by the number of its card |
+| `/start` | The admin of a room starts the game |
+| `/guess 5` | Guesses your rival's character |
+| `/accept`, `/better` | Accepts the answer, or asks for a better one. You can add a text to `/better`. |
+| `/dontknow`, `/clarify` | Says that you don't know, or asks for a clearer question. You can add a text to `/clarify`. |
+| `/lower 3 12`, `/raise 3` | Lowers or raises cards |
+| `/end` | Ends your turn |
+| `/cards` | Shows your cards |
+| `/claim` | Wins, when your friend doesn't play for a while |
+| `/report`, `/giveup` | Ends the game, without a winner or with a loss |
+| `/rematch`, `/leave` | Plays again, or goes back to the menu |
+| `/quit` | Closes the client. The next time, it offers to go on. |
+
+Enter without a text shows what the game waits for, and how long is left.
+
+`--as` says who you are, so two terminals can be two people. The client keeps the cookie of each person in the temporary folder of the system, in a file that only you can read, and nothing else. `--server` changes the address of the server, which is `http://127.0.0.1:3000` by default.
+
 ### Commands
 
 | Command | What it does |
 |---|---|
 | `npm run dev` | Starts the web app for development |
 | `npm run dev:server` | Starts the server, and starts it again after each change in its code or in the core |
+| `npm run play` | Plays in the terminal against the server, which must be running |
 | `npm run build` | Checks types and builds into `apps/web/dist` and `apps/server/dist` |
 | `npm run preview` | Serves the built version locally |
 | `npm run lint` | Runs ESLint; warnings fail, and so does an import that crosses the borders between packages or folders |

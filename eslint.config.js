@@ -118,6 +118,8 @@ const GAMES_ALONE =
   "The games only import the core and node: modules. Describe what you need in an interface, and pass it from main.ts.";
 const ROOMS_ALONE =
   "The rooms only import '../games', the core and node: modules. Describe what you need in an interface, and pass it from main.ts.";
+const PLAY_ALONE =
+  "The terminal client only imports the core and libraries, because it knows the server only by its messages.";
 const READ_IN_CONFIG = "Read the environment in config.ts, and receive the value as a parameter.";
 const serverBorder = (folder, others, allowed = SERVER_ENTRIES) =>
   border(`apps/server/${folder}`, allowed, USE_INDEX, (helpers) => [
@@ -189,6 +191,10 @@ const borders = [
   aloneBorder("rooms", ["games"], ROOMS_ALONE),
   // Of the server, the evals only know the AI.
   serverBorder("evals", LIBRARIES, ["src/ai"]),
+  border("apps/server/play", [], PLAY_ALONE, (helpers) => [
+    ...fromCore([...CORE_FOLDERS, ...helpers], USE_INDEX),
+    ...LIBRARIES,
+  ]),
   {
     files: ["apps/server/src/**/*.ts"],
     ignores: ["apps/server/src/{main,config}.ts"],

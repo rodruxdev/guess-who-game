@@ -291,6 +291,8 @@ The server replies to each socket message: it went well, or the code of an error
 
 The connection stays open between games: after `POST /api/games`, the browser sends `watch` with the new game. A rematch with a friend is a socket message, because the friend has to see it and agree.
 
+**A client for the terminal.** `npm run play` is in `apps/server/play`, to try the server before the screens use it. It does the same as a browser: the requests and messages of `protocol`, and a cookie. So it can't import anything from `apps/server/src`, and lint enforces it. Vite builds it as it builds the evals. `commands.ts` turns what a person types into messages, and `news.ts` compares the last two messages of the server and writes only what changed. Both are plain functions with their tests. `main.ts` has the terminal, HTTP and the socket.
+
 ### Running it
 
 **Build.** Vite puts the server and the parts of the core that it uses in `dist`, because Node can't run the source files of the core. `dist/main.js` has the code, and the list of characters is in a file next to it. The npm packages stay outside.
