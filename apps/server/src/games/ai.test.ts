@@ -178,7 +178,7 @@ describe("an AI that fails 3 times", () => {
     expect(await games.unfinishedGameOf(ANA)).toBe(id);
     await vi.advanceTimersByTimeAsync(60_000);
 
-    expect(await seen(games, ANA, id)).toMatchObject({ summary: { result: { winner: "rival", reason: "abandoned" } } });
+    expect(await seen(games, ANA, id)).toMatchObject({ summary: { result: { winner: null, reason: "abandoned" } } });
     await games.stop();
   });
 
@@ -450,7 +450,12 @@ describe("the budget of the day", () => {
     expect(await seen(games, ANA, id)).toMatchObject({ rival: RESTING, rivalTyping: false, view: { phase: "asking" } });
     expect((await store.load(id))!.ai).toMatchObject({ calls: 1, cost: 250_000 });
     expect(budget.total).toBe(1_750_000);
-    expect(logs).toEqual([{ gameId: id, reason: "ai_budget_spent", message: "The AI can't play" }]);
+    const warning = { level: "warn", spentUsd: 1.75, limitUsd: 2, percent: 87 };
+    expect(logs).toEqual([
+      // Once for the 3 tries.
+      { ...warning, message: "The AI couldn't play: this try would go over the second limit of today" },
+      { gameId: id, reason: "ai_budget_spent", message: "The AI can't play" },
+    ]);
 
     // The next day, one more call leaves too little, so the AI doesn't check the answers after the end.
     budget.total = 1_500_000;
@@ -538,7 +543,7 @@ describe("the budget of the day", () => {
     budget.total = 0;
     const reserve = vi.spyOn(budget, "reserve").mockImplementation((most) => {
       budget.total += most;
-      return Promise.resolve({ settle: () => Promise.reject(new Error("no")) });
+      return Promise.resolve({ total: budget.total, reserve: { settle: () => Promise.reject(new Error("no")) } });
     });
 
     await games.act(ANA, id, ASK);

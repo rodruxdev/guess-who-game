@@ -135,7 +135,7 @@ describe("creating a room", () => {
   });
 
   it.each([
-    [GAME, "You have an unfinished game. If you start another one, you lose it.", "Start another one"],
+    [GAME, "You have an unfinished game. If you start another one, this one ends in a draw.", "Start another one"],
     [ROOM, "You are in a room. If you go on, you leave it. If you are playing, you lose.", "Go on"],
   ])("asks before losing %j", async (returnTo, text, confirm) => {
     const { user, server } = await openForm({ me: guest(returnTo) });

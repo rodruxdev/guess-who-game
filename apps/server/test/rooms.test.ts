@@ -423,8 +423,10 @@ describe.concurrent("after a game", { timeout: 40_000 }, () => {
     const asker = [ana, ben].find(({ game }) => game.view.toAct === "player")!;
     await asker.act({ type: "ask", text: "Our little secret?" });
     await ben.press("report");
-    await until(() => expect(ana.game.summary?.result).toEqual({ winner: null, reason: "reported" }));
+    const reported = { winner: null, reason: "reported" };
+    await until(() => expect(ana.game.summary?.result).toEqual({ ...reported, reportedBy: "rival" }));
     await until(() => expectSameGame(friends));
+    expect(ben.game.summary?.result).toEqual({ ...reported, reportedBy: "player" });
     const former = ana.game.id;
     await ben.press("leave");
     const { length } = ben.rooms;

@@ -35,8 +35,11 @@ export interface Reserve {
 export interface AiBudget {
   /** What it has cost, with the reserves of the tries that haven't ended. */
   spent(): Promise<number>;
-  /** Adds the most that a try can cost. Null if the total would go over `limit`, and then it adds nothing. */
-  reserve(most: number, limit: number): Promise<Reserve | null>;
+  /**
+   * Adds the most that a try can cost, and gives the new total. If that would go over `limit`, it adds nothing and
+   * there is no reserve.
+   */
+  reserve(most: number, limit: number): Promise<{ readonly total: number; readonly reserve: Reserve | null }>;
 }
 
 /** Also in millionths of a dollar for each day. */
@@ -78,7 +81,7 @@ export function addCalls(numbers: AiNumbers | null, calls: readonly AiCall[]): A
  * One try of the AI. Its money is reserved before the first call, and the total gets the real cost when the last
  * one ends, whatever happens with the game. If the server dies meanwhile, the reserve stays spent.
  */
-export function openAi(newAi: NewAi, budget: AiBudget, limit: number, log: Log) {
+export function openAi(newAi: NewAi, reserve: (most: number) => Promise<Reserve | null>, log: Log) {
   const calls: AiCall[] = [];
   /** Until the AI needs money, there is nothing to settle. */
   let reserving: Promise<Reserve | null> | undefined;
@@ -86,7 +89,7 @@ export function openAi(newAi: NewAi, budget: AiBudget, limit: number, log: Log) 
 
   const ai = newAi({
     async reserve(mostUsd) {
-      reserving = budget.reserve(sum(mostUsd.map(millionths)), limit);
+      reserving = reserve(sum(mostUsd.map(millionths)));
       if (!(await reserving)) throw new Error("There is no money");
     },
     onCall: (call) => void calls.push(call),
@@ -94,8 +97,8 @@ export function openAi(newAi: NewAi, budget: AiBudget, limit: number, log: Log) 
 
   async function settle(): Promise<void> {
     try {
-      const reserve = await reserving?.catch(() => null);
-      await reserve?.settle(sum(calls.map(costOf)));
+      const reserved = await reserving?.catch(() => null);
+      await reserved?.settle(sum(calls.map(costOf)));
     } catch (err) {
       log.error({ err }, "The cost of a call wasn't saved");
     }

@@ -152,7 +152,9 @@ function perform(move: Move, action: Action): Verdict {
     case "report":
       return report(move);
     case "abandon":
-      return abandon(move);
+      return leaveAi(move, null, "abandoned");
+    case "giveUp":
+      return leaveAi(move, otherSide(move.side), "surrender");
     case "tick":
       return tick(move);
   }
@@ -305,9 +307,10 @@ function report(move: Move): Verdict {
   return null;
 }
 
-function abandon(move: Move): Verdict {
+/** Also before the start. */
+function leaveAi(move: Move, winner: Side | null, reason: EndReason): Verdict {
   if (move.state.mode !== "ai") return reject("ai_games_only");
-  end(move, otherSide(move.side), "abandoned");
+  end(move, winner, reason);
   return null;
 }
 
@@ -465,9 +468,10 @@ function startTurn(move: Move, side: Side): void {
   enter(move, "asking");
 }
 
-function end({ state, events }: Move, winner: Side | null, reason: EndReason): void {
+function end({ state, side, events }: Move, winner: Side | null, reason: EndReason): void {
+  const result = { winner, reason, ...(reason === "reported" && { reportedBy: side }) };
   state.phase = "ended";
   state.deadline = null;
-  state.result = { winner, reason };
-  events.push({ type: "ended", result: { winner, reason } });
+  state.result = result;
+  events.push({ type: "ended", result });
 }

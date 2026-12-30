@@ -29,7 +29,7 @@ const SENTENCES: Record<Language, Sentences> = {
     unknownRival: 'The rival answered "I don\'t know" 10 times.',
     noCards: "The rival didn't lower any cards for 3 of its turns in a row.",
     messages: "The chat reached its limit of 100 messages.",
-    leave: "You can continue it within 24 hours. After that, it counts as a loss.",
+    leave: "You can continue it within 24 hours. After that, it ends in a draw.",
     surrender:
       'You have answered "I don\'t know" 5 times. At 10, the game ends in a draw. You can also give up.',
     invalid:
@@ -40,7 +40,7 @@ const SENTENCES: Record<Language, Sentences> = {
     unknownRival: "El rival respondió «No lo sé» 10 veces.",
     noCards: "El rival no bajó ninguna carta en sus últimos 3 turnos.",
     messages: "El chat llegó a su límite de 100 mensajes.",
-    leave: "Puedes volver en las próximas 24 horas. Después cuenta como derrota.",
+    leave: "Puedes volver en las próximas 24 horas. Después termina en empate.",
     surrender:
       "Respondiste «No lo sé» 5 veces. Con 10, la partida termina en empate. También puedes rendirte.",
     invalid:
@@ -51,7 +51,7 @@ const SENTENCES: Record<Language, Sentences> = {
     unknownRival: "O rival respondeu “Não sei” 10 vezes.",
     noCards: "O rival não abaixou nenhuma carta nas últimas 3 vezes em que jogou.",
     messages: "O chat chegou ao limite de 100 mensagens.",
-    leave: "Você pode voltar nas próximas 24 horas. Depois disso, conta como derrota.",
+    leave: "Você pode voltar nas próximas 24 horas. Depois disso, termina em empate.",
     surrender:
       "Você respondeu “Não sei” 5 vezes. Na 10ª, o jogo termina em empate. Você também pode desistir.",
     invalid:

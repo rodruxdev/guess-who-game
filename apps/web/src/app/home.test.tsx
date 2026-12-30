@@ -146,11 +146,11 @@ describe("an unfinished game", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Your turn");
   });
 
-  it("is only lost after asking", async () => {
+  it("only ends after asking", async () => {
     const { user, server } = await openApp({ me: guest(GAME) });
     await user.click(button(PLAY));
     const dialog = within(screen.getByRole("dialog", { name: "Start a new game?" }));
-    expect(dialog.getByText("You have an unfinished game. If you start another one, you lose it.")).toBeVisible();
+    expect(dialog.getByText("You have an unfinished game. If you start another one, this one ends in a draw.")).toBeVisible();
     expect(dialog.getByRole("button", { name: "Cancel" })).toHaveFocus();
     expect(dialog.getByRole("button", { name: "Start another one" })).not.toHaveClass("bg-orange");
     await user.click(dialog.getByRole("button", { name: "Cancel" }));

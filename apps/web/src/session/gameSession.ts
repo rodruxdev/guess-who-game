@@ -156,7 +156,7 @@ export function createGameSession({ adapter, random = Math.random, fetch, io, on
     stop,
     goHome,
 
-    /** Starts a game, and an unfinished one ends as a loss. After the end of a game, the other side starts. */
+    /** Starts a game, and an unfinished one ends as a draw. After the end of a game, the other side starts. */
     newGame(this: void, opponent: Opponent, language: Language): Promise<boolean> {
       const previousGameId = connection.getSnapshot().game?.id;
       return enter(() => requests.newGame({ opponent, language, previousGameId }));
@@ -202,7 +202,7 @@ export function createGameSession({ adapter, random = Math.random, fetch, io, on
     /** The admin starts the game, when both have chosen. */
     start: (): Promise<SendReply> => send("start", {}),
 
-    /** While playing, it also ends the game without a winner. After the end, the game doesn't change. */
+    /** While playing, it also ends the game without a winner, and the friend reads why. After the end, nobody is told. */
     reportFriend: (reason: FriendReason | null): Promise<SendReply> => send("report", reason ? { reason } : {}),
 
     /** After the end. There is another game when both want it. */

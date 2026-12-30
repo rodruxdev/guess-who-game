@@ -10,6 +10,8 @@ import { redisCli, REPORTS_KEY, type Server, sqlite, startedServer } from "./ser
 
 const KEY = "sk-not-a-real-key";
 const QUESTION = "Does your character own a boat?";
+/** Where Redis has what the AI has cost today. */
+const spentToday = () => `ai:spent:${new Date().toISOString().slice(0, 10)}`;
 
 /** An OpenAI on this computer. It answers and asks well, but it always fails when it has to read an answer. */
 async function startOpenAi() {
@@ -83,8 +85,7 @@ it("the AI stops after failing 3 times, and the simple rival plays until the end
     ai_simple_took_over: 1,
   });
   expect(line.ai_cost).toBeGreaterThan(0);
-  const today = new Date().toISOString().slice(0, 10);
-  expect(Number(await redisCli("GET", `ai:spent:${today}`))).toBe(line.ai_cost);
+  expect(Number(await redisCli("GET", spentToday()))).toBe(line.ai_cost);
 }, 80_000);
 
 it("a new game can't have the AI when the server has no money for it", async () => {
@@ -124,4 +125,24 @@ it("the report of an answer of the AI is encrypted in SQLite, with the character
   expect(content).toEqual({ character: name, question: "Is it an old one?", answer: "Yes, of course" });
 
   expect(await ana.cantPlayAi(server)).toEqual({ status: 429, code: "no_ai_games_left" });
+}, 30_000);
+
+it("the log warns when the money of the day is almost gone, and only has amounts", async () => {
+  // The next call crosses 80% of the 0.16 dollars of each day.
+  await redisCli("SET", spentToday(), "127999");
+  const ben = new Browser();
+  await ben.enter(server, "ai");
+  await ben.act({ type: "choose", character: ben.game.characters[0]!.id });
+  if (ben.game.view.firstTurn === "player") await ben.act({ type: "ask", text: "Is it an old one?" });
+
+  const text = await until(() => {
+    const lines = server.output.logs.split("\n").filter((line) => line.includes("The AI money of today is almost gone"));
+    expect(lines).not.toEqual([]);
+    return lines[0]!;
+  });
+  const { spentUsd, percent, ...line } = JSON.parse(text) as Record<string, unknown>;
+  expect(line).toMatchObject({ level: 40, limitUsd: 0.16 });
+  expect(Object.keys(line).sort()).toEqual(["hostname", "level", "limitUsd", "msg", "pid", "time"]);
+  expect(spentUsd).toBeGreaterThan(0.128);
+  expect(percent).toBeGreaterThanOrEqual(80);
 }, 30_000);

@@ -75,7 +75,7 @@ export function GameApp({ session, i18n }: Props) {
   // These have the id of their game, because nothing chosen or opened in one stays for the next.
   const [pick, setPick] = useState({ gameId: "", character: "" });
   const [chatOpenIn, setChatOpenIn] = useState("");
-  /** The server tells nobody that the friend was reported, so only this page remembers it, while it is open. */
+  /** The server tells nobody about a report after the end, so only this page remembers it, while it is open. */
   const [reportedIn, setReportedIn] = useState("");
   const [form, setForm] = useState<{ type: "create" } | { type: "join"; code: string } | null>(null);
   /** The person has just reported their friend and come home. */

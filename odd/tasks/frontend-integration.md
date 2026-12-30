@@ -16,6 +16,14 @@ Text in quotes is the owner's, from 2026-12-30.
 - F6. Nothing that the person wrote is lost: a draft is deleted only after the server accepts it.
 - F7. The three languages, the keyboard, a screen reader, phones and reduced motion work as well as today.
 - F8. The game that is published in GitHub Pages stays as it is until there is hosting. Nobody runs `npm run deploy`.
+- F9. The owner's answers to the decisions of the agent. About a card that moves when the server answers: "I'd like optimistic updates and undo on errors". So F4 has one exception: the page may show at once a card that the person moves. The server still decides.
+- F10. About the person who is reported: "I think we should show that the other user leave the game because they reported the user and that we are sorry."
+- F11. About an unfinished game against a rival, which counted as a loss: "Let's make it a draw." Giving up is still a loss, and between friends who leaves still loses.
+- F12. About warnings in the log when the money of the AI ends: "Let's add the logs with the other changes I'm requesting for now."
+- F13. The owner agreed with the other six decisions: 5 AI games each day for the guests of a network, a text without a check if OpenAI is slow, the AI in the main button, the words, a rude nickname is refused, and the 5 minutes after signing out. The email and the name of an account wait for the login.
+- F14. About a chat where children and adults could talk: "we can use A for now". Between two people there is no free text: ready-made questions, the answers Yes, No and I don't know, and nicknames from a list. Call mode stays: "the idea is that the communication between users is off the game". Free text between people isn't planned, so its code goes away: the warning, the alert and the check of links.
+- F15. Against the AI and the simple rival, the text stays open. Before the first game with the AI, a dialog says that it is from OpenAI, not to write personal data, and to ask the parents under 18. A filter stops emails and phone numbers before OpenAI, and each request has a code of the person that means nothing outside the game. Nobody asks for an email.
+- F16. "let's take the risk and continue with this. I'll be monitoring anyway and if the numbers of users start growing we'll need to think in the parent consent and somehow to detect children."
 
 ## Decisions
 
@@ -36,6 +44,11 @@ Each one is a branch on top of the previous one.
 - [x] W6 | F3, F4 | worker | Step 6: timer and call mode | PR 46
 - [x] W7 | F3, D3 | worker | Step 7: the warning, the alert, leaving with a report | PR 47
 - [x] W8 | F1-F8 | inline | Every test, friend games on the real screens, `docs/architecture.md`, and the guide without what is built | PR 48
+- [x] W9 | F10-F12 | worker | The warnings about the money of the AI, an unfinished game is a draw, and what the reported person reads | PR 49
+- [ ] W10 | F9 | worker | A card moves at once, and goes back if the server refuses it | after W9
+- [ ] W11 | F14 | worker | The rules, the messages and the server of the ready-made questions, and the nicknames from a list | after W10
+- [ ] W12 | F14 | worker | The screens of the ready-made questions | after W11
+- [ ] W13 | F15 | worker | The dialog, the filter and the code before the AI | after W12
 
 ## Log
 
@@ -47,3 +60,4 @@ Each one is a branch on top of the previous one.
 - FL6 (2026-12-30). W6 evidence: lint, typecheck, 597 tests of the web app and the 4 browser tests pass; 26 rules were broken on purpose, and one test got stricter. In a real browser: a call game with wrong guesses and the limit of guesses, and a missed turn with a timer of 1 minute, with one computer an hour late. Decided: call mode is a screen of its own; on a phone its guesses have a fixed place under the board. Not tried in a browser: claiming the win after two missed turns.
 - FL7 (2026-12-30). W7 evidence: lint, typecheck, 656 tests of the web app and the 4 browser tests pass; about 70 rules were broken on purpose, and one test got stricter. In a real browser, with a fake OpenAI, in three languages and three sizes: the warning, the alert, leave and report, a report after the end, and claiming the win after two missed turns. `npm run reports` showed both reports. Decided: if leaving fails after the report, the person goes home anyway. If the friend has already left the room, the report has no nickname, but it keeps their messages. Not tried with the real OpenAI.
 - FL8 (2026-12-30). W8 evidence: the 21 open branches (28 to 48) join from GitHub without conflicts, with 31 right after 39 or at the end. On the joined code, types, lint, 2,048 tests, 89 with real servers, the 4 browser tests and the Docker image pass. With `docker compose`, two friends played a whole game through nginx. An agent that didn't write the code played everything in a real browser, and found one medium and seven low problems. PR 48 fixes them. Not tried: the real OpenAI, `run-e2e` on GitHub, a real screen reader, and friends who play while Redis is away for more than 45 seconds.
+- FL9 (2026-12-30). W9 evidence: lint, typecheck, 2,044 unit tests, 90 with real servers and the 4 browser tests pass; 17 rules broken on purpose made a test fail. Decided: the message `leave` still gives up; a report after the end stays silent; the server says which side reported. The laws were read on official pages: the ECA Digital of Brazil (Lei 15.211/2025, art. 21) limits messages between users by default, and the contract of OpenAI (3.3) asks for the consent of the parents. A lawyer has to confirm it before going online.

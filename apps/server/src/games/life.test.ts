@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 describe("starting another game", () => {
-  it("ends the unfinished one as a loss, and only the new one is left to go back to", async () => {
+  it("ends the unfinished one as a draw, and only the new one is left to go back to", async () => {
     const { games } = newGames();
     expect(await games.unfinishedGameOf(ANA)).toBeNull();
     const first = await startedGame(games, ANA, "player");
@@ -24,9 +24,7 @@ describe("starting another game", () => {
 
     const second = await games.start(ANA, { language: "en" });
 
-    expect(await settled(games, ANA, first)).toMatchObject({
-      summary: { result: { winner: "rival", reason: "abandoned" } },
-    });
+    expect((await settled(games, ANA, first)).summary?.result).toEqual({ winner: null, reason: "abandoned" });
     expect(await games.unfinishedGameOf(ANA)).toBe(second);
   });
 
@@ -68,14 +66,14 @@ describe("starting another game", () => {
 });
 
 describe("leaving", () => {
-  it("is a loss, also before choosing, and only once", async () => {
+  it("is giving up, so it is a loss, also before choosing, and only once", async () => {
     const { games } = newGames();
     const id = await games.start(ANA, { language: "en" });
 
     expect(await games.leave(ANA, id)).toEqual(OK);
 
     expect(await settled(games, ANA, id)).toMatchObject({
-      summary: { result: { winner: "rival", reason: "abandoned" }, secrets: { player: null } },
+      summary: { result: { winner: "rival", reason: "surrender" }, secrets: { player: null } },
     });
     expect(await games.unfinishedGameOf(ANA)).toBeNull();
     expect(await games.leave(ANA, id)).toEqual({
@@ -99,7 +97,7 @@ it("a game that has ended is deleted 1 hour later", async () => {
 });
 
 describe("24 hours without an action", () => {
-  it("are a loss, and then the game is deleted", async () => {
+  it("are a draw, and then the game is deleted", async () => {
     const { games } = newGames();
     games.run();
     const id = await startedGame(games, ANA, "player");
@@ -107,7 +105,7 @@ describe("24 hours without an action", () => {
     await vi.advanceTimersByTimeAsync(24 * HOUR - 1);
     expect(await games.unfinishedGameOf(ANA)).toBe(id);
     await vi.advanceTimersByTimeAsync(2_000);
-    expect((await seen(games, ANA, id)).summary?.result).toEqual({ winner: "rival", reason: "abandoned" });
+    expect((await seen(games, ANA, id)).summary?.result).toEqual({ winner: null, reason: "abandoned" });
 
     await vi.advanceTimersByTimeAsync(HOUR);
     expect(await games.messageFor(ANA, id)).toBeNull();
@@ -160,7 +158,7 @@ describe("a game where the person hasn't chosen a character", () => {
     await vi.advanceTimersByTimeAsync(2_000);
 
     // Who still looks at it learns that it has ended.
-    expect((await seen(games, ANA, id)).summary?.result).toEqual({ winner: "rival", reason: "abandoned" });
+    expect((await seen(games, ANA, id)).summary?.result).toEqual({ winner: null, reason: "abandoned" });
     expect(await games.unfinishedGameOf(ANA)).toBeNull();
     expect([store.outbox, [...store.work], logs]).toEqual([[], [], []]);
     // It has no answers to check.

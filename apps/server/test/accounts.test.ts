@@ -94,7 +94,7 @@ it("a guest starts a game, signs in with a link by email, and goes on in another
   await phone.untilMyTurn();
   await phone.press("leave");
 
-  await until(() => expect(phone.game.summary?.result).toEqual({ winner: "rival", reason: "abandoned" }));
+  await until(() => expect(phone.game.summary?.result).toEqual({ winner: "rival", reason: "surrender" }));
   await until(async () => expect((await phone.me(two)).totals?.simple).toEqual({ wins: 0, losses: 1, draws: 0 }));
   await home.connect(one);
   await home.watch(gameId);
@@ -123,7 +123,7 @@ it("a guest who opens the link of somebody else keeps the game, and goes on with
   await ben.connect(one);
   await ben.watch(gameId);
   await ben.press("leave");
-  await until(() => expect(ben.game.summary?.result).toEqual({ winner: "rival", reason: "abandoned" }));
+  await until(() => expect(ben.game.summary?.result).toEqual({ winner: "rival", reason: "surrender" }));
 
   // The link that he asked for is still his.
   const next = await ben.newGame(one);

@@ -41,7 +41,12 @@ const guessSchema = z.strictObject({
   correct: z.boolean(),
 });
 
-const resultSchema = z.strictObject({ winner: sideSchema.nullable(), reason: endReasonSchema });
+const resultSchema = z
+  .strictObject({ winner: sideSchema.nullable(), reason: endReasonSchema, reportedBy: sideSchema.optional() })
+  .refine(
+    ({ reason, reportedBy }) => (reason === "reported") === (reportedBy !== undefined),
+    "Only a report says who did it",
+  );
 
 export const viewSchema = z
   .strictObject({

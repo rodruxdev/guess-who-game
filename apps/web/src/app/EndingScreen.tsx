@@ -41,14 +41,14 @@ interface Props {
 /** For the reasons that tell a number of the rules. */
 const LIMITS = { times: UNKNOWN_DRAW, turns: IDLE_AI_TURNS_DRAW };
 
-function reasonKey({ result: { winner, reason } }: GameSummary, view: GameView) {
+function reasonKey({ result: { winner, reason, reportedBy } }: GameSummary, view: GameView) {
   switch (reason) {
     case "correct_guess":
       return winner === "player" ? "winGuess" : "loseGuess";
     case "surrender":
       return winner === "player" ? "winSurrender" : "loseSurrender";
     case "abandoned":
-      return winner === "player" ? "winLeft" : "loseLeft";
+      return "drawLeft";
     case "claimed":
       // The other one went away, or was there and missed too many turns.
       if (winner === "player") return view.other.missedTurns >= CLAIM_MISSED_TURNS ? "winIdle" : "winClaimed";
@@ -60,7 +60,7 @@ function reasonKey({ result: { winner, reason } }: GameSummary, view: GameView) 
     case "message_limit":
       return "drawMessages";
     case "reported":
-      return "reported";
+      return reportedBy === "rival" ? "reportedYou" : "reported";
   }
 }
 

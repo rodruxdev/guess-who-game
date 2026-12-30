@@ -124,25 +124,36 @@ function chatLines(game: GameMessage): string[] {
       case "event.rivalMovedCards":
         return movedCards(rival, message.params.lowered, message.params.raised, message.params.upCount);
       case "event.ended":
+        if (message.params.reason === "reported") return reportLine(game);
         return endLine(message.params.winner, message.params.reason, who);
     }
   });
 }
 
+/** Kind to who was reported, because nobody has checked the report. */
+function reportLine(game: GameMessage): string {
+  const rival = rivalOf(game);
+  const why =
+    game.view.result?.reportedBy === "rival"
+      ? `${rival} reported you and left the game. We're sorry that it ended this way.`
+      : `You reported ${rival}.`;
+  return `${NOBODY_WON} ${why}`;
+}
+
 function endLine(winner: Side | "none", reason: EndReason, who: (side: Side) => string): string {
-  if (winner === "none") return `The game has ended, and nobody won. ${DRAWS[reason] ?? ""}`.trimEnd();
+  if (winner === "none") return `${NOBODY_WON} ${DRAWS[reason] ?? ""}`.trimEnd();
   const loser = who(otherSide(winner));
   const why: Partial<Record<EndReason, string>> = {
     surrender: ` ${loser} gave up.`,
     claimed: ` ${loser} stopped playing.`,
-    abandoned: ` ${loser} left the game.`,
   };
   return `The game has ended. ${who(winner)} won!${why[reason] ?? ""}`;
 }
 
+const NOBODY_WON = "The game has ended, and nobody won.";
 const DRAWS: Partial<Record<EndReason, string>> = {
+  abandoned: "You didn't finish it.",
   unknown_answers: `Somebody answered "I don't know" too many times.`,
   no_discards: "The rival lowered no card in several turns.",
   message_limit: "The chat is full.",
-  reported: "One of you reported the other.",
 };

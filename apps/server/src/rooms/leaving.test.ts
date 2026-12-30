@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { Rooms } from "./rooms";
 import {
   act,
   ANA,
@@ -100,7 +101,7 @@ describe("another person who joins after the end", () => {
 });
 
 describe("a report", () => {
-  it("ends the game without a winner, and after the end changes nothing", async () => {
+  it("ends the game without a winner, and each one knows who did it", async () => {
     const { rooms } = newRooms();
     const code = await twoFriends(rooms);
     expect(await rooms.report(BEN, code, null)).toEqual(refused("not_available"));
@@ -109,14 +110,32 @@ describe("a report", () => {
 
     expect(await rooms.report(BEN, code, null)).toEqual(OK);
 
-    for (const person of [ANA, BEN] as const) {
+    for (const [person, reportedBy] of [[ANA, "rival"], [BEN, "player"]] as const) {
       const { room, game } = await seen(rooms, person, code);
       expect(room).toMatchObject({ state: "ended", rival: { connected: true } });
-      expect(game?.summary?.result).toEqual({ winner: null, reason: "reported" });
+      expect(game?.summary?.result).toEqual({ winner: null, reason: "reported", reportedBy });
+      expect(game?.view.result).toEqual(game?.summary?.result);
     }
-    const { game } = await seen(rooms, ANA, code);
-    expect(await rooms.report(ANA, code, null)).toEqual(OK);
-    expect((await seen(rooms, ANA, code)).game).toMatchObject({ id: game!.id, messages: game!.messages, summary: game!.summary });
+  });
+
+  it.each([
+    ["was given up", (rooms: Rooms, code: string) => rooms.leave(BEN, code)],
+    ["the other one had reported", (rooms: Rooms, code: string) => rooms.report(BEN, code, null)],
+  ])("after the end of a game that %s is silent: both see the same as before", async (_how, end) => {
+    const { rooms } = newRooms();
+    const code = await playing(rooms);
+    expect(await end(rooms, code)).toEqual(OK);
+    // Only the version changes, because the report is saved with the room.
+    const whatTheySee = async () =>
+      (await Promise.all(([ANA, BEN] as const).map((person) => seen(rooms, person, code)))).map(({ room, game }) => [
+        { ...room, version: 0, sentAt: 0 },
+        { ...game, version: 0, sentAt: 0 },
+      ]);
+    const before = await whatTheySee();
+
+    expect(await rooms.report(ANA, code, "offensive")).toEqual(OK);
+
+    expect(await whatTheySee()).toEqual(before);
   });
 });
 

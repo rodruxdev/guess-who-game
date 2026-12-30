@@ -370,7 +370,7 @@
       "id": 10,
       "type": "bargauge",
       "title": "How the games finished",
-      "description": "In the time of this page. \"abandoned\" means that the person left or didn't come back in 24 hours.",
+      "description": "In the time of this page. \"abandoned\" means that the person started something else or didn't come back in 24 hours.",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "gridPos": { "x": 0, "y": 26, "w": 16, "h": 8 },
       "fieldConfig": {

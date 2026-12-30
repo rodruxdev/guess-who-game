@@ -25,7 +25,7 @@ import { createRivalWork, LEASE_MS } from "./rivalWork";
 import { messagesFor, summaryOf, viewOf } from "./sides";
 import type { GameStore, GameWork, Plan, Work } from "./store";
 
-/** Later than this without an action, the person loses. */
+/** Later than this without an action, the game is a draw. */
 const RESUME_MS = RESUME_HOURS * 60 * 60_000;
 /** The same before they choose a character. Anybody can create many of these games, and each one uses memory. */
 const CHOOSE_MS = 30 * 60_000;
@@ -81,7 +81,7 @@ const NOT_AVAILABLE: Reply = { ok: false, error: { code: "not_available" } };
 const PLAYING_AI = { type: "ai", hasStopped: false, isResting: false } as const;
 const rejected = (rejection: Rejection): Reply => ({ ok: false, error: { code: "rejected", rejection } });
 
-/** When it is a loss if the person doesn't come back. */
+/** When it is a draw if the person doesn't come back. */
 const endOf = (game: Game): number => game.lastActionAt + (hasStarted(game) ? RESUME_MS : CHOOSE_MS);
 
 /** What is kept of a game against the simple rival or the AI, if it has just ended. */
@@ -143,13 +143,16 @@ export function createGames(options: GamesOptions) {
   const changeOwn = (personId: string, id: string, step: Step, entriesFor?: EntriesFor) =>
     change(id, (game) => (game.personId === personId ? step(game) : NOT_FOUND), entriesFor);
 
-  /** The person left the game, or didn't come back in time. */
-  function abandon(game: Game): Game | Reply {
+  function endBy(type: "abandon" | "giveUp", game: Game): Game | Reply {
     if (game.state.phase === "ended") return rejected({ code: "game_ended" });
-    const ended = new Draft(game, now()).do("player", { type: "abandon" }).result;
+    const ended = new Draft(game, now()).do("player", { type }).result;
     // Without answers to check, the rival has nothing to do.
     return hasStarted(ended) ? wakeRival(ended, now()) : { ...ended, mismatches: [] };
   }
+  /** A draw: the person started something else, or didn't come back in time. */
+  const abandon = (game: Game) => endBy("abandon", game);
+  /** A loss. */
+  const giveUp = (game: Game) => endBy("giveUp", game);
 
   async function loadOwn(personId: string, id: string | null | undefined): Promise<Game | null> {
     const game = id ? await store.load(id) : null;
@@ -231,7 +234,7 @@ export function createGames(options: GamesOptions) {
     },
 
     /**
-     * Starts a game and returns its id. The unfinished one of this person ends as a loss. If it fails, the
+     * Starts a game and returns its id. The unfinished one of this person ends as a draw. If it fails, the
      * new one no longer counts anywhere.
      */
     async start(personId: string, newGame: NewGame): Promise<string> {
@@ -289,7 +292,11 @@ export function createGames(options: GamesOptions) {
         return wakeRival(new Draft(game, now()).act(action, attempt.state.phase === "ended").result, now());
       }),
 
-    leave: (personId: string, id: string) => changeOwn(personId, id, abandon),
+    /** Gives up. */
+    leave: (personId: string, id: string) => changeOwn(personId, id, giveUp),
+
+    /** The person has entered another place. */
+    abandon: (personId: string, id: string) => changeOwn(personId, id, abandon),
 
     /** When the AI has stopped: asks it again, or goes on with the simple rival, its character and its cards. */
     chooseRival: (personId: string, id: string, choice: "simple" | "tryAgain") =>

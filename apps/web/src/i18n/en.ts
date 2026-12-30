@@ -53,7 +53,7 @@ export const en = {
   },
   replace: {
     title: "Start a new game?",
-    text: "You have an unfinished game. If you start another one, you lose it.",
+    text: "You have an unfinished game. If you start another one, this one ends in a draw.",
     confirm: "Start another one",
     room: "You are in a room. If you go on, you leave it. If you are playing, you lose.",
   },
@@ -333,7 +333,7 @@ export const en = {
   },
   leave: {
     title: "Leave the game?",
-    text: "You can continue it within {{hours}} hours. After that, it counts as a loss.",
+    text: "You can continue it within {{hours}} hours. After that, it ends in a draw.",
     confirm: "Leave",
     stay: "Keep playing",
   },
@@ -411,7 +411,7 @@ export const en = {
     win: "You win",
     lose: "You lose",
     draw: "It's a draw",
-    /** After a report. Neither text says it, because who was reported reads them too. */
+    /** After a report. */
     over: "The game is over",
     rivalCharacter: "The rival's character",
     rivalCharacter_friend: "{{friend}}'s character",
@@ -444,21 +444,22 @@ export const en = {
       winGuess_friend: "You found {{friend}}'s character.",
       winSurrender: "The rival gave up.",
       winSurrender_friend: "{{friend}} gave up.",
-      winLeft: "The rival left the game.",
       winClaimed: "{{friend}} was away, and you claimed the win.",
       winIdle: "{{friend}} didn't play in time, so you claimed the win.",
       loseGuess: "The rival found your character first.",
       loseGuess_friend: "{{friend}} found your character first.",
       loseSurrender: "You gave up.",
-      loseLeft: "The game was left, so it counts as a loss.",
       loseClaimed: "You were away, and {{friend}} claimed the win.",
       loseIdle: "You didn't play in time, so {{friend}} claimed the win.",
       drawUnknownYou: "You answered \"I don't know\" {{times}} times.",
       drawUnknownRival: "The rival answered \"I don't know\" {{times}} times.",
       drawUnknownRival_friend: "{{friend}} answered \"I don't know\" {{times}} times.",
+      drawLeft: "The game was left unfinished.",
       drawNoCards: "The rival didn't lower any cards for {{turns}} of its turns in a row.",
       drawMessages: "The chat reached its limit of {{count}} messages.",
       reported: "It ended without a winner.",
+      /** For who was reported. Nobody has checked the report, so it doesn't say that they did something wrong. */
+      reportedYou: "{{friend}} reported you and left the game. We're sorry that it ended this way.",
     },
   },
 };

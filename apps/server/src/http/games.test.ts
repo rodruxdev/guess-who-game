@@ -321,7 +321,7 @@ describe("a person who enters another place", () => {
     expect(game?.summary?.result).toEqual({ winner: "player", reason: "surrender" });
   });
 
-  it.each(ways)("loses their game against the rival, for %s", async (_what, enter) => {
+  it.each(ways)("ends their game against the rival as a draw, for %s", async (_what, enter) => {
     const app = start();
     const first = await app.post(NEW);
     const cookie = cookieOf(first);
@@ -330,7 +330,7 @@ describe("a person who enters another place", () => {
 
     expect(await app.returnTo(cookie)).toEqual(response.json());
     const { gameId } = gamePlaceSchema.parse(first.json());
-    expect((await seen(app.games, app.idOf(cookie), gameId)).summary?.result).toEqual({ winner: "rival", reason: "abandoned" });
+    expect((await seen(app.games, app.idOf(cookie), gameId)).summary?.result).toEqual({ winner: null, reason: "abandoned" });
   });
 
   it("stays in the former one if the room is full or doesn't exist", async () => {

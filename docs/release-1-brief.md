@@ -62,7 +62,7 @@ Questions can be about how the character looks in the picture or about the story
 
 - **Win:** someone guesses correctly, the rival surrenders or gives up, or a player claims the win after the rival disconnects. In a friend game you can give up at any time.
 - **Draw, any game:** a player answers "I don't know" 10 times.
-- **Draw, AI games only:** the AI discards nobody for 3 of its turns in a row, or the message limit is reached.
+- **Draw, AI games only:** the AI discards nobody for 3 of its turns in a row, the message limit is reached, or you don't finish the game.
 - **No winner:** a player leaves and reports the rival.
 - At the end, both characters and the full question history are shown. In AI games, answers that didn't match your character are marked.
 
@@ -74,7 +74,7 @@ Questions can be about how the character looks in the picture or about the story
 | **Chat** | Possible abuse gets a [warning](#offensive-messages); links and spam blocked; off-topic allowed. Call mode has no chat. | Abuse and off-topic blocked |
 | **Chat language** | One per room, chosen by the creator and shown in the chat. Each player keeps their own UI language. | The player's language |
 | **Names** | Optional nickname, "Guest" without one | Not applicable |
-| **Leaving** | Giving up is a loss. If the connection is lost, see default 6. | Resume within 24 hours, then it counts as a loss. The game uses one of the 3 daily games from the start. |
+| **Leaving** | Giving up is a loss. If the connection is lost, see default 6. | Giving up is a loss. You can resume within 24 hours. After that, or if you start something else, it is a draw. The game uses one of the 3 daily games from the start. |
 | **Pace** | Room creator picks no timer, 1, 2 or 5 minutes per turn | No timer |
 | **Difficulty** | Not applicable | One level in the MVP; more after testing |
 
@@ -84,7 +84,7 @@ OpenAI's moderation checks the messages between friends. We don't mute or ban an
 
 1. If a message may be offensive, the person who wrote it sees a warning and can edit it or send it anyway.
 2. If they send it, the rival sees an alert with the message and the option to leave and report.
-3. Leaving with a report ends the game without a winner.
+3. Leaving with a report ends the game without a winner. The rival reads who reported them and that we are sorry, but not the reason.
 
 ## The simple rival
 

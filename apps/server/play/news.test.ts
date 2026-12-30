@@ -127,11 +127,22 @@ it("tells the cards of the simple rival, who won and both characters", () => {
 it.each([
   ["rival", "surrender", "The game has ended. Ana won! You gave up."],
   ["player", "claimed", "The game has ended. You won! Ana stopped playing."],
-  ["none", "reported", "The game has ended, and nobody won. One of you reported the other."],
+  ["none", "abandoned", "The game has ended, and nobody won. You didn't finish it."],
 ] as const)("tells why the game ended: %s, %s", (winner, reason, line) => {
   const ended: ChatMessage = { id: "m1", role: "system", key: "event.ended", params: { winner, reason } };
   const [, lines] = tell(GAME, gameOf(started()), gameOf(started(), { version: 2, messages: [ended] }));
   expect(lines).toEqual([line]);
+});
+
+it.each([
+  ["rival", "Ana reported you and left the game. We're sorry that it ended this way."],
+  ["player", "You reported Ana."],
+] as const)("tells who reported: %s", (side, why) => {
+  const params = { winner: "none", reason: "reported" } as const;
+  const ended: ChatMessage = { id: "m1", role: "system", key: "event.ended", params };
+  const reported = gameOf(play(started(), [side, { type: "report" }]), { version: 2, messages: [ended] });
+  const [, lines] = tell(GAME, gameOf(started()), reported);
+  expect(lines?.[0]).toBe(`The game has ended, and nobody won. ${why}`);
 });
 
 it("ignores a message that is late, or about another place", () => {

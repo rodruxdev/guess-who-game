@@ -280,7 +280,9 @@ The screen doesn't change between both, so the end of the game isn't seen on the
 
 **After the end**, "Report Ana" is on the final screen (`app/Rematch.tsx`), so nobody avoids a report by giving up first. The result stays the same. When somebody else joins, the button goes away, because the server no longer has that game.
 
-**Nobody is told about a report.** Both final screens only say that the game is over, without a winner. The page of who reported remembers it while it is open, and shows "Reported" instead of the button.
+**Who was reported reads it** on the final screen: their friend reported them and left the game, and we are sorry that it ended this way. The text doesn't say that they did something wrong, because nobody has checked the report. It never tells the reason, or that we can read their messages. `result.reportedBy` says which side did it, so the right person reads it, also after a reload. Who reported only reads that the game ended without a winner.
+
+**A report after the end is silent.** It doesn't end the game, so nothing changes for the other person, and nobody tells them. The page of who reported remembers it while it is open, and shows "Reported" instead of the button.
 
 ## What happens when you ask a question
 
@@ -376,9 +378,9 @@ All of this is the same for a room, except the rival's turn.
 
 **Pending work** is what a server has to do later, such as the rival's turn or the end of the 24 hours. It is a list in Redis: what to do, in which game and when. Every second, each server takes what is due, and nobody else gets that work for 25 seconds. The rival has 20 seconds at most, so this is enough. If the server dies, another one takes the work afterwards. When two servers do the same work anyway, the check of the version drops the second result. Rooms have a list of their own, with 10 seconds, because nothing there waits for a rival.
 
-**The end of a game.** Starting another game ends the unfinished one as a loss, and so do 24 hours without an action. Redis deletes a game 1 hour after its end, which is enough for a rematch or a last look. If no server ended it, Redis deletes it 10 minutes after those 24 hours.
+**The end of a game.** An unfinished game is a draw: after 24 hours without an action, or when the person starts another game or enters a room. The message `leave` gives up, which is a loss. Somebody who is losing can avoid it by starting another game, and we accept that, because the totals are only for themselves. Redis deletes a game 1 hour after its end, which is enough for a rematch or a last look. If no server ended it, Redis deletes it 10 minutes after those 24 hours.
 
-A game where the person hasn't chosen a character ends after only 30 minutes, because anybody can create many of them. It isn't kept as a finished game, and Redis deletes it 1 minute after its end.
+A game where the person hasn't chosen a character ends after only 30 minutes, because anybody can create many of them. It is also a draw, but it isn't kept as a finished game and no total counts it. Redis deletes it 1 minute after its end.
 
 **Another format.** During an update, the old and the new version of the server run at the same time. Each one only reads the games and rooms with its own number (`GAME_FORMAT` and `ROOM_FORMAT`). It leaves the others alone and answers as if they didn't exist, because the other version still needs them.
 
@@ -526,6 +528,16 @@ sequenceDiagram
 - **The total is never too low.** If the server dies in the middle, or Redis doesn't save the real cost, the whole reserve stays as spent.
 - **The total of today has the reserves too.** So for some seconds it can be higher than the real cost, and a new game can get `ai_budget_spent` a little early.
 - **If Redis doesn't answer**, the server doesn't call OpenAI, and the turn waits.
+
+**The log warns** when little is left (`games/reserves.ts`). Each line has the level `warn`, the spent dollars, the limit and the percentage, and nothing about people or games:
+
+| Line | When |
+|---|---|
+| "The AI money of today is almost gone" | The total crosses 80% of the budget. An [alert](#monitoring) also sends an email then. |
+| "The AI money of today is spent: no new games with the AI until tomorrow" | The total crosses the budget |
+| "The AI couldn't play: this try would go over the second limit of today" | A try is refused. Each server says it once, until a try fits again. |
+
+The script that reserves gives the new total. So the server whose reserve crosses a line knows it, and it is the only one that writes. A real cost is lower than its reserve, so the total can go down and cross the same line again on that day. With `AI_DAILY_USD=0` there is no AI, and none of these lines.
 
 One thing isn't counted: what Redis had, if it loses its data. The monthly limit of the project in OpenAI is the last protection.
 
@@ -766,7 +778,7 @@ Two more are only for links: `GET /api/auth/magic-link/verify` from the email, a
 | `act` | to the server | One player action, such as a question or a lowered card. With `sendAnyway`, a text that may be offensive is delivered. |
 | `start` | to the server | The admin starts the game |
 | `leave` | to the server | Gives up. When nobody is playing, leaves the room. |
-| `report` | to the server | Ends a game with a friend without a winner. After its end it also works, and changes nothing. Against the AI, reports one answer, and the game goes on. |
+| `report` | to the server | Ends a game with a friend without a winner, and both know who did it. After its end it also works, but nobody is told. Against the AI, reports one answer, and the game goes on. |
 | `rivalChoice` | to the server | When the AI has stopped: asks it again, or goes on with the simple rival |
 | `rematch` | to the server | Asks your friend for another game. When both ask, the room goes back to choosing. |
 | `game` | to the browser | Your complete view, the chat, the deadline and the state of the rival |

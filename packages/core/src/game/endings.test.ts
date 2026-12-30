@@ -97,10 +97,10 @@ describe("giving up against a person", () => {
 });
 
 describe("leaving with a report", () => {
-  it.each(stepsAgainstAPerson)("ends the game without a winner while %s", (_, at) => {
+  it.each(stepsAgainstAPerson)("ends the game without a winner while %s, and both know who did it", (_, at) => {
     for (const side of ["player", "rival"] as const) {
       const game = at().do(side, report);
-      const result = { winner: null, reason: "reported" };
+      const result = { winner: null, reason: "reported", reportedBy: side };
       expect(game.events).toEqual([{ type: "ended", result }]);
       expect(resultOf(game)).toEqual(result);
     }

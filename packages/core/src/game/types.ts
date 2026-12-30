@@ -74,6 +74,8 @@ export interface GameResult {
   /** null means that nobody won: a draw or a report. */
   readonly winner: Side | null;
   readonly reason: EndReason;
+  /** Only when the reason is "reported": the side that reported the other one and left. */
+  readonly reportedBy?: Side;
 }
 
 export interface SideState {
