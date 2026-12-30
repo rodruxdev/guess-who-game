@@ -155,7 +155,7 @@ In `apps/server/src`:
 | `records` | What is kept of a game that has ended, and of a report. It encrypts the reports, and takes everything to SQLite. It receives both databases as interfaces. `people.ts` tells an account from a guest by the id. | `entries.ts`, `recorder.ts` |
 | `data` | Everything about Redis and SQLite. The only folder that knows them. Games and rooms are saved in Redis in the same way, by `saved.ts`. SQLite has `tables.ts`, `accountTables.ts` and `archive.ts`. | `saved.ts`, `archive.ts` |
 | `sockets` | Socket.IO: who is connected here, which game or room they watch, and how much they send | `sockets.ts` |
-| `http` | The Fastify app: its routes, the limits of the requests, the format of the errors and the logs | `app.ts` |
+| `http` | The Fastify app: its routes, the limits of the requests and of the [AI games](#ai-games-of-each-person), the format of the errors and the logs | `app.ts` |
 | `ai` | Everything about OpenAI, and the only folder that knows it. It has the [rival](#ai-rival) and the check of offensive messages. | `openAiRival.ts`, `moderator.ts` |
 | `players` | Says [who is asking](#who-is-asking): a guest, or a person with an account. The only folder that knows Better Auth and sends emails. | `players.ts`, `accounts.ts` |
 | `monitoring` | Measures the other parts from outside, and sends it to Grafana. The only folder that knows OpenTelemetry. The [section below](#monitoring) explains it. | `numbers.ts`, `monitoring.ts` |
@@ -277,6 +277,7 @@ The request that creates the session also has the guest cookie. So the server kn
 - If the account already has a game or a room, it keeps its own. The one of the guest stays as if they had closed the page.
 - If the hand-over fails, the person is signed in anyway, and the log says it.
 - After signing out, the browser is the guest of before, without that game.
+- The AI games of the account are new ones, whatever the guest had used.
 
 **The name.** In a room, a person without a nickname has the name of their account. It gets the same check as a nickname. If it may be offensive or doesn't fit, they enter without a name.
 
@@ -293,6 +294,8 @@ stateDiagram-v2
 ```
 
 **When it has stopped**, only the person can start it again, with `rivalChoice`. Moving cards or connecting again doesn't. They can also do nothing and come back within 24 hours, which start again with their choice. After the end there is nothing to choose. So if the last check of the answers fails, the game stays without it.
+
+**A game where the AI stops is free**: it no longer counts as one of the [AI games of the person](#ai-games-of-each-person), whatever they choose then.
 
 **The simple rival takes over** with the same character and the same cards, until the end. It finds questions of the AI in the history, and it only understands the ones that it would write itself. For the others:
 
@@ -315,12 +318,46 @@ All the games together share a budget for each day, in UTC: `AI_DAILY_USD`. Ever
 | From the budget | No: `ai_budget_spent` | They go on |
 | From twice the budget | No | The AI stops at once, and the person chooses |
 
-The second limit is there because many games can start before any of them costs anything.
+The second limit is there because many games can start before any of them costs anything. Each person also has [a limit of games](#ai-games-of-each-person).
 
 - **Before** a new game and before each try, the server asks Redis how much was spent. Without an answer it doesn't call OpenAI, and the turn waits for Redis.
 - **After** each call, it adds the cost, rounded up. If OpenAI didn't say it, such as when the call was cut, it adds the most that the call could cost. If Redis doesn't save it, the server adds it with the next one.
 
 So what can go over the limit is what is running at that moment. Two things aren't counted: the calls of a server that dies before they end, and what Redis had if it loses its data. The monthly limit of the project in OpenAI is the last protection.
+
+### AI games of each person
+
+| Who | AI games |
+|---|---|
+| A guest | 1, and no more until they sign in |
+| All the guests of a [network](#limits) together | 5 each day |
+| A person with an account | 3 each day |
+
+A day is always a day in UTC. The simple rival has no limit.
+
+```mermaid
+sequenceDiagram
+  actor Ana
+  participant Server as server
+  participant Redis
+
+  Ana->>Server: POST /api/games, against the AI
+  Server->>Redis: does this request fit in the limits?
+  Server->>Redis: is there money for the AI today?
+  Server->>Redis: count one more game, if there is one left
+  Server->>Redis: save the new game, with the names of its counters
+  Server-->>Ana: the id of the game
+  Note over Server: later, the AI stops
+  Server->>Redis: save the game, now without those names
+  Server->>Redis: count one less in those counters
+```
+
+- **Counting** is one script in Redis. A game of a guest has two counters, their own and the one of their network, and it counts in both or in none. When two requests want the last game at the same moment, only one gets it. The other one gets `no_ai_games_left`, and the person stays where they were.
+- **Giving back** happens once, because only one server can save the version of the game without the names. It is also given back if the new game can't be saved. The name of a counter has its day, so a game of yesterday goes back to yesterday.
+- **If giving back fails**, the game goes on, but it stays counted. The log says it.
+- **Before starting**, `GET /api/me` says in `aiGamesLeft` how many are left. It is 0 if the server has no AI or no money for it. Asking doesn't count any, and the server decides again when a game starts.
+
+`http/aiGames.ts` has the numbers. A guest who deletes their cookies is somebody new, so only the limit of the network stops them. The counter of a guest lasts 30 days, as their cookie. But each new game renews the cookie and not the counter, so a guest who keeps playing gets one more after 30 days.
 
 ### Friend rooms
 
@@ -407,12 +444,13 @@ When Redis comes back after a failure, each server tells the rooms again who is 
 | Joins, because the code is all that protects a room | 20 in 10 minutes for a person, 60 for a network | `too_many_requests` |
 | Links to sign in, because each one sends an email | 5 in 10 minutes for a person, 20 for a network, 3 for an email address | `too_many_requests` |
 | Trips to Google or GitHub | 20 in 10 minutes for a person, 60 for a network | `too_many_requests` |
+| New games against the AI | [1 for a guest, 3 each day for an account](#ai-games-of-each-person), 5 each day for the guests of a network | `no_ai_games_left` |
 
 **The messages** are counted in the memory of each server (`sockets/rate.ts`). The limits of a person stay for 30 seconds after they leave, so connecting again doesn't reset them.
 
 **The requests** are counted in Redis (`http/limits.ts`), for all the servers together. Somebody without a cookie is a new person each time, so only the limit of the network stops them.
 
-**A network** is an IPv4 address, or the first half of an IPv6 one, because a home has all the addresses that start with it. Redis never has the address, only a hash of it made with a key, and only for 10 minutes. Nobody can find the address from it without the key, which comes from `REPORTS_KEY`. The email addresses of the links are kept in the same way.
+**A network** is an IPv4 address, or the first half of an IPv6 one, because a home has all the addresses that start with it. Redis never has the address, only a hash of it made with a key. It stays for 10 minutes, or for 2 days if a guest has played against the AI. The game of that guest has it too, in the name of its counter. Nobody can find the address from it without the key, which comes from `REPORTS_KEY`. The email addresses of the links are kept in the same way.
 
 **Behind a proxy**, the address of the person comes in the header `x-forwarded-for`, where anybody can also write a false one. Each proxy adds one address at the end. So `PROXIES` says how many proxies are ours, and the server only believes that many. With 0, it ignores the header.
 
@@ -427,6 +465,8 @@ When Redis comes back after a failure, each server tells the rooms again who is 
 | `server:<id>` | Nothing. It only says that this server is running. | 45 seconds after the last time that the server renewed it |
 | `outbox` | Finished games and reports that SQLite doesn't have yet | Each one when SQLite has it. It has no time limit. |
 | `ai:spent:<day>` | What the AI has cost that day | 3 days after the last call |
+| `limit:ai:day:<day>:<id>`, `limit:ai:trials:<day>:<hash>` | The [AI games](#ai-games-of-each-person) of an account that day, and the ones of all the guests of a network | 2 days after the first one |
+| `limit:ai:trial:<id>` | The AI game of a guest | 30 days after it |
 | `limit:<what>:person:<id>`, `limit:<what>:network:<hash>`, `limit:link:email:<hash>` | How many times they have entered, joined or signed in | 10 minutes after the first one |
 
 The announcements aren't there, because Redis doesn't keep them. There are three kinds: something changed, a room closed, and a person connected.
@@ -496,7 +536,7 @@ The exact data of each message is in [`packages/core/src/protocol`](../packages/
 | HTTP request | What it does |
 |---|---|
 | `GET /health` | Tells the hosting that the server and Redis work |
-| `GET /api/me` | Who you are, the game or room you can return to, the ways to sign in, and the totals of your account |
+| `GET /api/me` | Who you are, how many AI games you have left, the game or room you can return to, the ways to sign in, and the totals of your account |
 | `POST /api/games` | Starts a game against the AI or the simple rival. With the id of the previous game, the first turn alternates. |
 | `POST /api/rooms` | Creates a room: chat language, timer, call mode, nickname |
 | `POST /api/rooms/:code/join` | Joins a room with a nickname |
@@ -699,7 +739,7 @@ The 3D code loads after the first screen. Without WebGL, the same props go to a 
 | `apps/server/reports` | What `npm run reports` shows. |
 | `apps/server/test/store.test.ts` | What is saved in a real Redis, two servers that change the same game or room, and the limits and the budget of the AI that they share. |
 | `apps/server/test/games.test.ts` | Complete games against built servers as real processes, with real sockets. Servers stop or die in the rival's turn, connections drop, and Redis goes away. The games that end are in SQLite, also when one server can't open it. |
-| `apps/server/test/ai.test.ts` | Games against the AI, with a small fake OpenAI on the same computer: it fails three times and the simple rival goes on until the end, there is no budget, and an answer is reported. |
+| `apps/server/test/ai.test.ts` | Games against the AI, with a small fake OpenAI on the same computer: it fails three times and the simple rival goes on until the end, that game doesn't count, there is no budget, a guest has no more games, and an answer is reported. |
 | `apps/server/test/rooms.test.ts` | Two friends in two of those servers: a complete game, call mode, refusals, lost connections, rematches, an encrypted report and what time does. The test doesn't wait for minutes. It moves the times of the saved room back, and the servers do the rest. |
 | `apps/server/test/accounts.test.ts` | With a small email server on the same computer: a guest starts a game, signs in with the link that arrives, and goes on in another browser and another server. |
 | `apps/server/test/monitoring.test.ts` | Everything that a server sends to Grafana during complete games, and that nothing in it is private. Also a server that can't send it. |

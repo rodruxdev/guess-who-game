@@ -178,6 +178,7 @@ export function newGames({
     ai: null,
     budget: new MemoryBudget(),
     aiLimits: { newGames: 1_000_000_000, calls: 2_000_000_000 },
+    giveBack: () => Promise.resolve(),
     newReport: createAnswerReporter(REPORTS_KEY),
     ...parts,
     ...options,
@@ -212,9 +213,10 @@ export async function startedGame(
   personId: string,
   first: "player" | "rival",
   opponent: "ai" | "simple" = "simple",
+  countedIn?: readonly string[],
 ) {
   for (let tries = 0; tries < 50; tries++) {
-    const id = await games.start(personId, { language: "en", opponent });
+    const id = await games.start(personId, { language: "en", opponent, countedIn });
     if ((await seen(games, personId, id)).view.firstTurn !== first) continue;
     expect(await games.act(personId, id, { type: "choose", character: CAST[0]!.id })).toEqual({ ok: true });
     return id;

@@ -125,20 +125,55 @@ it("deletes the game and its person a little after 24 hours from the last action
 it("counts together what several servers let a person do, until the time of the first one ends", async () => {
   const [name, other] = [randomUUID(), randomUUID()];
   const key = `limit:${name}`;
-  const take = () => Promise.all(servers.map(({ redis }) => redis.limits.take(name, 3, 600)));
+  const take = () => Promise.all(servers.map(({ redis }) => redis.limits.take({ name, max: 3, seconds: 600 })));
 
   expect(await take()).toEqual([true, true]);
   expect(Number(await redisCli("TTL", key))).toBeGreaterThan(590);
   await redisCli("EXPIRE", key, "60");
   expect((await take()).toSorted()).toEqual([false, true]);
   expect(await take()).toEqual([false, false]);
-  expect(await one.redis.limits.take(other, 3, 600)).toBe(true);
+  expect(await one.redis.limits.take({ name: other, max: 3, seconds: 600 })).toBe(true);
 
   // It doesn't start again, however many are refused.
   expect(Number(await redisCli("TTL", key))).toBeLessThanOrEqual(60);
   await redisCli("PEXPIRE", key, "1");
   await until(async () => expect(await redisCli("EXISTS", key)).toBe("0"));
   expect(await take()).toEqual([true, true]);
+});
+
+it("counts in all the counters or in none, and only one server gets the last one, also after giving it back", async () => {
+  const names = [randomUUID(), randomUUID()] as const;
+  const counters = [
+    { name: names[0], max: 3, seconds: 600 },
+    { name: names[1], max: 2, seconds: 900 },
+  ];
+  const used = () => Promise.all(names.map((name) => two.redis.limits.used(name)));
+  const secondsLeft = async (name: string) => Number(await redisCli("TTL", `limit:${name}`));
+  const bothTake = () => Promise.all(servers.map(({ redis }) => redis.limits.take(...counters)));
+  expect(await used()).toEqual([0, 0]);
+  expect(await one.redis.limits.take(...counters)).toBe(true);
+
+  expect((await bothTake()).toSorted()).toEqual([false, true]);
+  expect(await used()).toEqual([2, 2]);
+
+  await one.redis.limits.giveBack(names);
+  expect(await used()).toEqual([1, 1]);
+  expect(await secondsLeft(names[0])).toBeGreaterThan(560);
+  expect(await secondsLeft(names[0])).toBeLessThanOrEqual(600);
+  expect(await secondsLeft(names[1])).toBeGreaterThan(860);
+  expect((await bothTake()).toSorted()).toEqual([false, true]);
+});
+
+it("gives nothing back to a counter that is empty or whose time is over", async () => {
+  const [empty, over] = [randomUUID(), randomUUID()];
+  await one.redis.limits.take({ name: empty, max: 1, seconds: 600 });
+
+  for (const { redis } of servers) await redis.limits.giveBack([empty, over]);
+
+  expect(await one.redis.limits.used(empty)).toBe(0);
+  expect(await redisCli("EXISTS", `limit:${over}`)).toBe("0");
+  expect(await one.redis.limits.take({ name: empty, max: 1, seconds: 600 })).toBe(true);
+  expect(await one.redis.limits.take({ name: empty, max: 1, seconds: 600 })).toBe(false);
 });
 
 it("adds together what the AI costs in several servers, by the day in UTC", async () => {

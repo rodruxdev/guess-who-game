@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { personOfAccount } from "../records";
 import { act, MemoryStore, newGames, seen, settled, startedGame } from "./testing";
 
@@ -29,6 +29,19 @@ it("gives the unfinished game to the account, and the guest has nothing left", a
   const character = (await store.load(id))!.state.sides.rival.secret!;
   expect(await games.act(ACCOUNT, id, { type: "guess", character })).toEqual(OK);
   expect(outbox).toMatchObject([{ id, accounts: [{ account: "ana", result: "win" }] }]);
+});
+
+it("doesn't use the AI game of the guest if the AI stops afterwards", async () => {
+  const giveBack = vi.fn(() => Promise.resolve());
+  // Without the AI, it stops at once.
+  const { games } = start({ ai: null, giveBack });
+  const id = await startedGame(games, GUEST, "player", "ai", ["ai:trial:guest"]);
+  await games.handOver(GUEST, ACCOUNT, free);
+
+  expect(await games.act(ACCOUNT, id, { type: "ask", text: "Is it female?" })).toEqual(OK);
+
+  expect((await settled(games, ACCOUNT, id)).rival).toEqual({ type: "ai", hasStopped: true });
+  await vi.waitFor(() => expect(giveBack.mock.calls).toEqual([[["ai:trial:guest"]]]));
 });
 
 it("doesn't lose the turn of a rival who is thinking", async () => {
