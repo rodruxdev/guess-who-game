@@ -99,7 +99,7 @@ it("saves a new game only if its person is still where they were", async () => {
   expect(await one.store.placeOf(ana)).toEqual({ type: "game", id: another.id });
 });
 
-it("deletes the game and its person a little after 24 hours from the last action", async () => {
+it("deletes the game and its person a little after 24 hours from the last action, or 1 hour after the end", async () => {
   const ana = randomUUID();
   const id = await startedGame(one.games, ana, "player");
   const keys = [`game:${id}`, `place:${ana}`];
@@ -112,6 +112,32 @@ it("deletes the game and its person a little after 24 hours from the last action
     expect(await hoursLeft(name)).toBeGreaterThan(24);
     expect(await hoursLeft(name)).toBeLessThan(24.2);
   }
+
+  expect(await one.games.leave(ana, id)).toEqual(OK);
+
+  for (const name of keys) {
+    expect(await hoursLeft(name)).toBeGreaterThan(0.9);
+    expect(await hoursLeft(name)).toBeLessThanOrEqual(1);
+  }
+});
+
+it("counts together what several servers let a person do, until the time of the first one ends", async () => {
+  const [name, other] = [randomUUID(), randomUUID()];
+  const key = `limit:${name}`;
+  const take = () => Promise.all(servers.map(({ redis }) => redis.limits.take(name, 3, 600)));
+
+  expect(await take()).toEqual([true, true]);
+  expect(Number(await redisCli("TTL", key))).toBeGreaterThan(590);
+  await redisCli("EXPIRE", key, "60");
+  expect((await take()).toSorted()).toEqual([false, true]);
+  expect(await take()).toEqual([false, false]);
+  expect(await one.redis.limits.take(other, 3, 600)).toBe(true);
+
+  // It doesn't start again, however many are refused.
+  expect(Number(await redisCli("TTL", key))).toBeLessThanOrEqual(60);
+  await redisCli("PEXPIRE", key, "1");
+  await until(async () => expect(await redisCli("EXISTS", key)).toBe("0"));
+  expect(await take()).toEqual([true, true]);
 });
 
 it("says that it hears the others again after losing only that connection", async () => {

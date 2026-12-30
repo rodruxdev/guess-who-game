@@ -4,7 +4,7 @@
 
 The server runs every game. It keeps both hidden characters, checks every action and sends each person only what they may see. The rules are the ones the frontend already uses.
 
-Already built, and described in [architecture.md](architecture.md#server): complete games against the simple rival, friend rooms with call mode and rematches, the sockets, Redis, guests, several servers at the same time, and finished games and reports in SQLite.
+Already built, and described in [architecture.md](architecture.md#server): complete games against the simple rival, friend rooms with call mode and rematches, the sockets, Redis, guests, several servers at the same time, finished games and reports in SQLite, the check of offensive messages and links, and the limits.
 
 The [brief](release-1-brief.md) says what the game does. The [task document](../odd/tasks/backend-mvp.md) says who builds each part and in what order.
 
@@ -43,10 +43,9 @@ graph TD
 
 | Folder | Its job |
 |---|---|
-| `moderation` | Checks a text before it is delivered |
 | `monitoring` | OpenTelemetry setup and the list of numbers we record |
 
-`games` also needs to play with the AI, which is built in `ai`. `players` needs the accounts and the limits, with their tables in `data`. As today, each folder receives interfaces (such as `Archive` and `Moderator`), and `main.ts` picks the real pieces.
+`games` also needs to play with the AI, which is built in `ai`. `players` needs the accounts and the AI games of each day, with their tables in `data`. As today, each folder receives interfaces (such as `Archive`), and `main.ts` picks the real pieces.
 
 ## Messages that are missing
 
@@ -62,15 +61,10 @@ The [others](architecture.md#messages) are built.
 
 ## Offensive messages
 
-Only in friend games with chat. OpenAI's moderation is free and checks each text, before the server loads the room.
+The server [does its part](architecture.md#offensive-messages-and-links). These screens are missing:
 
-1. A flagged message isn't delivered yet. The person who wrote it sees a warning and can edit it or send it anyway.
-2. If they send it, the friend receives it with an alert: it may be offensive, and they can leave and report.
-3. "Leave and report" ends the game without a winner and saves the report. This part is built.
-
-The server marks the message itself. A browser that skips the warning can't remove the alert. If OpenAI doesn't answer in time, the message is delivered without a mark.
-
-There is no mute and nobody is banned.
+1. The person who wrote a message that may be offensive sees a warning, and can edit it or send it anyway.
+2. If they send it, the friend sees an alert with it: it may be offensive, and they can leave and report.
 
 ## Data
 

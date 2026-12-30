@@ -98,7 +98,8 @@ function tokensOf(usage: unknown): Tokens | null {
 /** An error with a status is the answer of OpenAI, and the only one that is free for sure. */
 const statusOf = (error: unknown) => (error instanceof APIError ? (error.status as number | undefined) : undefined);
 
-function failureOf(error: unknown) {
+/** The code of an error of the library, without anything of its text. */
+export function failureOf(error: unknown) {
   if (error instanceof APIUserAbortError) return "aborted";
   if (error instanceof APIConnectionTimeoutError) return "timeout";
   const status = statusOf(error);
@@ -135,7 +136,7 @@ function readOrFail<T extends Reply>(response: Response, question: Question<T>):
   }
 }
 
-/** The only place that talks to OpenAI. */
+/** All that the rival asks goes through here. */
 export function connect({ apiKey, model, beforeCall, onCall, fetch }: ConnectionOptions) {
   const prices = pricesOf(model);
   // Its logs can have the texts of the game, and whoever uses the rival decides when to try again.

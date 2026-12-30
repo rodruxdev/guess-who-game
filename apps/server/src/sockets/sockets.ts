@@ -9,14 +9,19 @@ import {
 } from "@whox-that/core/protocol";
 import { Server, type Socket } from "socket.io";
 import type { z } from "zod";
-import type { Games, Place } from "../games";
+import { type Games, type Place, textOf } from "../games";
 import { isSameHost } from "../http";
 import type { Players } from "../players";
 import type { Rooms } from "../rooms";
 import type { Announcements, Arrival } from "./announcements";
+import { createPersonRates, createRate, type Rate } from "./rate";
 
 /** More than enough for any message. A bigger one cuts the connection. */
 const MAX_MESSAGE_BYTES = 16 * 1024;
+/** Of one connection. Lowering many cards at once fits in both. */
+const MAX_MESSAGES = 200;
+const MESSAGES_MS = 10_000;
+const MAX_WAITING = 50;
 
 export interface SocketsOptions {
   readonly server: HttpServer;
@@ -26,6 +31,8 @@ export interface SocketsOptions {
   readonly rooms: Rooms;
   readonly players: Players;
   readonly announcements: Announcements;
+  /** In milliseconds, to know how long ago a message arrived. */
+  readonly now: () => number;
   readonly log: { error(details: object, message: string): void };
 }
 
@@ -41,6 +48,10 @@ interface Connection {
   readonly countedIn: Set<string>;
   /** Its work, one piece after another, because the order of the actions matters. */
   answered: Promise<void>;
+  /** How many messages have no answer yet. */
+  waiting: number;
+  /** For each message that arrives. */
+  readonly fits: Rate;
 }
 
 const failed = (code: Exclude<Extract<Reply, { ok: false }>["error"]["code"], "rejected">): Reply => ({
@@ -48,6 +59,7 @@ const failed = (code: Exclude<Extract<Reply, { ok: false }>["error"]["code"], "r
   error: { code },
 });
 const notAvailable = () => failed("not_available");
+const tooMany = () => failed("too_many_messages");
 
 /** For two of them, always true in only one direction. */
 const isOlder = (one: Arrival, other: Arrival) =>
@@ -62,7 +74,8 @@ function parts(sent: readonly unknown[]) {
 
 /** Socket.IO on the same port as the app. It keeps who is connected here, and what they watch. */
 export function createSockets(options: SocketsOptions) {
-  const { server, serverId, games, rooms, players, announcements, log } = options;
+  const { server, serverId, games, rooms, players, announcements, now, log } = options;
+  const personRates = createPersonRates(now);
   const connections = new Set<Connection>();
   /** The closed ones, until their rooms know it. */
   const leaving = new Set<Connection>();
@@ -107,6 +120,7 @@ export function createSockets(options: SocketsOptions) {
   function forget(connection: Connection): void {
     if (!connections.delete(connection)) return;
     leaving.add(connection);
+    personRates.leave(connection.personId);
     // After the messages that arrived before, because one may be the `watch`.
     inOrder(connection, () => sayGoodbye(connection));
   }
@@ -178,8 +192,12 @@ export function createSockets(options: SocketsOptions) {
 
   function receive(connection: Connection): void {
     const { socket, personId } = connection;
+    const rates = personRates.enter(personId);
 
-    /** Checks each message with its schema, and answers it when the ones before are answered. */
+    /**
+     * Checks each message with its schema, and answers it when the ones before are answered. If there are too
+     * many, it says so at once.
+     */
     function on<Schema extends z.ZodType>(
       name: string,
       schema: Schema,
@@ -197,7 +215,12 @@ export function createSockets(options: SocketsOptions) {
       };
       (socket as Socket).on(name, (...sent: unknown[]) => {
         const { data, reply } = parts(sent);
-        inOrder(connection, async () => reply(await answer(data)));
+        if (connection.waiting === MAX_WAITING || !connection.fits()) return reply(tooMany());
+        connection.waiting++;
+        inOrder(connection, async () => {
+          reply(await answer(data));
+          connection.waiting--;
+        });
       });
     }
 
@@ -216,6 +239,15 @@ export function createSockets(options: SocketsOptions) {
       return reply;
     }
 
+    async function actInRoom(code: string, { action, sendAnyway }: z.output<typeof toServerSchemas.act>): Promise<Reply> {
+      if (action.type === "guess") {
+        // With turns, each wrong guess already costs one.
+        const isCall = (await rooms.messagesFor(personId, code))?.room.settings.callMode;
+        if (isCall && !rates.guess()) return tooMany();
+      }
+      return rooms.act(personId, code, action, sendAnyway);
+    }
+
     on("watch", toServerSchemas.watch, async (sent) => {
       const isGame = "gameId" in sent;
       const reply = await (isGame ? games.watch(personId, sent.gameId) : watchRoom(connection, sent.roomCode));
@@ -226,12 +258,13 @@ export function createSockets(options: SocketsOptions) {
       await stopCounting(connection);
       return isThere ? reply : failed(isGame ? "game_not_found" : "room_not_found");
     });
-    on("act", toServerSchemas.act, ({ action }) =>
-      inPlace(
-        (id) => games.act(personId, id, action),
-        (code) => rooms.act(personId, code, action),
-      ),
-    );
+    on("act", toServerSchemas.act, (sent) => {
+      if (textOf(sent.action) !== null && !rates.text()) return tooMany();
+      return inPlace(
+        (id) => games.act(personId, id, sent.action),
+        (code) => actInRoom(code, sent),
+      );
+    });
     on("leave", toServerSchemas.leave, () => inPlace((id) => games.leave(personId, id), leaveRoom));
     for (const name of ["start", "rematch"] as const) {
       on(name, toServerSchemas[name], () => inPlace(notAvailable, (code) => rooms[name](personId, code)));
@@ -243,7 +276,8 @@ export function createSockets(options: SocketsOptions) {
     // For the AI, which doesn't play yet.
     on("rivalChoice", toServerSchemas.rivalChoice, () => inPlace(notAvailable, notAvailable));
     (socket as Socket).onAny((name: string, ...sent: unknown[]) => {
-      if (!Object.hasOwn(toServerSchemas, name)) parts(sent).reply(failed("invalid_request"));
+      if (Object.hasOwn(toServerSchemas, name)) return;
+      parts(sent).reply(connection.fits() ? failed("invalid_request") : tooMany());
     });
   }
 
@@ -257,6 +291,8 @@ export function createSockets(options: SocketsOptions) {
       place: null,
       countedIn: new Set(),
       answered: Promise.resolve(),
+      waiting: 0,
+      fits: createRate(MAX_MESSAGES, MESSAGES_MS, now),
     };
     connections.add(connection);
     socket.on("disconnect", () => forget(connection));

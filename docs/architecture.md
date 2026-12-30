@@ -154,8 +154,9 @@ In `apps/server/src`:
 | `rooms` | Runs a friend room and its game. `room.ts` has the rules of a room, as functions that only turn one room into the next one. `rooms.ts` loads it, applies them and saves it. | `room.ts` |
 | `records` | What is kept of a game that has ended, and of a report. It encrypts the reports, and takes everything to SQLite. It receives both databases as interfaces. | `entries.ts`, `recorder.ts` |
 | `data` | Everything about Redis and SQLite. The only folder that knows them. Games and rooms are saved in Redis in the same way, by `saved.ts`. SQLite has `tables.ts` and `archive.ts`. | `saved.ts`, `archive.ts` |
-| `sockets` | Socket.IO: who is connected here, and which game or room they watch | `sockets.ts` |
-| `http` | The Fastify app: its routes, the format of the errors and the logs | `app.ts` |
+| `sockets` | Socket.IO: who is connected here, which game or room they watch, and how much they send | `sockets.ts` |
+| `http` | The Fastify app: its routes, the limits of the requests, the format of the errors and the logs | `app.ts` |
+| `ai` | Everything about OpenAI, and the only folder that knows it. The server uses `moderator.ts`, and not yet the [rival](#ai-rival). | `moderator.ts` |
 | `players` | Says who is asking. For now, everyone is a guest. | `guests.ts` |
 | `main.ts` | Puts the pieces together and listens. It is the only file that picks the real ones. | |
 | `config.ts` | Checks the variables of the environment. If one is wrong, the server doesn't start and says its name, never its value. | |
@@ -202,7 +203,7 @@ All of this is the same for a room, except the rival's turn.
 
 **Pending work** is what a server has to do later, such as the rival's turn or the end of the 24 hours. It is a list in Redis: what to do, in which game and when. Every second, each server takes what is due, and nobody else gets that work for 25 seconds. The rival has 20 seconds at most, so this is enough. If the server dies, another one takes the work afterwards. When two servers do the same work anyway, the check of the version drops the second result. Rooms have a list of their own, with 10 seconds, because nothing there waits for a rival.
 
-**The end of a game.** Starting another game ends the unfinished one as a loss, and so do 24 hours without an action. Redis deletes a game 10 minutes after those 24 hours, so who is still there can see the end.
+**The end of a game.** Starting another game ends the unfinished one as a loss, and so do 24 hours without an action. Redis deletes a game 1 hour after its end, which is enough for a rematch or a last look. If no server ended it, Redis deletes it 10 minutes after those 24 hours.
 
 **Another format.** During an update, the old and the new version of the server run at the same time. Each one only reads the games and rooms with its own number (`GAME_FORMAT` and `ROOM_FORMAT`). It leaves the others alone and answers as if they didn't exist, because the other version still needs them.
 
@@ -245,6 +246,40 @@ Every change calls `settle` before its own step. So when the time of a step is o
 
 **Enter first, leave later.** Each person is in one game or one room. Who creates or joins a room enters it, and only then leaves the place where they were. So a wrong code or a full room changes nothing, and their game goes on.
 
+### Offensive messages and links
+
+Only for the texts and the nicknames of friends. The chat with the simple rival has nobody to protect.
+
+```mermaid
+sequenceDiagram
+  actor Ana
+  participant Server as server
+  participant OpenAI
+  actor Ben
+
+  Ana->>Server: act (ask, a rude question)
+  Note over Server: has it a link?
+  Server->>OpenAI: may this be offensive?
+  OpenAI-->>Server: yes
+  Server-->>Ana: may_be_offensive, and nothing is saved
+  Note over Ana: a warning: edit it, or send it anyway
+  Ana->>Server: the same, with sendAnyway
+  Server->>OpenAI: may this be offensive?
+  OpenAI-->>Server: yes
+  Server-->>Ana: accepted
+  Server->>Ben: game, where the text has the mark may_be_offensive
+```
+
+**The server decides the mark.** It asks OpenAI each time, so a browser that sends `sendAnyway` from the start gets the mark too.
+
+**Before loading the room.** OpenAI can take up to 2 seconds. Meanwhile the next messages of that connection wait, so their order stays the same, and nobody else waits.
+
+**When OpenAI fails** or takes longer, the text is delivered without a mark, because a chat must not stop for this. The log has the code of the failure once, until it works again, and never the text. A server without `OPENAI_API_KEY` checks nothing, and says so in the log when it starts.
+
+**Links** (`rooms/links.ts`) are always refused, without asking OpenAI: `http://`, `www.`, an address with a path such as `t.me/abc`, and one without a path only if it has a common ending, such as `.com`. People often forget the space after a dot, so "She is old.Is he bald?" isn't a link.
+
+**A nickname** that may be offensive or has a link is refused before the person enters the room.
+
 ### Who is connected
 
 A room has to know who is connected: the friend sees it, and the times above depend on it. For each person it saves the name of one connection, with the id of the server and the id of the socket. A new connection replaces the name. When an old one closes, its name is no longer there and nothing changes. So a page can be loaded again, or opened in another server, in any order.
@@ -253,16 +288,36 @@ When a connection closes, its server tells the room at once, also when the serve
 
 When Redis comes back after a failure, each server tells the rooms again who is connected. If a game or a room was lost with Redis, its people get `closed` with the reason `lost`, and their connection stays for the next game.
 
+### Limits
+
+| What | At most | The error |
+|---|---|---|
+| Texts of a person | 10 in 10 seconds | `too_many_messages` |
+| Guesses of a person in call mode, so nobody tries the 24 cards. With turns, a wrong guess already costs the turn. | 3 in 30 seconds | `too_many_messages` |
+| All the messages of a connection | 200 in 10 seconds | `too_many_messages` |
+| Messages of a connection that wait for their turn | 50 | `too_many_messages` |
+| New games, new rooms and joins, because they fill the memory of Redis | 30 in 10 minutes for a person, 120 for a network | `too_many_requests` |
+| Joins, because the code is all that protects a room | 20 in 10 minutes for a person, 60 for a network | `too_many_requests` |
+
+**The messages** are counted in the memory of each server (`sockets/rate.ts`). The limits of a person stay for 30 seconds after they leave, so connecting again doesn't reset them.
+
+**The requests** are counted in Redis (`http/limits.ts`), for all the servers together. Somebody without a cookie is a new person each time, so only the limit of the network stops them.
+
+**A network** is an IPv4 address, or the first half of an IPv6 one, because a home has all the addresses that start with it. Redis never has the address, only a hash of it made with a key, and only for 10 minutes. Nobody can find the address from it without the key, which comes from `REPORTS_KEY`.
+
+**Behind a proxy**, the address of the person comes in the header `x-forwarded-for`, where anybody can also write a false one. Each proxy adds one address at the end. So `PROXIES` says how many proxies are ours, and the server only believes that many. With 0, it ignores the header.
+
 ### What Redis has
 
 | Key | What it has | When it goes away |
 |---|---|---|
-| `game:<id>` | The version and a game against the rival | 24 hours and 10 minutes after the last action |
+| `game:<id>` | The version and a game against the rival | 1 hour after its end, or 24 hours and 10 minutes after the last action |
 | `room:<code>` | The version and a room with its game | When the room closes, or 24 hours after the last change if no server is there to close it |
 | `place:<id>` | The last game or room where this person entered. The id is the hash of their cookie. | With that game or room. If they left the room, up to 24 hours later. |
 | `work:game`, `work:room` | The pending work, in order of time | Each item when it is done, or when its game or room is gone |
 | `server:<id>` | Nothing. It only says that this server is running. | 45 seconds after the last time that the server renewed it |
 | `outbox` | Finished games and reports that SQLite doesn't have yet | Each one when SQLite has it. It has no time limit. |
+| `limit:<what>:person:<id>`, `limit:<what>:network:<hash>` | How many times they have entered or joined | 10 minutes after the first one |
 
 The announcements aren't there, because Redis doesn't keep them. There are three kinds: something changed, a room closed, and a person connected.
 
@@ -319,7 +374,7 @@ The exact data of each message is in [`packages/core/src/protocol`](../packages/
 | Socket message | Direction | What it does |
 |---|---|---|
 | `watch` | to the server | Enters your game or room, and receives everything again after a reconnection |
-| `act` | to the server | One player action, such as a question or a lowered card |
+| `act` | to the server | One player action, such as a question or a lowered card. With `sendAnyway`, a text that may be offensive is delivered. |
 | `start` | to the server | The admin starts the game |
 | `leave` | to the server | Gives up. When nobody is playing, leaves the room. |
 | `report` | to the server | Ends a game with a friend without a winner |
@@ -353,7 +408,7 @@ It exits with 1 only if something fails or takes more than 10 seconds.
 
 ## AI rival
 
-`apps/server/src/ai` has `createOpenAiRival`, a `Rival` that thinks with OpenAI. The server doesn't use it yet. Only this folder can import `openai`, and lint enforces it.
+`apps/server/src/ai` has `createOpenAiRival`, a `Rival` that thinks with OpenAI. The server doesn't use it yet. Only this folder can import `openai`, and lint enforces it. It also has the check of [offensive messages](#offensive-messages-and-links), in `moderator.ts`.
 
 | File | Its job |
 |---|---|
@@ -361,7 +416,7 @@ It exits with 1 only if something fails or takes more than 10 seconds.
 | `prompts.ts` | All the text that tells the model what to do, with its version |
 | `history.ts` | What each job receives of the game |
 | `replies.ts` | The schemas that the model must follow |
-| `openAi.ts` | Sends the request, and turns its result into numbers and codes |
+| `openAi.ts` | Sends the requests of the rival, and turns their results into numbers and codes |
 | `prices.ts` | The price of each model. A model without a price can't be used. |
 
 **What each job receives.** The two jobs have separate prompts:
@@ -439,10 +494,10 @@ The 3D code loads after the first screen. Without WebGL, the same props go to a 
 | `apps/web/src/app/*.test.tsx` | The screens and dialogs, with the flat board. |
 | `apps/server/src` | How the server runs a game and a room, with a store in memory and a clock that the test moves. Also the routes, the sockets, the cookie, the logs, the records and stopping. Without Redis, but with a real SQLite in a temporary folder. |
 | `apps/server/reports` | What `npm run reports` shows. |
-| `apps/server/test/store.test.ts` | What is saved in a real Redis, and two servers that change the same game or room. |
+| `apps/server/test/store.test.ts` | What is saved in a real Redis, two servers that change the same game or room, and the limits that they share. |
 | `apps/server/test/games.test.ts` | Complete games against built servers as real processes, with real sockets. Servers stop or die in the rival's turn, connections drop, and Redis goes away. The games that end are in SQLite, also when one server can't open it. |
 | `apps/server/test/rooms.test.ts` | Two friends in two of those servers: a complete game, call mode, refusals, lost connections, rematches, an encrypted report and what time does. The test doesn't wait for minutes. It moves the times of the saved room back, and the servers do the rest. |
 | `apps/server/test/server.test.ts` | How the process starts and ends, and a Redis that stops, hangs and returns. |
 | `apps/web/e2e` | Three tests in a real browser, with the built game, the 3D board and the real rival: a turn with the mouse, a phone with reload and a second tab, and a whole game with the keyboard. They also check accessibility. |
 
-The games and rooms in `apps/server/test` have a last check that is the same for all their tests. Everything that a person received must follow the schemas and, before the end, not have the character of the other side. The logs of every server, also of one that died, must not have a text, a name, a room code or a cookie.
+The games and rooms in `apps/server/test` have a last check that is the same for all their tests. Everything that a person received must follow the schemas and, before the end, not have the character of the other side. The logs of every server, also of one that died, must not have a text, a name, a room code, a cookie or the address of a person.

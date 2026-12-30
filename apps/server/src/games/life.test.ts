@@ -84,6 +84,19 @@ describe("leaving", () => {
   });
 });
 
+it("a game that has ended is deleted 1 hour later", async () => {
+  const { games } = newGames();
+  const id = await startedGame(games, ANA, "player");
+  expect(await games.leave(ANA, id)).toEqual(OK);
+  await settled(games, ANA, id);
+
+  await vi.advanceTimersByTimeAsync(HOUR - 1_000);
+  expect((await seen(games, ANA, id)).view.phase).toBe("ended");
+
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(await games.messageFor(ANA, id)).toBeNull();
+});
+
 describe("24 hours without an action", () => {
   it("are a loss, and then the game is deleted", async () => {
     const { games } = newGames();

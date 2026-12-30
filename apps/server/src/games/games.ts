@@ -25,8 +25,10 @@ import type { GameStore, GameWork, Plan, Work } from "./store";
 
 /** Later than this without an action, the person loses. */
 const RESUME_MS = RESUME_HOURS * 60 * 60_000;
-/** Then the game stays a little more, so that a person who is still there sees the end. */
-const LAST_LOOK_MS = 10 * 60_000;
+/** More time for a server to end it. If none does, Redis deletes it. */
+const LATE_MS = 10 * 60_000;
+/** After its end, a game stays for a rematch or a last look. */
+const ENDED_MS = 60 * 60_000;
 
 /** How many times a change starts again because another one came first. */
 const MAX_TRIES = 5;
@@ -61,9 +63,10 @@ export function createGames({ store, rival, cards, now, random, deliver, log }: 
 
   /** `previous` is null for a new game. */
   function planFor(game: Game, previous: Game | null): Plan<GameWork> {
+    const hasEnded = game.state.phase === "ended";
     const endsAt = game.lastActionAt + RESUME_MS;
-    const end = game.state.phase === "ended" ? null : endsAt;
-    const deleteAt = endsAt + LAST_LOOK_MS;
+    const end = hasEnded ? null : endsAt;
+    const deleteAt = hasEnded ? now() + ENDED_MS : endsAt + LATE_MS;
     // While the rival thinks, its work may belong to another server.
     if (game.rivalSince === (previous?.rivalSince ?? null)) return { deleteAt, work: { end } };
     // This server starts it now.

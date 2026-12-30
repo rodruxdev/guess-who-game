@@ -60,6 +60,18 @@ export const breaks = () =>
     }),
     { headers: { "content-type": "application/json" } },
   );
+/** The answer starts and never ends. */
+export const neverEnds = () =>
+  new Response(new ReadableStream({ start: (body) => body.enqueue(new TextEncoder().encode('{"results":[')) }), {
+    headers: { "content-type": "application/json" },
+  });
+/** The answer of the moderation, with a part of what it says about each category. */
+export const moderates = (flagged: boolean) =>
+  json(200, {
+    id: "modr-1",
+    model: "omni-moderation-latest",
+    results: [{ flagged, categories: { harassment: flagged }, category_scores: { harassment: 0.5 } }],
+  });
 export const fails = (status: number, message: string) =>
   json(status, { error: { message, type: "error", code: null } });
 /** Never answers. Like the real `fetch`, it stops when the caller does. */

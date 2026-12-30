@@ -35,6 +35,8 @@ services:
       DATABASE_URL: file:/data/whox-that.db
       # The one of scripts/development.js. It isn't secret: a server on the internet needs its own.
       REPORTS_KEY: bm90LXNlY3JldC1vbmx5LWZvci1kZXZlbG9wbWVudCE=
+      # Without one, nobody checks if a message is offensive. Docker also looks for it in the file .env.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     volumes:
       - data:/data
     ports:

@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { otherSide, type PlayerAction, type Side } from "@whox-that/core/game";
 import type { Reply } from "@whox-that/core/protocol";
-import { type Cards, finishedGame, type Log, lookForWork, type Plan, type Work } from "../games";
+import { type Cards, finishedGame, type Log, lookForWork, type Plan, textOf, type Work } from "../games";
 import type { Entry, Recorder, Report, Reporter, ReportReason } from "../records";
+import { hasLink } from "./links";
 import { messagesOf, type RoomMessages } from "./messages";
 import {
   act,
@@ -41,6 +42,8 @@ export interface RoomsOptions {
   /** Numbers in [0, 1). */
   readonly random: () => number;
   readonly newCode: () => string;
+  /** It doesn't fail. If it can't check a text, it says no. */
+  readonly mayBeOffensive: (text: string) => Promise<boolean>;
   /** The ones of these servers that are still running. */
   readonly aliveAmong: (servers: readonly string[]) => Promise<ReadonlySet<string>>;
   /** Receives the games that have ended and the reports, already saved in the outbox. */
@@ -75,7 +78,7 @@ const finishedIn = (before: Room, after: Room, at: number) =>
 
 /** Runs the friend rooms and their games. Who asks has already been recognized. */
 export function createRooms(options: RoomsOptions) {
-  const { store, cards, now, random, newCode, aliveAmong, deliver, newReport, log } = options;
+  const { store, cards, now, random, newCode, mayBeOffensive, aliveAmong, deliver, newReport, log } = options;
   const stopping = new AbortController();
   let looking = Promise.resolve();
 
@@ -177,6 +180,11 @@ export function createRooms(options: RoomsOptions) {
       await looking;
     },
 
+    /** Ask it before `create` and `join`. Null is a person without a nickname. */
+    async canBeCalled(nickname: string | null): Promise<boolean> {
+      return nickname === null || (!hasLink(nickname) && !(await mayBeOffensive(nickname)));
+    },
+
     /** Creates a room and returns its code. The person is still in their former place. */
     async create(personId: string, { nickname, ...settings }: NewRoom): Promise<string> {
       for (let tries = 0; tries < MAX_TRIES; tries++) {
@@ -217,8 +225,17 @@ export function createRooms(options: RoomsOptions) {
     connectionClosed: (personId: string, code: string, connection: string) =>
       changeOwn(personId, code, (room, side, at) => disconnect(room, side, connection, at)),
 
-    act: (personId: string, code: string, action: PlayerAction) =>
-      changeOwn(personId, code, (room, side, at) => act(room, side, action, at)),
+    /**
+     * Its text is checked once, before loading the room, because that can take 2 seconds. With `sendAnyway`,
+     * a text that may be offensive is delivered with a mark.
+     */
+    async act(personId: string, code: string, action: PlayerAction, sendAnyway = false): Promise<Reply> {
+      const text = textOf(action);
+      if (text !== null && hasLink(text)) return refusal("link_not_allowed");
+      const isMarked = text !== null && (await mayBeOffensive(text));
+      if (isMarked && !sendAnyway) return refusal("may_be_offensive");
+      return changeOwn(personId, code, (room, side, at) => act(room, side, action, isMarked, at));
+    },
 
     start: (personId: string, code: string) => changeOwn(personId, code, start),
 

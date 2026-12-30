@@ -13,14 +13,19 @@ interface AppOptions {
   logLevel: string;
   /** Where the logs go. By default, the standard output. */
   logTo?: { write(line: string): void };
+  /** How many proxies of ours are in front. Each one adds an address to `x-forwarded-for`. */
+  proxies?: number;
   parts: Parts;
 }
 
-export function createApp({ logLevel, logTo, parts }: AppOptions) {
+export function createApp({ logLevel, logTo, proxies = 0, parts }: AppOptions) {
   const app = fastify({
     logger: { level: logLevel, serializers, stream: logTo },
     logController: new PrivateLogs(),
     bodyLimit: MAX_BODY_BYTES,
+    // From the connection itself back to the first address of the header. Anybody can write more of them there,
+    // but only before the ones of our proxies. With a number, Fastify would trust none.
+    trustProxy: (_address, position) => position < proxies,
     // For an address that can't be read, which never reaches the error handler.
     frameworkErrors: (error, request, reply) => void answerError(error, request, reply),
   });
