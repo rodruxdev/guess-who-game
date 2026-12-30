@@ -3,6 +3,7 @@ import type { Rival, RivalFailure } from "@whox-that/core/rival";
 import { addCalls, type AiBudget, type AiLimits, hasNamed, type NewAi, openAi } from "./ai";
 import { type Game, stopRival } from "./game";
 import type { Log } from "./log";
+import { createReserves } from "./reserves";
 import { applyPlay, askNext } from "./rivalTurn";
 import type { GameStore, GameWork, Work } from "./store";
 import { wait } from "./wait";
@@ -37,6 +38,7 @@ type Player = Pick<ReturnType<typeof openAi>, "rival" | "end">;
 export function createRivalWork(options: RivalWorkOptions) {
   const { rival: simple, ai, budget, aiLimits, store, now, log, change } = options;
   const thinking = new Map<string, { since: number; stop: () => void; done: Promise<void> }>();
+  const reserve = createReserves(budget, aiLimits, log);
   let isStopping = false;
 
   const giveBack = (work: Work<GameWork>) =>
@@ -47,7 +49,7 @@ export function createRivalWork(options: RivalWorkOptions) {
   /** For the next try. Null if this server has no AI, such as when another one started the game. */
   function playerFor({ rival }: Game): Player | null {
     if (rival.type === "simple") return { rival: simple, end: () => Promise.resolve({ calls: [], hadMoney: true }) };
-    return ai && openAi(ai, budget, aiLimits.calls, log);
+    return ai && openAi(ai, reserve, log);
   }
 
   /** The AI can't play today. */

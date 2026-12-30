@@ -227,11 +227,14 @@ it("reserves money for the AI in several servers without going over the limit, b
   // 20 tries at the same moment, and there is money for 3.
   const reserves = await Promise.all(Array.from({ length: 20 }, (_, index) => budgets[index % 2]!.reserve(30, 100)));
 
-  const got = reserves.filter((reserve) => reserve !== null);
+  const got = reserves.flatMap(({ reserve }) => reserve ?? []);
   expect(got).toHaveLength(3);
+  // Each one learns the total with its own reserve, and the refused ones the total as it is.
+  expect(reserves.flatMap(({ total, reserve }) => (reserve ? total : [])).sort()).toEqual([30, 60, 90]);
+  expect(new Set(reserves.flatMap(({ total, reserve }) => (reserve ? [] : total)))).toEqual(new Set([90]));
   expect(await Promise.all(budgets.map((budget) => budget.spent()))).toEqual([90, 90]);
-  expect(await second.reserve(11, 100)).toBeNull();
-  expect(await second.reserve(10, 100)).not.toBeNull();
+  expect(await second.reserve(11, 100)).toEqual({ total: 90, reserve: null });
+  expect(await second.reserve(10, 100)).toMatchObject({ total: 100, reserve: {} });
   expect(Number(await redisCli("TTL", key))).toBeGreaterThan(2 * 24 * 60 * 60);
 
   // The tries end on the next day, with a small cost, none, and more than expected.
@@ -244,10 +247,10 @@ it("reserves money for the AI in several servers without going over the limit, b
 
 it("adds the whole cost of a try whose reserve was lost with Redis", async () => {
   const budget = one.redis.budget(() => Date.UTC(2001, 0, 4));
-  const reserve = (await budget.reserve(30, 100))!;
+  const { reserve } = await budget.reserve(30, 100);
   await redisCli("DEL", "ai:spent:2001-01-04");
 
-  await reserve.settle(5);
+  await reserve!.settle(5);
 
   expect(await budget.spent()).toBe(5);
   expect(Number(await redisCli("TTL", "ai:spent:2001-01-04"))).toBeGreaterThan(0);
@@ -259,10 +262,10 @@ it("knows nothing of the money without Redis, and what it couldn't settle stays 
   redis.connect(log);
   await until(() => redis.ping());
   const budget = redis.budget(() => Date.UTC(2001, 0, 3));
-  const reserve = (await budget.reserve(30, 100))!;
+  const { reserve } = await budget.reserve(30, 100);
 
   cable.cut();
-  await expect(reserve.settle(1)).rejects.toThrow();
+  await expect(reserve!.settle(1)).rejects.toThrow();
   await expect(budget.reserve(30, 100)).rejects.toThrow();
   await expect(budget.spent()).rejects.toThrow();
   await cable.join();

@@ -6,13 +6,14 @@ const SECONDS = 3 * 24 * 60 * 60;
 
 /**
  * ARGV has the reserve, the limit and the seconds. It is one script, so two servers can't take the last money at
- * the same time, and the total can't stay without an end.
+ * the same time, and the total can't stay without an end. It returns if there is a reserve, and the total.
  */
 const RESERVE = `
-if tonumber(redis.call("GET", KEYS[1]) or 0) + tonumber(ARGV[1]) > tonumber(ARGV[2]) then return 0 end
-redis.call("INCRBY", KEYS[1], ARGV[1])
+local total = tonumber(redis.call("GET", KEYS[1]) or 0)
+if total + tonumber(ARGV[1]) > tonumber(ARGV[2]) then return {0, total} end
+total = redis.call("INCRBY", KEYS[1], ARGV[1])
 redis.call("EXPIRE", KEYS[1], ARGV[3])
-return 1`;
+return {1, total}`;
 
 /**
  * ARGV has the cost, its difference with the reserve, which is usually below zero, and the seconds. If Redis has
@@ -33,12 +34,16 @@ export function createBudget(redis: Client, now: () => number): AiBudget {
     async reserve(most, limit) {
       // The try can end on the next day.
       const keys = [key()];
-      const isDone = await redis.eval(RESERVE, { keys, arguments: [most, limit, SECONDS].map(String) });
-      if (isDone !== 1) return null;
+      const reply = await redis.eval(RESERVE, { keys, arguments: [most, limit, SECONDS].map(String) });
+      const [isDone, total] = reply as [number, number];
+      if (isDone !== 1) return { total, reserve: null };
       return {
-        // Never again after a failure: Redis could have done it, and the total would be too low.
-        settle: async (cost) => {
-          await redis.eval(SETTLE, { keys, arguments: [cost, cost - most, SECONDS].map(String) });
+        total,
+        reserve: {
+          // Never again after a failure: Redis could have done it, and the total would be too low.
+          settle: async (cost) => {
+            await redis.eval(SETTLE, { keys, arguments: [cost, cost - most, SECONDS].map(String) });
+          },
         },
       };
     },

@@ -527,6 +527,16 @@ sequenceDiagram
 - **The total of today has the reserves too.** So for some seconds it can be higher than the real cost, and a new game can get `ai_budget_spent` a little early.
 - **If Redis doesn't answer**, the server doesn't call OpenAI, and the turn waits.
 
+**The log warns** when little is left (`games/reserves.ts`). Each line has the level `warn`, the spent dollars, the limit and the percentage, and nothing about people or games:
+
+| Line | When |
+|---|---|
+| "The AI money of today is almost gone" | The total crosses 80% of the budget. An [alert](#monitoring) also sends an email then. |
+| "The AI money of today is spent: no new games with the AI until tomorrow" | The total crosses the budget |
+| "The AI couldn't play: this try would go over the second limit of today" | A try is refused. Each server says it once, until a try fits again. |
+
+The script that reserves gives the new total. So the server whose reserve crosses a line knows it, and it is the only one that writes. A real cost is lower than its reserve, so the total can go down and cross the same line again on that day. With `AI_DAILY_USD=0` there is no AI, and none of these lines.
+
 One thing isn't counted: what Redis had, if it loses its data. The monthly limit of the project in OpenAI is the last protection.
 
 ### AI games of each person

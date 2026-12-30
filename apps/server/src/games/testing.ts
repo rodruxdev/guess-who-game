@@ -5,7 +5,7 @@ import { createScriptedRival, type Rival } from "@whox-that/core/rival";
 import { CAST, createSeededRandom, groupsTruth, understandQuestion } from "@whox-that/core/rival/testing";
 import { expect, vi } from "vitest";
 import { createAnswerReporter, decrypt, type Entry, type Report, reportContentSchema } from "../records";
-import type { AiBudget, AiCall, NewAi, Reserve } from "./ai";
+import type { AiBudget, AiCall, NewAi } from "./ai";
 import { createCards } from "./cards";
 import type { Game } from "./game";
 import { createGames, type Games, type GamesOptions } from "./games";
@@ -119,11 +119,12 @@ export class MemoryBudget implements AiBudget {
   highest = 0;
   constructor(public total = 0) {}
   spent = () => Promise.resolve(this.total);
-  reserve = (most: number, limit: number): Promise<Reserve | null> => {
-    if (this.total + most > limit) return Promise.resolve(null);
+  reserve: AiBudget["reserve"] = (most, limit) => {
+    if (this.total + most > limit) return Promise.resolve({ total: this.total, reserve: null });
     this.total += most;
     this.highest = Math.max(this.highest, this.total);
-    return Promise.resolve({ settle: (cost) => Promise.resolve(void (this.total += cost - most)) });
+    const settle = (cost: number) => Promise.resolve(void (this.total += cost - most));
+    return Promise.resolve({ total: this.total, reserve: { settle } });
   };
 }
 
@@ -164,7 +165,10 @@ export const aiLike =
 export function newParts(random = createSeededRandom(1), adapter = adapterWith()) {
   const logs: object[] = [];
   const delivered: Entry[] = [];
-  const log: Log = { error: (details, message) => void logs.push({ ...details, message }) };
+  const log: Log = {
+    error: (details, message) => void logs.push({ ...details, message }),
+    warn: (details, message) => void logs.push({ level: "warn", ...details, message }),
+  };
   const shared = { now: Date.now, random, log };
   const deliver = (entries: readonly Entry[]) => void delivered.push(...entries);
   return { logs, delivered, parts: { ...shared, deliver, cards: createCards({ adapter, ...shared }) } };
