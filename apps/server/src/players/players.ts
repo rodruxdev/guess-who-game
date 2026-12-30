@@ -1,0 +1,40 @@
+import type { Accounts } from "./accounts";
+import { enterAsGuest, guestIn, type Person } from "./guests";
+
+/** Who sends a request. */
+export interface Visitor<Who extends Person | null = Person | null> {
+  readonly person: Who;
+  /** Each `Set-Cookie` that the answer needs. */
+  readonly setCookies: readonly string[];
+}
+
+/**
+ * Knows who sends a request from its `Cookie` header. With both cookies, the account wins. Both methods fail if
+ * SQLite can't tell whose session it is: as a guest, that person would lose their game.
+ */
+export interface Players {
+  /** Null for someone new. */
+  recognize(cookies: string | undefined): Promise<Visitor>;
+  /** The same person, or a new guest, whom the browser will remember. */
+  enter(cookies: string | undefined, isHttps: boolean): Promise<Visitor<Person> & { readonly isNew: boolean }>;
+}
+
+/** Without `accounts`, everyone is a guest. */
+export function createPlayers(accounts: Pick<Accounts, "recognize"> | null): Players {
+  const withAccount = (cookies: string | undefined): Promise<Visitor> =>
+    accounts ? accounts.recognize(cookies) : Promise.resolve({ person: null, setCookies: [] });
+
+  return {
+    async recognize(cookies) {
+      const { person, setCookies } = await withAccount(cookies);
+      return { person: person ?? guestIn(cookies), setCookies };
+    },
+
+    async enter(cookies, isHttps) {
+      const { person, setCookies } = await withAccount(cookies);
+      if (person) return { person, setCookies, isNew: false };
+      const guest = enterAsGuest(cookies, isHttps);
+      return { person: guest.person, setCookies: [...setCookies, guest.setCookie], isNew: guestIn(cookies) === null };
+    },
+  };
+}

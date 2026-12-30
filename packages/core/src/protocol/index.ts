@@ -6,13 +6,23 @@ export { ERROR_CODES, errorBodySchema, HTTP_STATUS } from "./errors";
 export type { ErrorCode } from "./errors";
 export {
   gamePlaceSchema,
+  nicknameSchema,
   ROOM_CODE_ALPHABET,
   ROOM_CODE_LENGTH,
   roomCodeSchema,
   roomPlaceSchema,
 } from "./fields";
 export type { ChatMessage, GameMessage } from "./gameMessage";
-export { joinRoomSchema, meSchema, newGameSchema, newRoomSchema } from "./http";
+export {
+  joinRoomSchema,
+  meSchema,
+  newGameSchema,
+  newRoomSchema,
+  SIGN_IN_WAYS,
+  signInByEmailSchema,
+  signInReplySchema,
+  signInSchema,
+} from "./http";
 export type { RoomMessage } from "./roomMessage";
 export { replySchema, REPORT_REASONS, toBrowserSchemas, toServerSchemas } from "./sockets";
 export type { Reply, ToBrowser, ToServer } from "./sockets";

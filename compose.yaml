@@ -35,10 +35,18 @@ services:
       DATABASE_URL: file:/data/whox-that.db
       # The one of scripts/development.js. It isn't secret: a server on the internet needs its own.
       REPORTS_KEY: bm90LXNlY3JldC1vbmx5LWZvci1kZXZlbG9wbWVudCE=
-      # Without one, the AI doesn't play and nobody checks if a message is offensive. Docker also looks for
-      # both in the file .env.
+      # Docker also looks for all the others in the file .env.
+      # Without a key, the AI doesn't play and nobody checks if a message is offensive.
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       AI_DAILY_USD: ${AI_DAILY_USD:-0.16}
+      # The ways to sign in. Without any, everyone is a guest.
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:${SERVER_PORT:-3000}}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      EMAIL_URL: ${EMAIL_URL:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
     volumes:
       - data:/data
     ports:

@@ -1,0 +1,75 @@
+import { signInByEmailSchema, signInSchema } from "@whox-that/core/protocol";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import type { Accounts, Players } from "../players";
+import { sendError } from "./errors";
+import { createFits, createFitsInbox, LINKS, type Limits, TRIPS } from "./limits";
+
+interface AccountsOptions {
+  readonly accounts: Pick<Accounts, "handle">;
+  readonly players: Players;
+  readonly limits: Limits;
+  readonly networksKey: Buffer;
+}
+
+/** Better Auth has more requests, but nobody needs the others. */
+const WITHOUT_LIMIT = [
+  "GET callback/google",
+  "GET callback/github",
+  "GET magic-link/verify",
+  "POST sign-out",
+  "POST delete-user",
+];
+
+/** `Accounts` answers these requests. Here they are checked, limited, and get the errors of the protocol. */
+export function addAccounts(app: FastifyInstance, { accounts, players, limits, networksKey }: AccountsOptions) {
+  const fits = createFits(limits, networksKey);
+  const fitsInbox = createFitsInbox(limits, networksKey);
+
+  async function answer({ method, url, headers }: FastifyRequest, reply: FastifyReply, body: object = {}) {
+    const { cookie, origin, "accept-language": language } = headers;
+    const response = await accounts.handle({
+      method,
+      url,
+      headers: { ...(cookie && { cookie }), ...(origin && { origin }), ...(language && { "accept-language": language }) },
+      body,
+    });
+    for (const setCookie of response.headers.getSetCookie()) reply.header("set-cookie", setCookie);
+    reply.header("cache-control", "no-store");
+    const location = response.headers.get("location");
+    if (response.status >= 400) return sendError(reply, "invalid_request");
+    if (response.status >= 300 && location) return reply.redirect(location, response.status);
+    return reply.send(await response.json());
+  }
+
+  /** Counts one more request of this person. False if there are too many. */
+  async function isAllowed({ headers, ip }: FastifyRequest, limit: typeof LINKS): Promise<boolean> {
+    const { person } = await players.recognize(headers.cookie);
+    return fits(person?.id, ip, limit);
+  }
+
+  // The logs have this route for all of them, because the real address may have the token of a link.
+  app.route<{ Params: { "*": string } }>({
+    method: ["GET", "POST"],
+    url: "/api/auth/*",
+    async handler(request, reply) {
+      const name = `${request.method} ${request.params["*"]}`;
+      if (WITHOUT_LIMIT.includes(name)) return answer(request, reply);
+
+      if (name === "POST sign-in/social") {
+        const { success, data } = signInSchema.safeParse(request.body);
+        if (!success) return sendError(reply, "invalid_request");
+        if (!(await isAllowed(request, TRIPS))) return sendError(reply, "too_many_requests");
+        return answer(request, reply, { ...data, errorCallbackURL: data.callbackURL });
+      }
+      if (name === "POST sign-in/magic-link") {
+        const { success, data } = signInByEmailSchema.safeParse(request.body);
+        if (!success) return sendError(reply, "invalid_request");
+        if (!(await isAllowed(request, LINKS)) || !(await fitsInbox(data.email))) {
+          return sendError(reply, "too_many_requests");
+        }
+        return answer(request, reply, { ...data, errorCallbackURL: data.callbackURL });
+      }
+      return sendError(reply, "invalid_request", 404);
+    },
+  });
+}

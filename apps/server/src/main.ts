@@ -6,8 +6,8 @@ import { createModerator, createOpenAiRival } from "./ai";
 import { readConfig } from "./config";
 import { createArchive, createRedis } from "./data";
 import { createCards, createGames, type NewAi } from "./games";
-import { addGames, createApp } from "./http";
-import { createGuests } from "./players";
+import { addAccounts, addGames, createApp, createPlaces } from "./http";
+import { createAccounts, createEmailSender, createPlayers } from "./players";
 import { createAnswerReporter, createRecorder, createReporter } from "./records";
 import { createRooms, newCode } from "./rooms";
 import { createSockets } from "./sockets";
@@ -34,7 +34,8 @@ const config = configOrExit();
 const redis = createRedis(config.redisUrl);
 const archive = createArchive({ url: config.databaseUrl, tables: TABLES });
 const app = createApp({ logLevel: config.logLevel, proxies: config.proxies, parts: { redis: redis.ping } });
-const players = createGuests();
+/** Another key from the same secret for each use, so one never tells anything about the others. */
+const keyFor = (use: string) => Buffer.from(hkdfSync("sha256", config.reportsKey, "", use, 32));
 const recorder = createRecorder({ outbox: redis.outbox, archive, now: Date.now, log: app.log });
 const shared = {
   now: Date.now,
@@ -73,14 +74,27 @@ const rooms = createRooms({
   newReport: createReporter(config.reportsKey),
   ...shared,
 });
-addGames(app, {
-  games,
-  rooms,
-  players,
-  limits: redis.limits,
-  // Another key from the same secret, so one never tells anything about the other.
-  networksKey: Buffer.from(hkdfSync("sha256", config.reportsKey, "", "networks", 32)),
-});
+const places = createPlaces({ games, rooms });
+const { publicUrl, google, github, email } = config;
+/** Null if there is no way to sign in, and then everyone is a guest. */
+const accounts =
+  google || github || email
+    ? createAccounts({
+        database: archive.accounts,
+        publicUrl,
+        secret: keyFor("accounts").toString("base64"),
+        google,
+        github,
+        sendLink: email && createEmailSender(email),
+        handOver: places.handOver,
+        forgetTotals: archive.forgetTotals,
+        log: app.log,
+      })
+    : null;
+const players = createPlayers(accounts);
+const limiting = { players, limits: redis.limits, networksKey: keyFor("networks") };
+if (accounts) addAccounts(app, { accounts, ...limiting });
+addGames(app, { games, rooms, places, signIn: accounts?.ways ?? [], totalsOf: archive.totalsOf, ...limiting });
 const sockets = createSockets({
   server: app.server,
   serverId: redis.serverId,
