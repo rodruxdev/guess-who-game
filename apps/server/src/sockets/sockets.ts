@@ -36,7 +36,7 @@ export interface SocketsOptions {
   readonly announcements: Announcements;
   /** In milliseconds, to know how long ago a message arrived. */
   readonly now: () => number;
-  readonly log: { error(details: object, message: string): void };
+  readonly log: { error(details: object, message: string): void; warn(message: string): void };
   /** Goes around each answer to measure it, and gives the same reply. An unknown message has the name "unknown". */
   readonly measure?: (name: string, answer: () => Promise<Reply>) => Promise<Reply>;
 }
@@ -83,6 +83,7 @@ export function createSockets(options: SocketsOptions) {
   const { measure = (_name, answer) => answer() } = options;
   const personRates = createPersonRates(now);
   const openSockets = createOpenSockets();
+  let tooManyAt = -Infinity;
   const connections = new Set<Connection>();
   /** The closed ones, until their rooms know it. */
   const leaving = new Set<Connection>();
@@ -151,11 +152,21 @@ export function createSockets(options: SocketsOptions) {
   /** Who sent the request of each connection. They are that person until it closes, also if they sign in or out. */
   const people = new WeakMap<IncomingMessage, Person>();
 
+  /** Without the address. At most once a minute, because somebody could do it on purpose. */
+  function sayTooMany(): void {
+    if (now() - tooManyAt < 60_000) return;
+    tooManyAt = now();
+    log.warn("A network has too many connections. If all the people seem to come from one, PROXIES is wrong");
+  }
+
   async function isAllowed(request: IncomingMessage): Promise<boolean> {
     if (isClosing || !isSameHost(request.headers)) return false;
     // It counts from now, so many at the same moment can't all enter, until its connection closes for any reason.
     const release = openSockets.take(addressOf(request, proxies));
-    if (!release) return false;
+    if (!release) {
+      sayTooMany();
+      return false;
+    }
     request.socket.once("close", release);
     // Nobody else listens yet. If the browser goes away while SQLite answers, the error would end the process.
     request.socket.on("error", () => undefined);

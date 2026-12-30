@@ -99,6 +99,8 @@ describe("the open connections of a network", () => {
     await vi.waitFor(enters);
     await vi.waitFor(enters);
     expect((await open(server, "203.0.113.1")).isOpen).toBe(false);
+    // Only once, and without the address.
+    expect(server.logs).toEqual([{ message: expect.stringMatching(/^[^\d]*PROXIES[^\d]*$/) as string }]);
   });
 
   it("don't count who was refused for another reason", async () => {

@@ -513,11 +513,12 @@ describe("the AI games of a person", () => {
     // If it is their turn. If not, the AI has already stopped in its own.
     await games.act(personId, gameId, { type: "ask", text: "Is it female?" });
 
-    await vi.waitFor(() => expect(aiCounts()).toEqual([[ofDay("2001-01-01"), 0], [NETWORK, 0]]));
+    // After its three tries, which take 4 seconds.
+    await vi.waitFor(() => expect(aiCounts()).toEqual([[ofDay("2001-01-01"), 0], [NETWORK, 0]]), { timeout: 8_000 });
     expect((await seen(games, personId, gameId)).rival).toEqual({ type: "ai", hasStopped: true, isResting: true });
     budget.total = 0;
     expect((await me({ cookie })).aiGamesLeft).toBe(3);
-  });
+  }, 10_000);
 
   it("don't include one that couldn't start", async () => {
     const { store, post, aiCounts } = start({ spent: 0 });

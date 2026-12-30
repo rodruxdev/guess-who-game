@@ -434,7 +434,7 @@ describe("the budget of the day", () => {
     expect(await start({ ai: null }).games.whyNoAi()).toBe("not_available");
   });
 
-  it("lets the games that have started go on until twice the limit, and then the AI stops at once", async () => {
+  it("lets the games that have started go on until twice the limit, and then the AI stops", async () => {
     const { games, store, budget, logs } = start({ ai: aiLike(instantRival()), aiLimits });
     const id = await startedGame(games, ANA, "player", "ai");
     // Exactly the money of one more try.
@@ -445,7 +445,7 @@ describe("the budget of the day", () => {
     expect(budget.total).toBe(1_750_000);
 
     expect(await games.act(ANA, id, { type: "endTurn" })).toEqual(OK);
-    await vi.advanceTimersByTimeAsync(0);
+    await allTries();
 
     expect(await seen(games, ANA, id)).toMatchObject({ rival: RESTING, rivalTyping: false, view: { phase: "asking" } });
     expect((await store.load(id))!.ai).toMatchObject({ calls: 1, cost: 250_000 });
@@ -458,7 +458,7 @@ describe("the budget of the day", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect((await seen(games, ANA, id)).view.history).toHaveLength(2);
     expect(await games.leave(ANA, id)).toEqual(OK);
-    await vi.advanceTimersByTimeAsync(0);
+    await allTries();
     expect(await store.load(id)).toMatchObject({ mismatches: [], ai: { calls: 2 } });
   });
 
@@ -479,14 +479,17 @@ describe("the budget of the day", () => {
     // So no new game starts meanwhile.
     expect(await games.whyNoAi()).toBe("ai_budget_spent");
     answerAll();
-    await vi.advanceTimersByTimeAsync(0);
+    await allTries();
 
     expect(budget.highest).toBe(aiLimits.calls);
-    expect(budget.total).toBe(4 * 250_000);
     const saved = await Promise.all(ids.map((id) => store.load(id)));
-    expect(saved.filter((game) => game!.rival.type === "ai" && game!.rival.hasStopped)).toHaveLength(16);
     // The numbers of a game have what it cost, and not its reserve.
-    expect(saved.flatMap((game) => game!.ai?.cost ?? [])).toEqual([250_000, 250_000, 250_000, 250_000]);
+    const costs = saved.flatMap((game) => game!.ai?.cost ?? []);
+    expect(new Set(costs)).toEqual(new Set([250_000]));
+    expect(budget.total).toBe(costs.length * 250_000);
+    // Some of the others play later, with what the first ones give back.
+    expect(costs.length).toBeGreaterThan(4);
+    expect(saved.filter((game) => game!.rival.type === "ai" && game!.rival.hasStopped)).toHaveLength(20 - costs.length);
   });
 
   it("keeps the reserve of a server that dies", async () => {

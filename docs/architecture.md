@@ -320,7 +320,7 @@ All the games together share a budget for each day, in UTC: `AI_DAILY_USD`. Ever
 |---|---|---|
 | Less than the budget | Yes | They go on |
 | From the budget | No: `ai_budget_spent` | They go on |
-| From twice the budget | No | The AI stops at once, and the person chooses |
+| From twice the budget | No | The AI stops after 3 tries in 4 seconds, and the person chooses |
 
 The second limit is there because many games can start before any of them costs anything. Each person also has [a limit of games](#ai-games-of-each-person).
 
