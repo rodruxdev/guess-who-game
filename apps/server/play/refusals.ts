@@ -10,7 +10,7 @@ const ERRORS: Record<Exclude<ErrorCode, "rejected">, string> = {
   room_not_found: "There is no open room with that code, or you aren't in it.",
   room_full: "That room already has two people.",
   offensive_nickname: "That nickname may be offensive. Choose another one.",
-  no_ai_games_left: "You have no more games against the AI today.",
+  no_ai_games_left: "You have no more games against the AI. A guest only has one.",
   ai_budget_spent: "Nobody can play against the AI until tomorrow.",
   too_many_requests: "You, or somebody in your network, have started or joined too much. Wait some minutes.",
   not_available: "The game or the room doesn't allow that now. To start, for example, both people must be connected.",
