@@ -16,6 +16,11 @@ Text in quotes is the owner's, from 2026-12-30.
 - F6. Nothing that the person wrote is lost: a draft is deleted only after the server accepts it.
 - F7. The three languages, the keyboard, a screen reader, phones and reduced motion work as well as today.
 - F8. The game that is published in GitHub Pages stays as it is until there is hosting. Nobody runs `npm run deploy`.
+- F9. The owner's answers to the decisions of the agent. About a card that moves when the server answers: "I'd like optimistic updates and undo on errors". So F4 has one exception: the page may show at once a card that the person moves. The server still decides.
+- F10. About the person who is reported: "I think we should show that the other user leave the game because they reported the user and that we are sorry."
+- F11. About an unfinished game against a rival, which counted as a loss: "Let's make it a draw." Giving up is still a loss, and between friends who leaves still loses.
+- F12. About warnings in the log when the money of the AI ends: "Let's add the logs with the other changes I'm requesting for now."
+- F13. The owner agreed with the other six decisions: 5 AI games each day for the guests of a network, a text without a check if OpenAI is slow, the AI in the main button, the words, a rude nickname is refused, and the 5 minutes after signing out. The email and the name of an account wait for the login.
 
 ## Decisions
 
@@ -36,6 +41,8 @@ Each one is a branch on top of the previous one.
 - [x] W6 | F3, F4 | worker | Step 6: timer and call mode | PR 46
 - [x] W7 | F3, D3 | worker | Step 7: the warning, the alert, leaving with a report | PR 47
 - [x] W8 | F1-F8 | inline | Every test, friend games on the real screens, `docs/architecture.md`, and the guide without what is built | PR 48
+- [ ] W9 | F10-F12 | worker | The warnings about the money of the AI, an unfinished game is a draw, and what the reported person reads | after W8
+- [ ] W10 | F9 | worker | A card moves at once, and goes back if the server refuses it | after W9
 
 ## Log
 
