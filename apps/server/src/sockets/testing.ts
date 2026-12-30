@@ -9,6 +9,7 @@ import { createGuests } from "../players";
 import { MemoryRoomStore, newRooms } from "../rooms/testing";
 import type { Announcements, Listener } from "./announcements";
 import { createSockets } from "./index";
+import type { SocketsOptions } from "./sockets";
 
 export const OK = { ok: true };
 export const refused = (code: string) => ({ ok: false, error: { code } });
@@ -76,7 +77,8 @@ export async function newServer({
   games = newGames().games,
   rooms = newRooms().rooms,
   now = Date.now,
-} = {}) {
+  measure,
+}: Partial<Pick<SocketsOptions, "games" | "rooms" | "now" | "measure">> & { redis?: FakeRedis } = {}) {
   const server = createServer().listen(0, "127.0.0.1");
   await once(server, "listening");
   const link = redis.link();
@@ -84,10 +86,10 @@ export async function newServer({
   const log = { error: (details: object) => void logs.push(details) };
   const serverId = `server-${++servers}`;
   const { announcements } = link;
-  const sockets = createSockets({ server, serverId, games, rooms, players, announcements, now, log });
+  const sockets = createSockets({ server, serverId, games, rooms, players, announcements, now, log, measure });
   ends.push(() => server.close(), () => sockets.close());
   const address = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  return { ...link, logs, address, serverId, stop: () => sockets.close() };
+  return { ...link, logs, address, serverId, count: sockets.count, stop: () => sockets.close() };
 }
 
 export function newPerson() {

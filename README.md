@@ -67,6 +67,8 @@ The server reads these variables. The last two have no default, and without them
 | `AI_DAILY_USD` | How many dollars the AI can spend each day, in all the games together. After that, new games can't have it until the next day in UTC. The ones that have already started can go on until twice this amount. With `0`, the AI doesn't play. | `0.16`, about $5 per month |
 | `OPENAI_BASE_URL` | Where OpenAI is. The tests put a fake one there. | `https://api.openai.com/v1` |
 | `PROXIES` | How many proxies of ours are in front of the server, from 0 to 9. Some [limits](docs/architecture.md#limits) need the address of each person, and a proxy hides it. With a wrong number, everybody shares those limits, or anybody can avoid them. | `0` |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | Where the server sends [how it works](#see-how-the-server-works), such as `http://127.0.0.1:4318` | It sends nothing |
+| `OTEL_EXPORTER_OTLP_HEADERS` | A secret. What that address asks for to let the server in, such as `Authorization=Basic%20abc`. | None |
 | `DATABASE_URL` | Where SQLite is. A file, such as `file:/data/whox-that.db`, or a hosted database, such as `libsql://database.example?authToken=...`. An address with `https:` also works. The token is a secret. | |
 | `REPORTS_KEY` | A secret that encrypts the reports: 32 bytes in base64. `openssl rand -base64 32` makes one. If you lose it, nobody can read the reports that it encrypted. | |
 
@@ -89,6 +91,7 @@ The server reads these variables. The last two have no default, and without them
 | `npm run evals` | Measures how well the AI plays, with the real OpenAI. It costs money, so only the owner runs it. |
 | `npm run tables` | After a change in `apps/server/src/data/tables.ts`, writes the SQL that changes the real tables. Commit it too. |
 | `npm run reports` | Shows what people reported, already decrypted |
+| `npm run grafana` | Sends the charts and the alerts to [Grafana Cloud](#in-grafana-cloud) |
 | `npm run deploy` | Publishes `apps/web/dist` to GitHub Pages; build first |
 
 The browser tests in `apps/web/e2e` play on the real 3D board against the real rival, and check accessibility. Before the first run, install their browser. The variable keeps the browsers that other projects use:
@@ -127,6 +130,42 @@ The summary goes to the screen, and everything else to a file in `apps/server/ev
 
 `npm run reports` shows the reports of the last 30 days: the date, the reason, the language and what was reported. For a friend, that is their nickname and what they wrote. For an answer of the AI, it is the question, the answer and the character that the AI had. Without anything else, it reads the database of `npm run dev:server`. To read the real ones, put the `DATABASE_URL` and the `REPORTS_KEY` of that server in a file `.env` at the root, and remove them afterwards. The first line says which database it is reading. If no server has used that database yet, the answer is `no such table`.
 
+### See how the server works
+
+The server can send its numbers, its logs and what it did for each request to [Grafana](https://grafana.com/), a website that shows them in charts. They never have anything private. [`docs/architecture.md`](docs/architecture.md#monitoring) explains what is there.
+
+#### On your computer
+
+It is optional and needs Docker. The first time, it downloads about 1 GB, and then it can use up to 2 GB of memory. Use one terminal for each command:
+
+```sh
+docker compose --profile monitoring up redis grafana
+OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 npm run dev:server
+```
+
+Open <http://localhost:3001>. It takes about a minute to start, and the numbers arrive once a minute. The first page has the charts. For the rest, open "Explore" in the menu, and choose "Loki" for the logs or "Tempo" for the traces.
+
+Ctrl+C stops it, and `docker compose --profile monitoring down` removes it with all that it had. If a port is busy, choose another one with `GRAFANA_PORT` or `OTLP_PORT`. This Grafana also has the alerts, but it can't send emails.
+
+#### In Grafana Cloud
+
+The owner does this once. The free plan is enough:
+
+1. Create an account at <https://grafana.com/auth/sign-up/create-user>. It comes with a **stack**, which is your own Grafana, with an address such as `https://yourname.grafana.net`.
+2. In <https://grafana.com>, open your stack and choose "Configure" in the box "OpenTelemetry". Create a token there. It shows some variables: copy `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_EXPORTER_OTLP_HEADERS` to the variables of the server on the internet. The others aren't needed.
+3. When that server is running, open your own Grafana. In "Administration", "Users and access", "Service accounts", add one with the role "Editor". Then add a token to it.
+4. Put both in the file `.env` at the root, which Git ignores:
+
+   ```sh
+   GRAFANA_URL=https://yourname.grafana.net
+   GRAFANA_TOKEN=glsa_...
+   ```
+
+   Then `npm run grafana` sends the charts and the alerts. Run it again when a file of the folder `monitoring` changes. It replaces what is there.
+5. In "Alerts & IRM", "Alerting", "Notification configuration", "Contact points", open `grafana-default-email`, write your email and choose "Test". Without this, no alert arrives.
+
+If step 4 comes before the server sends anything, the alert "The server is down" arrives, and it is right.
+
 ## Change it
 
 - **Title:** `apps/web/src/app/title.ts` is the only place with the name of the game.
@@ -155,6 +194,7 @@ The summary goes to the screen, and everything else to a file in `apps/server/ev
 | `apps/web/src/app` | Screens, chat and dialogs |
 | `apps/server/src` | The server. It runs games against the AI or the scripted rival, and rooms for two friends. |
 | `apps/server/migrations` | The SQL that creates and changes the tables. `npm run tables` writes it. |
+| `monitoring` | The charts and the alerts of Grafana |
 
 ## Unofficial fan project
 

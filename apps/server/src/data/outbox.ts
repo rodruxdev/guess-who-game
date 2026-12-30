@@ -11,8 +11,15 @@ export const OUTBOX_KEY = "outbox";
 /** More than this at the same time waits for the next look. */
 const MAX_ENTRIES = 100;
 
-export function createOutbox(redis: Client): Outbox {
+interface RedisOutbox extends Outbox {
+  /** How many entries there are. */
+  readonly count: () => Promise<number>;
+}
+
+export function createOutbox(redis: Client): RedisOutbox {
   return {
+    count: () => redis.hLen(OUTBOX_KEY),
+
     async some() {
       // At random, so that entries that always fail don't block the others.
       const found = await redis.hRandFieldCountWithValues(OUTBOX_KEY, MAX_ENTRIES);

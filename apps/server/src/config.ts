@@ -1,3 +1,4 @@
+import { validateHeaderName, validateHeaderValue } from "node:http";
 import { z } from "zod";
 
 const LOG_LEVELS = ["fatal", "error", "warn", "info", "debug", "trace", "silent"] as const;
@@ -31,6 +32,29 @@ function isDatabaseUrl(text: string) {
   }
 }
 
+const isMonitoringUrl = (text: string) =>
+  URL.canParse(text) && /^https?:$/.test(new URL(text).protocol) && !/[?#]/.test(text);
+
+/** Such as "Authorization=Basic%20abc", with a comma between two of them. Null if one of them can't be sent. */
+function headersIn(text: string): Record<string, string> | null {
+  try {
+    const pairs = text
+      .split(",")
+      .filter((pair) => pair.trim() !== "")
+      .map((pair): [string, string] => {
+        const [name = "", ...value] = pair.split("=");
+        return [name.trim(), decodeURIComponent(value.join("=").trim())];
+      });
+    for (const [name, value] of pairs) {
+      validateHeaderName(name);
+      validateHeaderValue(name, value);
+    }
+    return pairs.every(([, value]) => value !== "") ? Object.fromEntries(pairs) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The key of OpenAI goes there, so only this computer can be without encryption. */
 function isOpenAiUrl(text: string) {
   if (!URL.canParse(text)) return false;
@@ -38,6 +62,12 @@ function isOpenAiUrl(text: string) {
   if (username + password + search + hash !== "") return false;
   return protocol === "https:" || (protocol === "http:" && hostname === "127.0.0.1");
 }
+
+const isHere = (hostname: string) => hostname === "localhost" || hostname === "127.0.0.1";
+
+/** Somebody could read on the way what goes to this address. */
+const isInClear = (address: string) =>
+  address.startsWith("http:") && URL.canParse(address) && !isHere(new URL(address).hostname);
 
 const DATABASE_MESSAGE = "must be an address, such as file:whox-that.db or libsql://database.example";
 const KEY_MESSAGE = "must be 32 random bytes in base64, such as the ones of `openssl rand -base64 32`";
@@ -73,15 +103,33 @@ const environmentSchema = z.object({
     .transform(Number)
     .default(0.16),
   PROXIES: z.string().regex(/^\d$/, "must be a number from 0 to 9").transform(Number).default(0),
+  // The standard names, as Grafana gives them. The first one can also be empty, for the same reason as the key.
+  OTEL_EXPORTER_OTLP_ENDPOINT: z
+    .string()
+    .trim()
+    .refine((text) => text === "" || isMonitoringUrl(text), "must be an address, such as https://otlp.example/otlp")
+    .default(""),
+  OTEL_EXPORTER_OTLP_HEADERS: z
+    .string()
+    .refine((text) => headersIn(text) !== null, "must be headers, such as Authorization=Basic%20abc")
+    .transform((text) => headersIn(text) ?? {})
+    .default({}),
 });
+
+const configSchema = environmentSchema.refine(
+  ({ OTEL_EXPORTER_OTLP_ENDPOINT: endpoint, OTEL_EXPORTER_OTLP_HEADERS: headers }) =>
+    !isInClear(endpoint) || Object.keys(headers).length === 0,
+  { path: ["OTEL_EXPORTER_OTLP_ENDPOINT"], message: "must start with https:, because the headers are a secret" },
+);
 
 /** Fails with the names of the wrong variables. Never with their values, because some are secrets. */
 export function readConfig(environment: Record<string, string | undefined>) {
-  const result = environmentSchema.safeParse(environment);
+  const result = configSchema.safeParse(environment);
   if (!result.success) {
     throw new Error(result.error.issues.map(({ path, message }) => `${path.join(".")} ${message}.`).join("\n"));
   }
-  const { PORT, HOST, REDIS_URL, LOG_LEVEL, DATABASE_URL, REPORTS_KEY, PROXIES, ...ai } = result.data;
+  const { PORT, HOST, REDIS_URL, LOG_LEVEL, DATABASE_URL, REPORTS_KEY, PROXIES, ...others } = result.data;
+  const { OTEL_EXPORTER_OTLP_ENDPOINT: endpoint, OTEL_EXPORTER_OTLP_HEADERS: headers, ...ai } = others;
   return {
     port: PORT,
     host: HOST,
@@ -94,5 +142,6 @@ export function readConfig(environment: Record<string, string | undefined>) {
     /** For the whole app, in UTC. */
     aiDailyUsd: ai.AI_DAILY_USD,
     proxies: PROXIES,
+    monitoring: endpoint === "" ? null : { endpoint, headers },
   };
 }

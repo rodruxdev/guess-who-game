@@ -5,6 +5,7 @@ import { addHealth } from "./health";
 import type { Parts } from "./health";
 import { PrivateLogs, serializers } from "./logs";
 import { isSameHost } from "./origin";
+import { measureRequests, type OpenRequest } from "./requests";
 
 /** More than enough for any request. */
 const MAX_BODY_BYTES = 16 * 1024;
@@ -16,9 +17,11 @@ interface AppOptions {
   /** How many proxies of ours are in front. Each one adds an address to `x-forwarded-for`. */
   proxies?: number;
   parts: Parts;
+  /** Measures the requests. */
+  openRequest?: OpenRequest;
 }
 
-export function createApp({ logLevel, logTo, proxies = 0, parts }: AppOptions) {
+export function createApp({ logLevel, logTo, proxies = 0, parts, openRequest }: AppOptions) {
   const app = fastify({
     logger: { level: logLevel, serializers, stream: logTo },
     logController: new PrivateLogs(),
@@ -31,6 +34,8 @@ export function createApp({ logLevel, logTo, proxies = 0, parts }: AppOptions) {
   });
   closeWithoutWaiting(app);
   hideErrors(app);
+  // Before the others, so it also sees what they refuse.
+  if (openRequest) measureRequests(app, openRequest);
   app.addHook("onRequest", ({ method, headers }, reply, next) => {
     if (method === "POST" && !isSameHost(headers)) sendError(reply, "invalid_request");
     else next();

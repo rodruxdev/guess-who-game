@@ -1,4 +1,4 @@
-import { randomInt } from "node:crypto";
+import { createHash, randomInt } from "node:crypto";
 import type { PlayerAction } from "@whox-that/core/game";
 import {
   errorBodySchema,
@@ -82,12 +82,15 @@ export class Browser {
     return last;
   }
 
-  /** What nobody may find in the logs. */
+  /** What nobody may find in the logs, or in what goes to Grafana. */
   get secrets(): string[] {
     // A shorter one, such as "No", is part of other words.
     const texts = [...this.texts].filter((text) => text.length > 3);
     const names = this.games.flatMap(({ characters }) => characters.map(({ name }) => name));
-    const own = [this.network, this.cookie.split("=")[1], this.nickname].filter((value) => value !== undefined);
+    const guest = this.cookie.split("=")[1];
+    // How the server knows them.
+    const id = guest && createHash("sha256").update(guest).digest("base64url");
+    const own = [this.network, guest, id, this.nickname].filter((value) => value !== undefined);
     return [...own, ...this.codes, ...texts, ...names];
   }
 
@@ -260,8 +263,8 @@ function expectNoEarlySecret(person: Browser) {
 
 export function expectPrivate(logs: string) {
   for (const secret of new Set(people.flatMap(({ secrets }) => secrets))) expect(logs).not.toContain(secret);
-  // Only where the server itself listens.
-  expect(logs.replace(/^.*Server listening.*$/m, "")).not.toContain("127.0.0.1");
+  // Where the server, Redis and what receives the monitoring are.
+  expect(logs).not.toContain("127.0.0.1");
 }
 
 /**
