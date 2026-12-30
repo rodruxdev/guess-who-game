@@ -1,3 +1,4 @@
+export type { AiBudget, AiCall, AiLimits, NewAi } from "./ai";
 export { createCards } from "./cards";
 export type { Cards } from "./cards";
 export { finishedGame } from "./finishedGame";

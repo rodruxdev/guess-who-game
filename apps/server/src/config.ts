@@ -31,6 +31,14 @@ function isDatabaseUrl(text: string) {
   }
 }
 
+/** The key of OpenAI goes there, so only this computer can be without encryption. */
+function isOpenAiUrl(text: string) {
+  if (!URL.canParse(text)) return false;
+  const { protocol, hostname, username, password, search, hash } = new URL(text);
+  if (username + password + search + hash !== "") return false;
+  return protocol === "https:" || (protocol === "http:" && hostname === "127.0.0.1");
+}
+
 const DATABASE_MESSAGE = "must be an address, such as file:whox-that.db or libsql://database.example";
 const KEY_MESSAGE = "must be 32 random bytes in base64, such as the ones of `openssl rand -base64 32`";
 
@@ -54,6 +62,16 @@ const environmentSchema = z.object({
     .trim()
     .default("")
     .transform((key) => key || null),
+  // Without this, the library of OpenAI would read the same variable by itself, and accept anything.
+  OPENAI_BASE_URL: z
+    .string()
+    .refine(isOpenAiUrl, "must be an address, such as https://api.openai.com/v1")
+    .default("https://api.openai.com/v1"),
+  AI_DAILY_USD: z
+    .string()
+    .regex(/^\d{1,4}(\.\d{1,6})?$/, "must be an amount of dollars, such as 0.16")
+    .transform(Number)
+    .default(0.16),
   PROXIES: z.string().regex(/^\d$/, "must be a number from 0 to 9").transform(Number).default(0),
 });
 
@@ -63,7 +81,7 @@ export function readConfig(environment: Record<string, string | undefined>) {
   if (!result.success) {
     throw new Error(result.error.issues.map(({ path, message }) => `${path.join(".")} ${message}.`).join("\n"));
   }
-  const { PORT, HOST, REDIS_URL, LOG_LEVEL, DATABASE_URL, REPORTS_KEY, OPENAI_API_KEY, PROXIES } = result.data;
+  const { PORT, HOST, REDIS_URL, LOG_LEVEL, DATABASE_URL, REPORTS_KEY, PROXIES, ...ai } = result.data;
   return {
     port: PORT,
     host: HOST,
@@ -71,7 +89,10 @@ export function readConfig(environment: Record<string, string | undefined>) {
     logLevel: LOG_LEVEL,
     databaseUrl: DATABASE_URL,
     reportsKey: REPORTS_KEY,
-    openAiKey: OPENAI_API_KEY,
+    openAiKey: ai.OPENAI_API_KEY,
+    openAiUrl: ai.OPENAI_BASE_URL,
+    /** For the whole app, in UTC. */
+    aiDailyUsd: ai.AI_DAILY_USD,
     proxies: PROXIES,
   };
 }

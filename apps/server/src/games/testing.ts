@@ -4,7 +4,8 @@ import { type GameMessage, toBrowserSchemas } from "@whox-that/core/protocol";
 import { createScriptedRival, type Rival } from "@whox-that/core/rival";
 import { CAST, createSeededRandom, groupsTruth, understandQuestion } from "@whox-that/core/rival/testing";
 import { expect, vi } from "vitest";
-import type { Entry } from "../records";
+import { createAnswerReporter, decrypt, type Entry, type Report, reportContentSchema } from "../records";
+import type { AiBudget, AiCall, NewAi } from "./ai";
 import { createCards } from "./cards";
 import type { Game } from "./game";
 import { createGames, type Games, type GamesOptions } from "./games";
@@ -95,6 +96,52 @@ export const adapterWith = (changes: Partial<CharacterSetAdapter> = {}): Charact
 export const instantRival = (seed = 1): Rival =>
   createScriptedRival({ random: createSeededRandom(seed), wait: () => Promise.resolve() });
 
+const REPORTS_KEY = Buffer.alloc(32, "k");
+export const contentOf = ({ id, text }: Report) =>
+  reportContentSchema.parse(JSON.parse(decrypt(REPORTS_KEY, id, text)));
+
+/** Counts as Redis does, but forever. */
+export class MemoryBudget implements AiBudget {
+  constructor(public total = 0) {}
+  spent = () => Promise.resolve(this.total);
+  spend = (amount: number) => {
+    this.total += amount;
+    return Promise.resolve();
+  };
+}
+
+export const CALL: AiCall = {
+  model: "test",
+  promptVersion: "1",
+  tokens: { input: 100, output: 10 },
+  costUsd: 0.25,
+  mostUsd: 0.5,
+  result: "ok",
+};
+
+/**
+ * An AI that plays as this rival, and makes one call each time. A failure of the rival is one of the call.
+ * As the real one, it checks nothing after the end if there were no questions.
+ */
+export const aiLike =
+  (rival: Rival): NewAi =>
+  (onCall) => {
+    const withCall =
+      (job: keyof Rival): Rival[typeof job] =>
+      async (context) => {
+        if (job === "findMismatches" && context.view.history.length === 0) return [];
+        try {
+          const reply = await rival[job](context);
+          onCall(CALL);
+          return reply;
+        } catch (error) {
+          onCall({ ...CALL, tokens: null, costUsd: null, result: "no_connection" });
+          throw error;
+        }
+      };
+    return { answer: withCall("answer"), playTurn: withCall("playTurn"), findMismatches: withCall("findMismatches") };
+  };
+
 /** What games and rooms need, with everything that they log and deliver. */
 export function newParts(random = createSeededRandom(1), adapter = adapterWith()) {
   const logs: object[] = [];
@@ -112,7 +159,16 @@ export function newGames({
   ...options
 }: Partial<Omit<GamesOptions, "cards">> & { adapter?: CharacterSetAdapter } = {}) {
   const { logs, delivered, parts } = newParts(random, adapter);
-  const games = createGames({ store: new MemoryStore(), rival: instantRival(), ...parts, ...options });
+  const games = createGames({
+    store: new MemoryStore(),
+    rival: instantRival(),
+    ai: null,
+    budget: new MemoryBudget(),
+    aiLimits: { newGames: 1_000_000_000, calls: 2_000_000_000 },
+    newReport: createAnswerReporter(REPORTS_KEY),
+    ...parts,
+    ...options,
+  });
   return { games, logs, delivered };
 }
 
@@ -138,9 +194,14 @@ export async function act(games: Games, personId: string, id: string, action: Pl
 }
 
 /** A game past choosing, with the wanted side to play first. */
-export async function startedGame(games: Games, personId: string, first: "player" | "rival") {
+export async function startedGame(
+  games: Games,
+  personId: string,
+  first: "player" | "rival",
+  opponent: "ai" | "simple" = "simple",
+) {
   for (let tries = 0; tries < 50; tries++) {
-    const id = await games.start(personId, { language: "en" });
+    const id = await games.start(personId, { language: "en", opponent });
     if ((await seen(games, personId, id)).view.firstTurn !== first) continue;
     expect(await games.act(personId, id, { type: "choose", character: CAST[0]!.id })).toEqual({ ok: true });
     return id;

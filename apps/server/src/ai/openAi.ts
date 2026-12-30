@@ -43,6 +43,8 @@ export interface AiCall {
 
 export interface ConnectionOptions {
   readonly apiKey: string;
+  /** Where OpenAI is. Without it, the library decides. */
+  readonly baseURL?: string;
   readonly model: string;
   /** Before each request, with its `mostUsd`. If it throws, the request isn't sent. */
   readonly beforeCall?: (mostUsd: number) => void;
@@ -137,10 +139,10 @@ function readOrFail<T extends Reply>(response: Response, question: Question<T>):
 }
 
 /** All that the rival asks goes through here. */
-export function connect({ apiKey, model, beforeCall, onCall, fetch }: ConnectionOptions) {
+export function connect({ apiKey, baseURL, model, beforeCall, onCall, fetch }: ConnectionOptions) {
   const prices = pricesOf(model);
   // Its logs can have the texts of the game, and whoever uses the rival decides when to try again.
-  const client = new OpenAI({ apiKey, fetch, logLevel: "off", maxRetries: 0, timeout: TIMEOUT_MS });
+  const client = new OpenAI({ apiKey, baseURL, fetch, logLevel: "off", maxRetries: 0, timeout: TIMEOUT_MS });
 
   /** A token has at least one byte, so the request can't have more tokens than bytes. */
   function mostCostOf(request: object) {

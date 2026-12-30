@@ -3,8 +3,12 @@ import type { Entry, FinishedGame, Report } from "../records";
 
 // After a change here, `npm run tables` writes the SQL that makes the same change in a real database.
 
-/** A field of an entry without a column here fails the type check. */
-type ColumnsOf<Kind extends Entry> = Record<Exclude<keyof Kind, "type">, SQLiteColumnBuilderBase>;
+/** A field of an entry without a column here fails the type check. The ones of the AI have their own names. */
+type ColumnsOf<Kind extends Entry> = Record<Exclude<keyof Kind, "type" | "ai">, SQLiteColumnBuilderBase>;
+
+type Ai = NonNullable<FinishedGame["ai"]>;
+/** Such as `aiCalls` for `calls`. */
+type ColumnsOfAi = Record<`ai${Capitalize<keyof Ai>}`, SQLiteColumnBuilderBase>;
 
 export const finishedGames = sqliteTable("finished_games", {
   id: text("id").primaryKey(),
@@ -15,7 +19,17 @@ export const finishedGames = sqliteTable("finished_games", {
   winner: text("winner").$type<NonNullable<FinishedGame["winner"]>>(),
   reason: text("reason").$type<FinishedGame["reason"]>().notNull(),
   turns: integer("turns").notNull(),
-} satisfies ColumnsOf<FinishedGame>);
+  // Null if the AI didn't play.
+  aiModel: text("ai_model"),
+  aiPromptVersion: text("ai_prompt_version"),
+  aiCalls: integer("ai_calls"),
+  aiFailures: integer("ai_failures"),
+  aiInputTokens: integer("ai_input_tokens"),
+  aiOutputTokens: integer("ai_output_tokens"),
+  // In millionths of a dollar.
+  aiCost: integer("ai_cost"),
+  aiSimpleTookOver: integer("ai_simple_took_over", { mode: "boolean" }),
+} satisfies ColumnsOf<FinishedGame> & ColumnsOfAi);
 
 export const reports = sqliteTable(
   "reports",

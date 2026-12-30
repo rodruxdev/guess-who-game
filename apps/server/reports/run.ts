@@ -27,6 +27,10 @@ function describe(report: Report, key: Buffer): string[] {
   const title = `${date} UTC, reason: ${reason ?? "none"}, language: ${language}`;
   const content = contentOf(report, key);
   if (!content) return [title, "  It can't be decrypted. It was written with another REPORTS_KEY, or changed later."];
+  if ("answer" in content) {
+    const { character, question, answer } = content;
+    return [title, `  Character: ${character}`, `  Question: ${safe(question)}`, `  Answer: ${safe(answer)}`];
+  }
   const { name, messages } = content;
   return [
     title,

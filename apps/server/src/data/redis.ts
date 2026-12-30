@@ -1,4 +1,5 @@
 import { createAnnouncements } from "./announcements";
+import { createBudget } from "./budget";
 import { createConnection, type Log } from "./connection";
 import { createGameStore } from "./gameStore";
 import { createLimits } from "./limits";
@@ -28,6 +29,8 @@ export function createRedis(url: string) {
     roomStore: (log: Log) => createRoomStore(commands.client, log),
     outbox: createOutbox(commands.client),
     limits: createLimits(commands.client),
+    /** With the date of this clock. */
+    budget: (now: () => number) => createBudget(commands.client, now),
     announcements: (log: Log) => createAnnouncements(commands.client, listening.client, log),
   };
 }
