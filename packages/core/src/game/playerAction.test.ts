@@ -100,6 +100,7 @@ describe("an action from a person", () => {
       [away.state, { type: "reconnect" }],
       [away.state, { type: "report" }],
       [games().asking!.state, { type: "abandon" }],
+      [games().asking!.state, { type: "giveUp" }],
       [games().asking!.state, { type: "invalidMessage" }],
     ];
     for (const [state, action] of system) {

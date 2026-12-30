@@ -33,8 +33,10 @@ const systemActions = [
   z.strictObject({ type: z.literal("reconnect") }),
   /** Games between people only: this side leaves and reports the other, so nobody wins. */
   z.strictObject({ type: z.literal("report") }),
-  /** AI games only: this side left and didn't come back in time. The caller keeps that clock. */
+  /** AI games only: this side didn't come back in time or started something else, so nobody wins. The caller keeps that clock. */
   z.strictObject({ type: z.literal("abandon") }),
+  /** AI games only: this side loses, also when the rules don't offer "surrender". */
+  z.strictObject({ type: z.literal("giveUp") }),
   /** Applies the step's timeout once its deadline has passed. Either side may send it. */
   z.strictObject({ type: z.literal("tick") }),
 ] as const;

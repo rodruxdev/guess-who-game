@@ -27,5 +27,5 @@ export const IDLE_AI_TURNS_DRAW = 3;
 export const CLAIM_MISSED_TURNS = 2;
 /** The same for a lost connection. */
 export const CLAIM_WAIT_MS = 2 * 60_000;
-/** AI games only: later than this, a game that was left is a loss. The caller keeps this clock. */
+/** AI games only: later than this, a game that was left is a draw. The caller keeps this clock. */
 export const RESUME_HOURS = 24;

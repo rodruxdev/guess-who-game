@@ -376,9 +376,9 @@ All of this is the same for a room, except the rival's turn.
 
 **Pending work** is what a server has to do later, such as the rival's turn or the end of the 24 hours. It is a list in Redis: what to do, in which game and when. Every second, each server takes what is due, and nobody else gets that work for 25 seconds. The rival has 20 seconds at most, so this is enough. If the server dies, another one takes the work afterwards. When two servers do the same work anyway, the check of the version drops the second result. Rooms have a list of their own, with 10 seconds, because nothing there waits for a rival.
 
-**The end of a game.** Starting another game ends the unfinished one as a loss, and so do 24 hours without an action. Redis deletes a game 1 hour after its end, which is enough for a rematch or a last look. If no server ended it, Redis deletes it 10 minutes after those 24 hours.
+**The end of a game.** An unfinished game is a draw: after 24 hours without an action, or when the person starts another game or enters a room. The message `leave` gives up, which is a loss. Somebody who is losing can avoid it by starting another game, and we accept that, because the totals are only for themselves. Redis deletes a game 1 hour after its end, which is enough for a rematch or a last look. If no server ended it, Redis deletes it 10 minutes after those 24 hours.
 
-A game where the person hasn't chosen a character ends after only 30 minutes, because anybody can create many of them. It isn't kept as a finished game, and Redis deletes it 1 minute after its end.
+A game where the person hasn't chosen a character ends after only 30 minutes, because anybody can create many of them. It is also a draw, but it isn't kept as a finished game and no total counts it. Redis deletes it 1 minute after its end.
 
 **Another format.** During an update, the old and the new version of the server run at the same time. Each one only reads the games and rooms with its own number (`GAME_FORMAT` and `ROOM_FORMAT`). It leaves the others alone and answers as if they didn't exist, because the other version still needs them.
 

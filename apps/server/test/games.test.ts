@@ -68,7 +68,7 @@ describe.concurrent("a game through the server", { timeout: 80_000 }, () => {
 
     expect(await send(ana.socket, "leave", {})).toEqual({ ok: true });
 
-    await until(() => expect(ana.game.summary?.result).toEqual({ winner: "rival", reason: "abandoned" }));
+    await until(() => expect(ana.game.summary?.result).toEqual({ winner: "rival", reason: "surrender" }));
   });
 
   it("is also kept when its server can't open SQLite, because another one does it", async () => {
@@ -81,7 +81,7 @@ describe.concurrent("a game through the server", { timeout: 80_000 }, () => {
 
     await until(() => expect(ana.game.view.phase).toBe("ended"));
     // The servers look at what is missing every 30 seconds.
-    expect(await finishedGame(gameId, 40_000)).toMatchObject({ winner: "rival", reason: "abandoned" });
+    expect(await finishedGame(gameId, 40_000)).toMatchObject({ winner: "rival", reason: "surrender" });
   });
 
   it("applies the actions in the order they were sent, without waiting for each reply", async () => {

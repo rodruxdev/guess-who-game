@@ -103,6 +103,6 @@ it("counts a game that the account loses, and none of a guest", async () => {
     expect(await games.leave(person, id)).toEqual(OK);
   }
 
-  expect(outbox).toMatchObject([{ accounts: [{ account: "ana", result: "loss" }] }, { reason: "abandoned" }]);
+  expect(outbox).toMatchObject([{ accounts: [{ account: "ana", result: "loss" }] }, { reason: "surrender" }]);
   expect(outbox[1]).not.toHaveProperty("accounts");
 });

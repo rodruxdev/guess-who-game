@@ -127,6 +127,7 @@ it("tells the cards of the simple rival, who won and both characters", () => {
 it.each([
   ["rival", "surrender", "The game has ended. Ana won! You gave up."],
   ["player", "claimed", "The game has ended. You won! Ana stopped playing."],
+  ["none", "abandoned", "The game has ended, and nobody won. You didn't finish it."],
   ["none", "reported", "The game has ended, and nobody won. One of you reported the other."],
 ] as const)("tells why the game ended: %s, %s", (winner, reason, line) => {
   const ended: ChatMessage = { id: "m1", role: "system", key: "event.ended", params: { winner, reason } };

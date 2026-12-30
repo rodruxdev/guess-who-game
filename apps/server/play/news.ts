@@ -135,12 +135,12 @@ function endLine(winner: Side | "none", reason: EndReason, who: (side: Side) => 
   const why: Partial<Record<EndReason, string>> = {
     surrender: ` ${loser} gave up.`,
     claimed: ` ${loser} stopped playing.`,
-    abandoned: ` ${loser} left the game.`,
   };
   return `The game has ended. ${who(winner)} won!${why[reason] ?? ""}`;
 }
 
 const DRAWS: Partial<Record<EndReason, string>> = {
+  abandoned: "You didn't finish it.",
   unknown_answers: `Somebody answered "I don't know" too many times.`,
   no_discards: "The rival lowered no card in several turns.",
   message_limit: "The chat is full.",

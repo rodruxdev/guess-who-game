@@ -84,7 +84,7 @@ export function addGames(app: FastifyInstance, options: GamesOptions) {
 
   async function leave(personId: string, { type, id }: Place): Promise<void> {
     if (type === "game") {
-      await games.leave(personId, id);
+      await games.abandon(personId, id);
       return;
     }
     let reply: Reply;

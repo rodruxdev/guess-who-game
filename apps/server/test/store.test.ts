@@ -593,7 +593,7 @@ it("puts an entry in the outbox only with a save that works", async () => {
   expect(await one.store.save(last, { deleteAt, work: {}, entries: [entry] })).toBe(true);
   expect(JSON.parse(await waiting())).toEqual(entry);
   expect(await one.games.leave(ana, id)).toEqual(OK);
-  expect(JSON.parse(await waiting())).toMatchObject({ winner: "rival", reason: "abandoned", turns: 1 });
+  expect(JSON.parse(await waiting())).toMatchObject({ winner: "rival", reason: "surrender", turns: 1 });
   expect(await work("end")).toBe("");
 });
 

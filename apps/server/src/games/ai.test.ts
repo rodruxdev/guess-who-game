@@ -178,7 +178,7 @@ describe("an AI that fails 3 times", () => {
     expect(await games.unfinishedGameOf(ANA)).toBe(id);
     await vi.advanceTimersByTimeAsync(60_000);
 
-    expect(await seen(games, ANA, id)).toMatchObject({ summary: { result: { winner: "rival", reason: "abandoned" } } });
+    expect(await seen(games, ANA, id)).toMatchObject({ summary: { result: { winner: null, reason: "abandoned" } } });
     await games.stop();
   });
 

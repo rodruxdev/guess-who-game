@@ -156,7 +156,7 @@ export function createGameSession({ adapter, random = Math.random, fetch, io, on
     stop,
     goHome,
 
-    /** Starts a game, and an unfinished one ends as a loss. After the end of a game, the other side starts. */
+    /** Starts a game, and an unfinished one ends as a draw. After the end of a game, the other side starts. */
     newGame(this: void, opponent: Opponent, language: Language): Promise<boolean> {
       const previousGameId = connection.getSnapshot().game?.id;
       return enter(() => requests.newGame({ opponent, language, previousGameId }));

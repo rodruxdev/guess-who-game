@@ -42,7 +42,7 @@ export function HomeScreen(props: Props) {
   const { hasReported, onCreateRoom, onJoinRoom } = props;
   const { t } = useTranslation();
   const [open, setOpen] = useState<Open>(null);
-  /** The rival of the next game, while it asks if the unfinished one can be lost. */
+  /** The rival of the next game, while it asks if the unfinished one can end. */
   const [replacing, setReplacing] = useState<Opponent | null>(null);
   const [code, setCode] = useState("");
   const mainNoteId = useId();
@@ -50,10 +50,10 @@ export function HomeScreen(props: Props) {
   const returnTo = me?.ok ? me.value.returnTo : null;
   const canResume = returnTo !== null;
   const isRoom = returnTo !== null && "roomCode" in returnTo;
-  // Without knowing if there is an unfinished game, a new one could lose it without a warning.
+  // Without knowing if there is an unfinished game, a new one could end it without a warning.
   const hasFailed = me?.ok === false;
   const aiGamesLeft = me?.ok ? me.value.aiGamesLeft : null;
-  /** The orange button. A new game loses the unfinished one, so continuing it goes first. */
+  /** The orange button. A new game ends the unfinished one, so continuing it goes first. */
   const main = canResume ? "resume" : aiGamesLeft === 0 ? "simple" : "ai";
   /** Why nothing can start now. It takes the place of the note of the main button, and is about all of them. */
   const waiting = isEntering ? t("home.entering") : me === null ? t("home.asking") : null;

@@ -152,7 +152,9 @@ function perform(move: Move, action: Action): Verdict {
     case "report":
       return report(move);
     case "abandon":
-      return abandon(move);
+      return leaveAi(move, null, "abandoned");
+    case "giveUp":
+      return leaveAi(move, null, "surrender");
     case "tick":
       return tick(move);
   }
@@ -305,9 +307,10 @@ function report(move: Move): Verdict {
   return null;
 }
 
-function abandon(move: Move): Verdict {
+/** Also before the start. */
+function leaveAi(move: Move, winner: Side | null, reason: EndReason): Verdict {
   if (move.state.mode !== "ai") return reject("ai_games_only");
-  end(move, otherSide(move.side), "abandoned");
+  end(move, winner, reason);
   return null;
 }
 

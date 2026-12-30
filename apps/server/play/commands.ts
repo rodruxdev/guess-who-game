@@ -104,7 +104,7 @@ function report(typed: string, now: Situation): Step {
 
 function rematch(_: string, now: Situation): Step {
   if (now.room) return tell("rematch");
-  // Against the simple rival it is a new game, and this one would be a loss.
+  // Against the simple rival it is a new game, and this one would be a draw.
   return hasEnded(now) ? { then: "playAgain" } : say("This game hasn't ended.");
 }
 
