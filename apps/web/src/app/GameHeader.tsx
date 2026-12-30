@@ -15,11 +15,13 @@ const TURNS = {
 interface BoardHeaderProps {
   view: GameView;
   step: Step;
+  /** Whose time has just been over. Without it, the eyes would only see that the turn has changed. */
+  timeOver: string | null;
   isCovered: boolean;
 }
 
 /** Whose turn it is and what to do, over the board of a small screen. */
-export function BoardHeader({ view, step, isCovered }: BoardHeaderProps) {
+export function BoardHeader({ view, step, timeOver, isCovered }: BoardHeaderProps) {
   const t = useGameTexts();
   const { text, colors } = TURNS[view.turn];
   // On a phone on its side, only the short names of our rivals fit in one line with the rest.
@@ -32,8 +34,19 @@ export function BoardHeader({ view, step, isCovered }: BoardHeaderProps) {
     >
       <p role={isCovered ? undefined : "status"} className={`min-w-0 ${line}`}>
         <b className="block font-semibold uppercase land:flex-none">{t(text)}</b>
+        {timeOver && (
+          // In the place of the step, so nothing covers the cards or moves them. GameScreen says it to a screen reader.
+          <span
+            aria-hidden="true"
+            className={`mt-0.5 inline-block rounded-[5px] px-1.5 text-[15px] font-semibold ${
+              view.turn === "player" ? "bg-paper text-ink" : "bg-ink text-white"
+            }`}
+          >
+            {timeOver}
+          </span>
+        )}
         {/* A long name between the buttons and the clock would leave no board. A screen reader still says it all. */}
-        <span className={`text-[15px] ${isFriend ? "land:line-clamp-3" : ""}`}>
+        <span className={timeOver ? "sr-only" : `text-[15px] ${isFriend ? "land:line-clamp-3" : ""}`}>
           {t(`step.${step}`, { hours: RESUME_HOURS })}
         </span>
       </p>
@@ -119,15 +132,17 @@ interface GameMenuProps {
   onSurrender: () => void;
   /** Null with a friend, who doesn't wait. */
   onLeave: (() => void) | null;
+  /** Only with a friend: leaves the game and reports them. */
+  onReport: (() => void) | null;
 }
 
 /** The line under the header of the chat: which rival plays, the cards up and the ways out of the game. */
-export function GameMenu({ view, rivalType, mine, isSmall, onSurrender, onLeave }: GameMenuProps) {
+export function GameMenu({ view, rivalType, mine, isSmall, onSurrender, onLeave, onReport }: GameMenuProps) {
   const t = useGameTexts();
   return (
     <div className="mx-5 flex flex-none flex-wrap items-center gap-x-4 border-b border-line py-1 text-[15px] small:mx-4 tight:hidden">
       {isSmall && mine && (
-        <div className={`min-w-0 leading-tight wrap-anywhere ${view.callMode ? "flex-1" : ""}`}>
+        <div className={`min-w-0 leading-tight wrap-anywhere ${view.callMode ? "basis-full" : ""}`}>
           {t("game.yourCharacter")}: <b className="font-semibold">{mine.name}</b>
           {view.callMode ? (
             // There is no line over the board for them.
@@ -142,6 +157,11 @@ export function GameMenu({ view, rivalType, mine, isSmall, onSurrender, onLeave 
         {view.own.canSurrender && (
           <Button look="quiet" onClick={onSurrender}>
             {t("game.surrender")}
+          </Button>
+        )}
+        {onReport && (
+          <Button look="quiet" onClick={onReport}>
+            {t("reportFriend.leave")}
           </Button>
         )}
         {onLeave && (

@@ -1,28 +1,32 @@
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { PlayerAction } from "@whox-that/core/game";
 import type { GameMessage } from "@whox-that/core/protocol";
-import type { SendReply } from "../session";
+import type { FriendReason, SendReply } from "../session";
 import { answersToReport } from "./answers";
 import { AwayNotice } from "./AwayNotice";
 import { Composer } from "./chat/Composer";
 import { MessageList } from "./chat/MessageList";
-import { type ChatLine, linesOf, messageText, TOOK_OVER } from "./chat/messageText";
+import { type ChatLine, linesOf, markText, messageText, TOOK_OVER } from "./chat/messageText";
 import { useGameTexts } from "./friend";
 import { GameDialogs, type OpenDialog } from "./GameDialogs";
 import { BoardHeader, ChatHeader, GameMenu } from "./GameHeader";
-import { useBackToClose, useEscape, useVisibleArea } from "./hooks";
+import { useBackToClose, useEscape, useForSomeTime, useVisibleArea } from "./hooks";
 import { MovedCards } from "./MovedCards";
 import type { ErrorKey } from "./refusals";
 import { ReportButton } from "./ReportButton";
 import type { FriendNews } from "./shown";
-import { isAway, isChoosingRival, stepOf, writingAt } from "./step";
+import { isAway, isChoosingRival, momentOf, stepOf, writingAt } from "./step";
 import { actionsOf } from "./stepActions";
 import { SpokenClock } from "./StepClock";
 import { BoardButtons, ChatButtons } from "./StepButtons";
 import { Notice } from "./ui/Notice";
 import { useGameFocus } from "./useGameFocus";
 import type { Reports } from "./useReports";
+
+/** How long the line over the board says that a time is over. */
+const TIME_OVER_MS = 8_000;
 
 /** The messages, with what only this page noticed in the middle. `after` is how many messages come before it. */
 function withLines(messages: GameMessage["messages"], extra: readonly { after: number; line: ChatLine }[]) {
@@ -46,8 +50,9 @@ interface Props {
   /** Why the last action was refused. */
   error: ErrorKey | null;
   reports: Reports;
-  onAct: (action: PlayerAction) => Promise<SendReply>;
+  onAct: (action: PlayerAction, sendAnyway?: boolean) => Promise<SendReply>;
   onChooseRival: (choice: "simple" | "tryAgain") => Promise<SendReply>;
+  onLeaveAndReport: (reason: FriendReason | null) => void;
   onForgetError: () => void;
   onChatOpen: (isOpen: boolean) => void;
   onTryAgain: () => void;
@@ -57,10 +62,11 @@ interface Props {
 /** The chat and the buttons of a game. On a small screen, the chat opens over the board. */
 export function GameScreen(props: Props) {
   const { game, news, isSmall, isChatOpen, isBlocked, isLost, error, reports } = props;
-  const { onAct, onChooseRival, onForgetError, onChatOpen, onTryAgain, onLeave } = props;
+  const { onAct, onChooseRival, onLeaveAndReport, onForgetError, onChatOpen, onTryAgain, onLeave } = props;
   const { i18n } = useTranslation();
   const t = useGameTexts();
   const { view, characters, messages } = game;
+  const isFriend = game.rival.type === "person";
   const step = stepOf(game);
   const writing = writingAt(step);
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
@@ -73,10 +79,20 @@ export function GameScreen(props: Props) {
     setRivalType(game.rival.type);
     if (game.rival.type === "simple") setTookOverAt(messages.length);
   }
+  const moment = momentOf(view);
+  /** The time of the step was over while the person read the warning. */
+  const [hasMovedOn, setMovedOn] = useState(false);
+  if (dialog?.type === "warning" && dialog.moment !== moment) {
+    setDialog(null);
+    setMovedOn(true);
+  }
   /** What only this page noticed. */
   const noticed = [...(tookOverAt === null ? [] : [{ after: tookOverAt, line: TOOK_OVER }]), ...linesOf(news)];
   const [seenNoticed, setSeenNoticed] = useState(noticed.length);
   const lines = withLines(messages, noticed);
+  const lastNews = news.at(-1);
+  const isTimeOver = lastNews?.what === "late" || lastNews?.what === "youLate";
+  const [timeOver, forgetTimeOver] = useForSomeTime(isTimeOver ? lastNews : null, TIME_OVER_MS);
   const isChatShown = !isSmall || isChatOpen;
   const isCovering = isSmall && isChatOpen;
 
@@ -97,33 +113,45 @@ export function GameScreen(props: Props) {
   useEscape(isCovering && !dialog, closeChat);
   useVisibleArea(chat, isCovering);
 
+  /** Only what was sent. The person may have gone on writing. */
+  const forgetDraft = (kind: "question" | "answer", sent: string) =>
+    setDrafts((now) => (now[kind].trim() === sent ? { ...now, [kind]: "" } : now));
   /** Whether the server has accepted it. */
-  const act = async (action: PlayerAction): Promise<boolean> => {
-    const reply = await onAct(action);
+  const act = async (action: PlayerAction, sendAnyway = false): Promise<boolean> => {
+    setMovedOn(false);
+    forgetTimeOver();
+    const reply = await onAct(action, sendAnyway);
     if (!reply.ok) {
-      const named = reply.error.code === "rejected" && reply.error.rejection.characters;
+      const { error } = reply;
+      const named = error.code === "rejected" && error.rejection.characters;
       if (named) setDialog({ type: "guess", ids: named, fromQuestion: true });
+      if (error.code === "may_be_offensive") setDialog({ type: "warning", action, moment });
       return false;
     }
+    if (action.type === "ask") forgetDraft("question", action.text);
+    if (action.type === "answer") forgetDraft("answer", action.text);
     // After accepting, the cards are next. The result of a guess is told in the chat.
     if (isSmall && action.type === "accept") closeChat();
     if (isSmall && action.type === "guess") onChatOpen(true);
     return true;
   };
-  /** Only what was sent. The person may have gone on writing. */
-  const forgetDraft = (kind: "question" | "answer", sent: string) =>
-    setDrafts((now) => (now[kind] === sent ? { ...now, [kind]: "" } : now));
-  const sendDraft = async () => {
+  const sendDraft = () => {
     if (!writing) return;
-    const draft = drafts[writing];
-    const text = draft.trim();
-    const isSent = await act(writing === "question" ? { type: "ask", text } : { type: "answer", text });
-    if (isSent) forgetDraft(writing, draft);
+    const text = drafts[writing].trim();
+    void act({ type: writing === "question" ? "ask" : "answer", text });
+  };
+  /** From the warning, back to the text. The dialog gives the focus to where it was, which can be a button. */
+  const changeText = () => {
+    flushSync(() => {
+      closeDialog();
+      if (isSmall) onChatOpen(true);
+    });
+    chat.current?.querySelector("textarea")?.focus();
   };
   const guess = async (character: string) => {
     const isInstead = dialog?.type === "guess" && dialog.fromQuestion;
     closeDialog();
-    if ((await act({ type: "guess", character })) && isInstead) forgetDraft("question", drafts.question);
+    if ((await act({ type: "guess", character })) && isInstead) forgetDraft("question", drafts.question.trim());
   };
 
   const chooseRival = async (choice: "simple" | "tryAgain") => {
@@ -167,13 +195,18 @@ export function GameScreen(props: Props) {
       <h1 tabIndex={-1} className="sr-only">
         {t(`game.title.${game.rival.type}`)}
       </h1>
-      {game.rival.type === "person" && <MovedCards down={view.other.down} />}
+      {isFriend && <MovedCards down={view.other.down} />}
       <SpokenClock view={view} />
 
       {isSmall && (
         <>
           <div className={`row-start-1 min-w-0 ${isChoosingRival(step) ? "land:col-span-2" : ""}`}>
-            <BoardHeader view={view} step={step} isCovered={isCovering} />
+            <BoardHeader
+              view={view}
+              step={step}
+              timeOver={timeOver && noticed.length > seenNoticed ? t(`friend.${timeOver.what}`) : null}
+              isCovered={isCovering}
+            />
             {!isChatOpen && away}
           </div>
           <BoardButtons
@@ -186,7 +219,15 @@ export function GameScreen(props: Props) {
             onOpenChat={() => onChatOpen(true)}
           />
           <p aria-live="polite" className="sr-only">
-            {!isChatOpen && latest.map((line) => line && <span key={line.id}>{messageText(t, line)} </span>)}
+            {!isChatOpen &&
+              latest.map(
+                (line) =>
+                  line && (
+                    <span key={line.id}>
+                      {messageText(t, line)} {markText(t, line)}{" "}
+                    </span>
+                  ),
+              )}
           </p>
         </>
       )}
@@ -211,7 +252,8 @@ export function GameScreen(props: Props) {
           mine={mine}
           isSmall={isSmall}
           onSurrender={() => setDialog({ type: "surrender" })}
-          onLeave={game.rival.type === "person" ? null : () => setDialog({ type: "leave" })}
+          onLeave={isFriend ? null : () => setDialog({ type: "leave" })}
+          onReport={isFriend ? () => setDialog({ type: "leaveAndReport", reason: null }) : null}
         />
         {isChatShown && away}
         {isLost && isSmall && <Notice text="connection.lost" className="mx-4 mt-2" />}
@@ -221,6 +263,7 @@ export function GameScreen(props: Props) {
           messages={lines}
           isTyping={game.rivalTyping}
           noteFor={reportButtonFor}
+          onReport={() => setDialog({ type: "leaveAndReport", reason: "offensive" })}
         />
         <div className="flex-none px-5 pt-1 pb-4 small:px-4 small:pb-[max(10px,env(safe-area-inset-bottom))]">
           <ChatButtons
@@ -233,14 +276,15 @@ export function GameScreen(props: Props) {
           <Composer
             step={step}
             draft={writing ? drafts[writing] : ""}
-            error={error}
+            error={error ?? (hasMovedOn ? "error.movedOn" : null)}
             isBlocked={isBlocked}
             onDraft={(text) => {
               if (!writing) return;
               setDrafts({ ...drafts, [writing]: text });
+              setMovedOn(false);
               onForgetError();
             }}
-            onSend={() => void sendDraft()}
+            onSend={sendDraft}
           />
         </div>
       </section>
@@ -259,7 +303,15 @@ export function GameScreen(props: Props) {
             closeDialog();
             void act({ type: "surrender" });
           }}
-          onClose={closeDialog}
+          onLeaveAndReport={(reason) => {
+            closeDialog();
+            onLeaveAndReport(reason);
+          }}
+          onSendAnyway={(action) => {
+            closeDialog();
+            void act(action, true);
+          }}
+          onClose={dialog.type === "warning" ? changeText : closeDialog}
         />
       )}
     </main>

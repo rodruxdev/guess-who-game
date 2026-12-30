@@ -199,6 +199,16 @@ Also derived: `#ffffff` in open fields, `#5b6772` placeholder text, `rgba(206,22
 
 - No pill shapes and no large asymmetric curves in the panel. The home title keeps its two overlapping frames.
 
+### Games with a friend
+
+- **Clock of a step:** next to the turn, 15px, in the colors of the header: "0:42 left". In the last 15 seconds it has other words, more weight and a solid block with 5px corners: `--black` with white text, or `--paper` with `--black` text on a blue header. It never blinks.
+- **A time that is over**, on a small screen with the chat closed: the same block, for 8 seconds, in the place of the text about the step. Nothing covers the cards, and the board keeps its size.
+- **On a call** nobody has the turn, so the header has no color, only a `--line` border. The guesses and the buttons are next to the board, or under it on a portrait phone, where the list always has the same height. "Make a guess" is the orange button.
+- **Notice over the board:** one centered line at the top, on `--paper`, with text and a 2px frame in `--err`. Only for a lost connection, or for a refused action while the chat is closed. It covers some cards, so news never goes there.
+- **The friend is away:** a strip under the turn, on `--paper`, with a 3px `--orange` line under it. "Claim the win" is an outline button.
+- **Alert under a message:** inside the message, under a thin `--edge` line: a triangle in `--err`, a text of 14px and a quiet button. The message itself looks the same as the others. Under your own message there is only a line of text.
+- **Reports** are quiet: underlined text, never orange. In their dialogs, the orange button is the one that reports nothing.
+
 ## Painted terrace scene (04)
 
 Every value in this section is **derived** or an illustration color, not a UI token.

@@ -1,8 +1,10 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { RoomMessage } from "@whox-that/core/protocol";
-import type { ClosedReason } from "../session";
+import type { ClosedReason, FriendReason } from "../session";
 import { CopyLink } from "./CopyLink";
+import { ReportFriendButton } from "./ReportButton";
+import { ReportFriendDialog } from "./ReportFriendDialog";
 import type { FriendNews } from "./shown";
 import { useSecondsLeft } from "./timeLeft";
 import { SendButton } from "./ui/SendButton";
@@ -27,16 +29,24 @@ interface Props {
   closed: ClosedReason | null;
   /** Nothing can be sent now. */
   isBlocked: boolean;
+  isLost: boolean;
+  /** The friend of this game. */
+  isReported: boolean;
+  onReport: (reason: FriendReason | null) => void;
   onRematch: () => void;
   onGoOn: () => void;
 }
 
-/** On the final screen of a game with a friend: what the friend wants, and how to go on. */
-export function Rematch({ room, gameId, friend, news, closed, isBlocked, onRematch, onGoOn }: Props) {
+/** On the final screen of a game with a friend: what the friend wants, how to go on, and the report. */
+export function Rematch(props: Props) {
+  const { room, gameId, friend, news, closed, isBlocked, isLost, isReported, onReport, onRematch, onGoOn } = props;
   const { t } = useTranslation();
   const text = useRef<HTMLParagraphElement>(null);
   const { code, rival, player, closesAt } = room;
   const hasNext = room.gameId !== null && room.gameId !== gameId;
+  /** The server only has the last game of the room. */
+  const canReport = closed === null && room.gameId === gameId && !isReported;
+  const [isAsking, setAsking] = useState(false);
   const nameOf = (name: string | null | undefined) => ({ friend: name ?? t("guest") });
 
   function situation(): string[] {
@@ -66,8 +76,26 @@ export function Rematch({ room, gameId, friend, news, closed, isBlocked, onRemat
         <p ref={text} role="status" tabIndex={-1} className="text-lg font-semibold empty:hidden">
           {situation().join(" ")}
         </p>
-        {closed === null && !hasNext && closesAt !== null && <ClosesIn until={closesAt} />}
+        <div className="flex flex-wrap items-center justify-between gap-x-4 small:justify-center">
+          {closed === null && !hasNext && closesAt !== null && <ClosesIn until={closesAt} />}
+          {(canReport || isReported) && (
+            <ReportFriendButton isReported={isReported} isBlocked={isBlocked} onClick={() => setAsking(true)} />
+          )}
+        </div>
       </div>
+      {isAsking && canReport && (
+        <ReportFriendDialog
+          isLeaving={false}
+          isCall={room.settings.callMode}
+          isBlocked={isBlocked}
+          isLost={isLost}
+          onReport={(reason) => {
+            setAsking(false);
+            onReport(reason);
+          }}
+          onClose={() => setAsking(false)}
+        />
+      )}
       {closed !== null ? null : hasNext ? (
         send(t("action.goOn"), onGoOn, false)
       ) : !rival ? (

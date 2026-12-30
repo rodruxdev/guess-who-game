@@ -4,7 +4,7 @@
 
 The server runs every game. It keeps both hidden characters, checks every action and sends each person only what they may see. The rules are the ones the frontend already uses.
 
-Already built, and described in [architecture.md](architecture.md#server): complete games against the AI and the simple rival, the budget of the AI and the AI games of each person, friend rooms with call mode and rematches, the sockets, Redis, guests, accounts and their totals, several servers at the same time, finished games and reports in SQLite, the check of offensive messages and links, the limits, and the monitoring.
+Already built, and described in [architecture.md](architecture.md#server): complete games against the AI and the simple rival, the budget of the AI and the AI games of each person, friend rooms with call mode and rematches, the sockets, Redis, guests, accounts and their totals, several servers at the same time, finished games and reports in SQLite, the check of offensive messages and links with its screens, the limits, and the monitoring.
 
 The [brief](release-1-brief.md) says what the game does. The [task document](../odd/tasks/backend-mvp.md) says who builds each part and in what order.
 
@@ -38,13 +38,6 @@ graph TD
 
 `web` and `server` never import each other. Lint enforces it, along with the borders that exist today.
 
-## Offensive messages
-
-The server [does its part](architecture.md#offensive-messages-and-links). These screens are missing:
-
-1. The person who wrote a message that may be offensive sees a warning, and can edit it or send it anyway.
-2. If they send it, the friend sees an alert with it: it may be offensive, and they can leave and report.
-
 ## Data
 
 Redis only has [what is happening now](architecture.md#what-redis-has), and that is built. If a new version of the server can't read a game against the AI, that game must not use an [AI game of the person](architecture.md#ai-games-of-each-person). This is missing.
@@ -52,8 +45,6 @@ Redis only has [what is happening now](architecture.md#what-redis-has), and that
 ### SQLite: only what must last
 
 Finished games, reports, [accounts](architecture.md#what-an-account-keeps) and their totals [are built](architecture.md#what-lasts).
-
-Players must be told that we can read what is reported. The web app already says it for the AI, and not yet for friends.
 
 ## Signing in
 

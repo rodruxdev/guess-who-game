@@ -1,6 +1,6 @@
 # Architecture
 
-How the game is built and which patterns it uses. The [server](#server) runs every game, and the web app shows it. The screens have the games against the AI, against the simple rival and between two friends, also with a timer or on a call. The server can already do more: reports between friends, and accounts.
+How the game is built and which patterns it uses. The [server](#server) runs every game, and the web app shows it. The screens have the games against the AI, against the simple rival and between two friends, also with a timer or on a call. The server can also have accounts, and the screens don't show them yet.
 
 ## The main idea
 
@@ -122,6 +122,7 @@ Inside `session` and `app`, these files hold the main jobs:
 | `app/StepClock.tsx` | The countdown of a step, for the eyes and for a screen reader |
 | `app/useActions.ts` | Sends what the person does, and keeps why the last action was refused |
 | `app/refusals.ts` | The text of each refusal |
+| `app/ReportFriendDialog.tsx` | Asks before a person reports their friend, during the game or after it |
 | `app/friend.ts` | Puts the name of the friend in the texts |
 | `app/timeLeft.ts` | Every countdown |
 | `app/answers.ts` | Which messages are answers that can be reported |
@@ -208,7 +209,7 @@ If the simple rival goes on, one line of the chat says it. The server has no mes
 |---|---|
 | `waiting` | The code and the link of the room, and its settings (`app/WaitingRoom.tsx`) |
 | `choosing` | `app/ChooseScreen.tsx`, with what the friend is doing (`app/StartGame.tsx`). Only the admin has the button to start. The settings are here too, because who joins hasn't seen them before. |
-| `playing` | The same as against a rival, or [the one for a call](#a-game-on-a-call). The only way out is to give up. |
+| `playing` | The same as against a rival, or [the one for a call](#a-game-on-a-call). The only ways out are to give up, or to [leave and report](#offensive-messages-and-reports). |
 | `ended` | The final screen, with who wants to play again (`app/Rematch.tsx`) |
 
 - **The final screen stays until the person wants something else.** If the friend leaves and somebody new joins, a new game arrives by itself. Then a line says who joined, and "Go on" goes to it. If the person had asked for a rematch and the friend accepts it, the new game comes at once.
@@ -232,6 +233,7 @@ Two friends who talk on a call don't need a chat. In this game, `view.phase` is 
 - **A wrong guess** is seen by both, and has no other cost. But [the server accepts 3 in 30 seconds](#limits), and then the page asks to wait. The dialog to guess says both things. The browser can't ask the server for that limit, so it has the same numbers in `app/GuessDialog.tsx`.
 - **The timer and the language of the chat** aren't in the form to create this room (`app/CreateRoom.tsx`), because the game uses neither. The server refuses a call with a timer.
 - **The final screen** has the guesses instead of the questions.
+- **A report** works as in the other games, but there is nothing to read. So its dialog says that we don't hear the call.
 
 ### The countdowns
 
@@ -250,6 +252,33 @@ At zero the countdown stays at 0:00, and the person can still try to send someth
 - Not asking or not answering is a **missed turn**. The server only says it with a number that grows, `missedTurns`. So `app/shown.ts` notices it, and the chat says "Your time is over" or "Ana's time is over". What the person was writing stays for their next turn.
 - After the second one in a row, the friend can win. Then the page only says "Ana isn't playing. You can claim the win", with its button (`app/AwayNotice.tsx`).
 - Not accepting an answer accepts it, and not lowering cards ends the turn. Nothing is missed, so the chat says nothing.
+
+On a small screen the chat may be closed. Then the line over the board says whose time was over, for 8 seconds or until the next action. It takes the place of what to do next, so nothing covers the cards or moves them.
+
+### Offensive messages and reports
+
+[The server](#offensive-messages-and-links) decides if a text of a game with a friend may be offensive. This is what the screens do with it.
+
+**The warning.** After `may_be_offensive`, the friend has received nothing. A dialog keeps the action:
+
+- "Change it" goes back to the field, which still has the text.
+- "Send it anyway" repeats the same action with `sendAnyway`. The page never sends that from the start.
+- If the step ends meanwhile, the dialog closes and the field says that the game has moved on. The text stays there for the next turn. `momentOf` of `app/step.ts` tells one step from another.
+
+Only a question or an answer that the person writes can get it. The rules also accept a text in "Ask for a better answer" and "Ask for a clearer question", but those buttons send none.
+
+**The alert** is under the text, in the same message, so a screen reader reads both (`markText` of `app/chat/messageText.ts`). It never hides the text. It has the button "Leave and report", which chooses the reason "Offensive messages". Who wrote it only sees "Sent with a warning". The history of the final screen has no marks, because the person has already seen them.
+
+**Leaving and reporting** is in the menu too. `leaveAndReport` of `app/GameApp.tsx` does it in this order:
+
+1. It sends `report`, which ends the game without a winner. If that fails, the person is still in the game and reads why.
+2. After the `ok`, it leaves the room and goes home, which says thank you once. If only leaving fails, it goes home anyway, and the home screen offers the room again. Nobody has to stay with who they have just reported.
+
+The screen doesn't change between both, so the end of the game isn't seen on the way home.
+
+**After the end**, "Report Ana" is on the final screen (`app/Rematch.tsx`), so nobody avoids a report by giving up first. The result stays the same. When somebody else joins, the button goes away, because the server no longer has that game.
+
+**Nobody is told about a report.** Both final screens only say that the game is over, without a winner. The page of who reported remembers it while it is open, and shows "Reported" instead of the button.
 
 ## What happens when you ask a question
 
@@ -746,7 +775,7 @@ The server replies to each socket message: it went well, or the code of an error
 
 The connection stays open between games: after `POST /api/games`, the browser sends `watch` with the new game. A rematch with a friend is a socket message, because the friend has to see it and agree.
 
-**A client for the terminal.** `npm run play` is in `apps/server/play`, to try the parts of the server that have no screens yet. It does the same as a browser: the requests and messages of `protocol`, and a cookie. So it can't import anything from `apps/server/src`, and lint enforces it. Vite builds it as it builds the evals. `commands.ts` turns what a person types into messages, and `news.ts` compares the last two messages of the server and writes only what changed. Both are plain functions with their tests. `main.ts` has the terminal, HTTP and the socket.
+**A client for the terminal.** `npm run play` is in `apps/server/play`, to try the server without a browser. It does the same as a browser: the requests and messages of `protocol`, and a cookie. So it can't import anything from `apps/server/src`, and lint enforces it. Vite builds it as it builds the evals. `commands.ts` turns what a person types into messages, and `news.ts` compares the last two messages of the server and writes only what changed. Both are plain functions with their tests. `main.ts` has the terminal, HTTP and the socket.
 
 ### Monitoring
 

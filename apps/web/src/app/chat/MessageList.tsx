@@ -1,7 +1,8 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { useGameTexts } from "../friend";
-import { FallingTile } from "../ui/icons";
-import { type ChatLine, messageText } from "./messageText";
+import { Button } from "../ui/Button";
+import { Alert, FallingTile } from "../ui/icons";
+import { type ChatLine, markText, messageText } from "./messageText";
 
 interface Props {
   label: string;
@@ -11,11 +12,13 @@ interface Props {
   isTyping: boolean;
   /** What goes next to a message. */
   noteFor?: (messageId: string) => ReactNode;
+  /** For the alert under a message of the friend. */
+  onReport?: () => void;
 }
 
 const NEAR_THE_END_PX = 48;
 
-export function MessageList({ label, intro, messages, isTyping, noteFor }: Props) {
+export function MessageList({ label, intro, messages, isTyping, noteFor, onReport }: Props) {
   const t = useGameTexts();
   const list = useRef<HTMLDivElement>(null);
   /** Someone reading older messages is not moved. */
@@ -62,9 +65,10 @@ export function MessageList({ label, intro, messages, isTyping, noteFor }: Props
               isMine={role === "player"}
               isFirst={messages[index - 1]?.role !== role}
               isLast={messages[index + 1]?.role !== role && !(isTyping && !messages[index + 1])}
-              isInvalid={"status" in message && message.status === "invalid"}
               text={messageText(t, message)}
+              mark={markText(t, message)}
               note={noteFor?.(message.id)}
+              onReport={onReport}
             />
           );
         })}
@@ -99,12 +103,14 @@ interface BubbleProps {
   isMine: boolean;
   isFirst: boolean;
   isLast: boolean;
-  isInvalid: boolean;
   text: string;
+  /** Under the text, and read with it. On the side of the friend, it is an alert. */
+  mark: string | null;
   note: ReactNode;
+  onReport: (() => void) | undefined;
 }
 
-function Bubble({ isMine, isFirst, isLast, isInvalid, text, note }: BubbleProps) {
+function Bubble({ isMine, isFirst, isLast, text, mark, note, onReport }: BubbleProps) {
   const t = useGameTexts();
   const gap = isFirst ? "mt-3" : "mt-[3px]";
   return (
@@ -119,8 +125,19 @@ function Bubble({ isMine, isFirst, isLast, isInvalid, text, note }: BubbleProps)
       >
         <span className="sr-only">{t(isMine ? "game.you" : "game.rival")}: </span>
         <span>{text}</span>
-        {isInvalid && (
-          <span className="mt-1 block border-t border-white/50 pt-1 text-sm">{t("game.notCounted")}</span>
+        {mark && isMine && <span className="mt-1 block border-t border-white/50 pt-1 text-sm">{mark}</span>}
+        {mark && !isMine && (
+          <span className="mt-1.5 flex gap-2 border-t border-edge pt-1.5 text-sm">
+            <Alert className="size-5 flex-none text-error" />
+            <span>
+              {mark}
+              <span aria-live="off" className="block">
+                <Button look="quiet" className="-ml-1" onClick={onReport}>
+                  {t("reportFriend.leave")}
+                </Button>
+              </span>
+            </span>
+          </span>
         )}
       </div>
       {/* A screen reader finds it, but doesn't read it with each new message. */}

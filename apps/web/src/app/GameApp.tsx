@@ -2,7 +2,7 @@ import type { i18n as I18n } from "i18next";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { I18nextProvider } from "react-i18next";
 import { rememberLanguage } from "../i18n";
-import type { GameSession, Opponent, SessionSnapshot } from "../session";
+import type { FriendReason, GameSession, Opponent, SessionSnapshot } from "../session";
 import type { Language } from "@whox-that/core/shared";
 import { BoardArea } from "./board/BoardArea";
 import { CallScreen } from "./CallScreen";
@@ -61,18 +61,26 @@ export function GameApp({ session, i18n }: Props) {
   const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const { place, connection, closed, me, entering, homeCards } = snapshot;
   const [shownBefore, setShown] = useState(HOME);
-  const shown = nextShown(shownBefore, snapshot);
+  /** The person is reporting their friend and leaving. The end of the game isn't shown on the way home. */
+  const [isLeaving, setLeaving] = useState(false);
+  const shown = isLeaving && place !== null ? shownBefore : nextShown(shownBefore, snapshot);
   if (shown !== shownBefore) setShown(shown);
   const { screen, game, room, news } = shown;
 
   const [language, setLanguage] = useState(i18n.language as Language);
   const isSmall = useSmallScreen();
-  const { act, chooseRival, start, rematch, leaveRoom, isSending, error, forgetError } = useActions(session, snapshot);
+  const actions = useActions(session, snapshot);
+  const { act, chooseRival, start, rematch, reportFriend, leaveRoom, isSending, error, forgetError } = actions;
   const reports = useReports(session, game);
-  // Both have the id of their game, because nothing chosen or opened in one stays for the next.
+  // These have the id of their game, because nothing chosen or opened in one stays for the next.
   const [pick, setPick] = useState({ gameId: "", character: "" });
   const [chatOpenIn, setChatOpenIn] = useState("");
+  /** The server tells nobody that the friend was reported, so only this page remembers it, while it is open. */
+  const [reportedIn, setReportedIn] = useState("");
   const [form, setForm] = useState<{ type: "create" } | { type: "join"; code: string } | null>(null);
+  /** The person has just reported their friend and come home. */
+  const [hasReported, setReported] = useState(false);
+  if (hasReported && screen !== "home") setReported(false);
   /** The refusal that the person has already seen. The next one is another object. */
   const [dismissed, setDismissed] = useState<typeof entering | null>(null);
 
@@ -138,6 +146,23 @@ export function GameApp({ session, i18n }: Props) {
   };
   /** In a room, the friend must know it. A game against a rival waits. */
   const goHome = () => (room ? void leaveRoom() : session.goHome());
+
+  /** Whether the server has the report. */
+  const report = async (reason: FriendReason | null): Promise<boolean> => {
+    const { ok } = await reportFriend(reason);
+    if (ok && game) setReportedIn(game.id);
+    return ok;
+  };
+  const leaveAndReport = async (reason: FriendReason | null) => {
+    setLeaving(true);
+    if (await report(reason)) {
+      await leaveRoom();
+      // If it failed, nobody has to stay with who they have just reported. The home screen offers the room again.
+      if (session.getSnapshot().place !== null) session.goHome();
+      setReported(true);
+    }
+    setLeaving(false);
+  };
 
   const hasFailed = place === null && me?.ok === false;
   const isAsking = place === null && me === null;
@@ -214,6 +239,7 @@ export function GameApp({ session, i18n }: Props) {
                 language={language}
                 me={me}
                 isEntering={isEntering}
+                hasReported={hasReported}
                 error={entryError}
                 onLanguage={changeLanguage}
                 onNewGame={newGame}
@@ -254,6 +280,7 @@ export function GameApp({ session, i18n }: Props) {
                 reports={reports}
                 onAct={act}
                 onChooseRival={chooseRival}
+                onLeaveAndReport={(reason) => void leaveAndReport(reason)}
                 onForgetError={forgetError}
                 onChatOpen={(isOpen) => setChatOpenIn(isOpen ? game.id : "")}
                 onTryAgain={session.watchAgain}
@@ -269,6 +296,7 @@ export function GameApp({ session, i18n }: Props) {
                 isLost={isLost}
                 error={error}
                 onAct={act}
+                onLeaveAndReport={(reason) => void leaveAndReport(reason)}
                 onForgetError={forgetError}
               />
             )}
@@ -293,6 +321,9 @@ export function GameApp({ session, i18n }: Props) {
                       news={lastNews}
                       closed={closed}
                       isBlocked={isBlocked}
+                      isLost={isLost}
+                      isReported={reportedIn === game.id}
+                      onReport={(reason) => void report(reason)}
                       onRematch={() => {
                         setShown(goOn);
                         void rematch();

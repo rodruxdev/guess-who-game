@@ -42,6 +42,10 @@ export function stepOf({ view, rival, rivalTyping }: Pick<GameMessage, "view" | 
   return "rivalLowers";
 }
 
+/** Another one in each step, so a text that was written for one isn't sent in the next. */
+export const momentOf = ({ turnNumber, phase, history }: GameView): string =>
+  `${turnNumber}/${phase}/${history.length}`;
+
 /** Steps where only the rival can go on. */
 export const isWaiting = (step: Step): boolean =>
   ["waitAnswer", "waitBetter", "rivalThinks", "rivalLowers"].includes(step);

@@ -1,4 +1,4 @@
-import { type RefObject, useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 /** False where the browser can't tell, as in tests. */
 export function useMedia(query: string): boolean {
@@ -90,4 +90,14 @@ export function useVisibleArea(element: RefObject<HTMLElement | null>, isActive:
       target.style.removeProperty("top");
     };
   }, [element, isActive]);
+}
+
+/** The same value for some time after it arrives, or until it is forgotten. Then null, until another one arrives. */
+export function useForSomeTime<T>(value: T, ms: number): readonly [value: T | null, forget: () => void] {
+  const [old, setOld] = useState<T | null>(null);
+  useEffect(() => {
+    const timer = setTimeout(() => setOld(value), ms);
+    return () => clearTimeout(timer);
+  }, [value, ms]);
+  return [value === old ? null : value, () => setOld(value)];
 }

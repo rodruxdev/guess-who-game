@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { PlayerAction } from "@whox-that/core/game";
-import type { GameSession, SendReply, SessionSnapshot } from "../session";
+import type { FriendReason, GameSession, SendReply, SessionSnapshot } from "../session";
 import { type Refusal, refusalKey } from "./refusals";
 
 interface Refused {
@@ -59,10 +59,11 @@ export function useActions(session: GameSession, situation: Situation) {
   }
 
   return {
-    act: (action: PlayerAction) => follow(() => session.act(action), action.type),
+    act: (action: PlayerAction, sendAnyway?: boolean) => follow(() => session.act(action, sendAnyway), action.type),
     chooseRival: (choice: "simple" | "tryAgain") => follow(() => session.chooseRival(choice)),
     start: () => follow(session.start),
     rematch: () => follow(session.rematch),
+    reportFriend: (reason: FriendReason | null) => follow(() => session.reportFriend(reason)),
     leaveRoom: () => follow(session.leaveRoom),
     isSending,
     error: errorNow(),

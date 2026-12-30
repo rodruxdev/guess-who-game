@@ -20,6 +20,9 @@ export type Opponent = z.input<typeof newGameSchema>["opponent"];
 /** The settings of a friend room, and the nickname of who creates it. */
 export type NewRoom = Parameters<Requests["newRoom"]>[0];
 
+/** Why a person reports their friend. */
+export type FriendReason = "offensive" | "unfair";
+
 const NO_AI = ["no_ai_games_left", "ai_budget_spent", "not_available"] as const;
 /** Why a new game can't have the AI. */
 export type NoAi = (typeof NO_AI)[number];
@@ -183,7 +186,9 @@ export function createGameSession({ adapter, random = Math.random, fetch, io, on
 
     // The next ones never fail: they give a code.
 
-    act: (action: PlayerAction): Promise<SendReply> => send("act", { action }),
+    /** With `sendAnyway`, only after `may_be_offensive`: the friend gets the text with a mark. */
+    act: (action: PlayerAction, sendAnyway = false): Promise<SendReply> =>
+      send("act", sendAnyway ? { action, sendAnyway } : { action }),
 
     /** When the AI has stopped: asks it again, or goes on with the simple rival until the end. */
     chooseRival: (choice: "simple" | "tryAgain"): Promise<SendReply> => send("rivalChoice", { choice }),
@@ -196,6 +201,9 @@ export function createGameSession({ adapter, random = Math.random, fetch, io, on
 
     /** The admin starts the game, when both have chosen. */
     start: (): Promise<SendReply> => send("start", {}),
+
+    /** While playing, it also ends the game without a winner. After the end, the game doesn't change. */
+    reportFriend: (reason: FriendReason | null): Promise<SendReply> => send("report", reason ? { reason } : {}),
 
     /** After the end. There is another game when both want it. */
     rematch: (): Promise<SendReply> => send("rematch", {}),
