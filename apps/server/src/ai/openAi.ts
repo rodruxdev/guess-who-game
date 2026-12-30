@@ -1,4 +1,4 @@
-import { mentions } from "@whox-that/core/game";
+import { findName } from "@whox-that/core/characters";
 import type { Rival } from "@whox-that/core/rival";
 import OpenAI, { APIConnectionTimeoutError, APIError, APIUserAbortError } from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
@@ -139,7 +139,7 @@ function read<T extends Reply>(response: Response, { schema, forbidden }: Questi
   if (isRefusal || incomplete_details) return { result: "refused" };
   if (status !== "completed") return { result: "server_error" };
   const { reply } = schema.parse(JSON.parse(output_text));
-  const name = forbidden.find((name) => mentions(reply.text ?? "", [name]));
+  const name = findName(reply.text ?? "", forbidden);
   // Written again, because the model could add spaces without end, and this goes back to it.
   return name === undefined ? { result: "ok", reply } : { result: "named_character", said: JSON.stringify({ reply }), name };
 }

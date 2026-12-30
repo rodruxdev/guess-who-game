@@ -1,4 +1,4 @@
-import { namesFor } from "@whox-that/core/characters";
+import { allNamesFor } from "@whox-that/core/characters";
 import type { Rival, RivalContext, RivalMove, RivalReply } from "@whox-that/core/rival";
 import { answeredQuestions, chatOf, questionsOf, wrongGuesses } from "./history";
 import { connect, type ConnectionOptions } from "./openAi";
@@ -49,7 +49,7 @@ export function createOpenAiRival({
       prompt: answerPrompt(knowledge, own),
       game: { language: LANGUAGE_NAMES[language], chat: chatOf(view) },
       schema: answerSchemaFor(view.clarificationsLeft > 0),
-      forbidden: namesFor(characters)[own.id] ?? [],
+      forbidden: allNamesFor(characters)[own.id] ?? [],
       signal,
     });
     if (reply.type !== "answer") return { reply, meaning: "other" } as const;
@@ -71,7 +71,7 @@ export function createOpenAiRival({
       },
       schema: askSchema,
       // The game takes a question with any name as a guess.
-      forbidden: Object.values(namesFor(characters)).flat(),
+      forbidden: Object.values(allNamesFor(characters)).flat(),
       signal,
     });
   }
@@ -83,7 +83,7 @@ export function createOpenAiRival({
       prompt: playPrompt("review", knowledge, characters),
       game: { language: LANGUAGE_NAMES[language], questions: questionsOf(view) },
       schema: reviewSchemaFor(view.phase === "reviewing", characters, answeredQuestions(view)),
-      forbidden: Object.values(namesFor(characters)).flat(),
+      forbidden: Object.values(allNamesFor(characters)).flat(),
       signal,
     });
     return reply.type === "check" ? moveCards(context, reply.checks) : reply;

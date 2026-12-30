@@ -104,6 +104,20 @@ describe("asking", () => {
     expect(calls.map(({ result }) => result)).toEqual(["named_character", "ok"]);
   });
 
+  it.each(["Is it E.x.t.r.a.C?", "Is it Bram0ldfield?", "Is it dleifdlO?"])(
+    "looks for all the names, also in another form: %s",
+    async (text) => {
+      const { rival, calls } = createFakeRival([
+        () => says({ reply: { type: "ask", text } }),
+        () => says({ reply: question }),
+      ]);
+
+      expect(await rival.playTurn(contextFor(startedWith("rival", chosen)))).toEqual(question);
+
+      expect(calls.map(({ result }) => result)).toEqual(["named_character", "ok"]);
+    },
+  );
+
   it("guesses without asking the model when one character is left", async () => {
     const { rival, requests } = createFakeRival([() => says({ reply: question })]);
     const state = lower(guessedExtraA(), allBut("Mira Vale", "ExtraA"));
