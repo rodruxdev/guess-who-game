@@ -65,6 +65,10 @@ function isOpenAiUrl(text: string) {
 
 const isHere = (hostname: string) => hostname === "localhost" || hostname === "127.0.0.1";
 
+/** Somebody could read on the way what goes to this address. */
+const isInClear = (address: string) =>
+  address.startsWith("http:") && URL.canParse(address) && !isHere(new URL(address).hostname);
+
 /** Cookies and links go there, so only this computer can be without encryption. The game must be at its root. */
 function isPublicUrl(text: string) {
   if (!URL.canParse(text)) return false;
@@ -173,7 +177,7 @@ const environmentSchema = variablesSchema.superRefine((variables, context) => {
     context.addIssue({ code: "custom", path: ["REPORTS_KEY"], message });
   }
   const { OTEL_EXPORTER_OTLP_ENDPOINT: endpoint, OTEL_EXPORTER_OTLP_HEADERS: headers } = variables;
-  if (endpoint.startsWith("http:") && Object.keys(headers).length > 0) {
+  if (isInClear(endpoint) && Object.keys(headers).length > 0) {
     const message = "must start with https:, because the headers are a secret";
     context.addIssue({ code: "custom", path: ["OTEL_EXPORTER_OTLP_ENDPOINT"], message });
   }
