@@ -94,7 +94,7 @@ export function createRivalWork(options: RivalWorkOptions) {
       const player = await playerFor(game);
       if (typeof player === "string") {
         log.error({ gameId: work.id, reason: player }, "The AI can't play");
-        await change(work.id, (newest) => (newest.rivalSince === since ? stopRival(newest) : newest));
+        await change(work.id, (newest) => (newest.rivalSince === since ? stopRival(newest, true) : newest));
         return;
       }
       if ((await play(game, player, index === PAUSES_MS.length - 1, signal)) === null) return;

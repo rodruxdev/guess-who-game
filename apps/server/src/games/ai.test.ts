@@ -23,8 +23,9 @@ const OK = { ok: true };
 const NOT_AVAILABLE = { ok: false, error: { code: "not_available" } };
 const ASK = { type: "ask", text: "Is it female?" } as const;
 const MOVE = { type: "setCard", position: 0, down: true } as const;
-const STOPPED = { type: "ai", hasStopped: true };
-const PLAYING = { type: "ai", hasStopped: false };
+const STOPPED = { type: "ai", hasStopped: true, isResting: false };
+const PLAYING = { type: "ai", hasStopped: false, isResting: false };
+const RESTING = { type: "ai", hasStopped: true, isResting: true };
 const HOUR = 60 * 60_000;
 const allNames = CAST.map(({ name }) => name).join(", ");
 
@@ -325,7 +326,7 @@ describe("the budget of the day", () => {
     expect(await games.act(ANA, id, { type: "endTurn" })).toEqual(OK);
     await vi.advanceTimersByTimeAsync(0);
 
-    expect(await seen(games, ANA, id)).toMatchObject({ rival: STOPPED, rivalTyping: false, view: { phase: "asking" } });
+    expect(await seen(games, ANA, id)).toMatchObject({ rival: RESTING, rivalTyping: false, view: { phase: "asking" } });
     expect((await store.load(id))!.ai).toMatchObject({ calls: 1 });
     expect(logs).toEqual([{ gameId: id, reason: "ai_budget_spent", message: "The AI can't play" }]);
 

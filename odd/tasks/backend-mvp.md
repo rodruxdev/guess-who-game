@@ -96,7 +96,7 @@ Tasks of the same step touch different folders and run at the same time, except 
 
 ### Step 5: close
 
-- [ ] T16 | S4 | inline | `docs/frontend-integration.md`: the missing screens and texts, and every step to connect the web app
+- [x] T16 | S4 | inline | `docs/frontend-integration.md`: the missing screens and texts, and every step to connect the web app | PR 40
 - [ ] T17 | S1-S28 | inline | Move the design into `docs/architecture.md`, update README and `CLAUDE.md`, play the final result
 
 ### Step 6: online
@@ -158,3 +158,4 @@ Tasks of the same step touch different folders and run at the same time, except 
 - L41 (2026-12-29, night). T12 evidence: lint and typecheck pass, and the parent read all the code of the server and the core. **None of its tests have run.** The web app uses the changed simple rival, so its browser tests go in T17 too. For T13: one real game with a small `AI_DAILY_USD`.
 - L42 (2026-12-29, night). T11. Decided: `main.ts` wraps the pieces from outside, so almost no folder knows that it is measured. A number only has labels from short lists of ours, about 600 series for each server, and a request, a message or a call to the rival is a trace. Without `OTEL_EXPORTER_OTLP_ENDPOINT` nothing is measured. The charts and the alerts are files, and `npm run grafana` sends them. If Grafana doesn't answer, the standard output says it once and the games go on.
 - L43 (2026-12-29, night). T11 evidence: lint and typecheck pass, and the parent read all the code. **None of its tests have run.** For T17: the local Grafana (2 GB of memory) with the charts, a trace and a log. For the owner: an account of Grafana Cloud, with the steps of the README, and check there that the id of the numbers is `grafanacloud-prom`. For T19: a flood of requests could use the 50 GB of traces of the free plan.
+- L44 (2026-12-30, night). T16. The guide has the steps, the screens and the text of every error. Writing it showed what the screens would lack, so the server now also says if the AI can't play until tomorrow, if a game has answers of the AI, and when a room closes. A friend can be reported after the end of the game too, or giving up would avoid the report. Left as they are: nobody is told about a loss after 24 hours, and the final history doesn't have the ids of the messages.

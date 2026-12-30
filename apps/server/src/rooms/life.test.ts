@@ -217,6 +217,16 @@ describe("after a long time without any server", () => {
 });
 
 describe("a room", () => {
+  it("says when it closes, after a game", async () => {
+    const { rooms } = newRooms();
+    const code = await playing(rooms);
+    expect((await seen(rooms, ANA, code)).room.closesAt).toBeNull();
+
+    expect(await rooms.leave(BEN, code)).toEqual(OK);
+
+    expect((await seen(rooms, ANA, code)).room.closesAt).toBe(Date.now() + 30 * MINUTE);
+  });
+
   it("keeps the plan of a change that comes while a server looks at it", async () => {
     const store = new MemoryRoomStore();
     const nothing = (): Promise<void> => Promise.resolve();

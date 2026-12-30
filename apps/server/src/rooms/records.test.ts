@@ -105,7 +105,7 @@ describe("a report", () => {
     for (const hidden of ["Our little secret?", "Who knows"]) expect(text).not.toContain(hidden);
   });
 
-  it("is saved only if it ends a game", async () => {
+  it("is saved during a game or after its end, once for each person", async () => {
     const { rooms, outbox } = start();
     const code = await twoFriends(rooms);
     expect(await rooms.report(BEN, code, "unfair")).toEqual(refused("not_available"));
@@ -113,9 +113,13 @@ describe("a report", () => {
     expect(await rooms.start(ANA, code)).toEqual(OK);
 
     expect(await rooms.report(BEN, code, "unfair")).toEqual(OK);
-    expect(await rooms.report(ANA, code, "unfair")).toEqual(refused("not_available"));
+    // Nobody avoids a report by ending the game first.
+    expect(await rooms.report(ANA, code, "offensive")).toEqual(OK);
 
     const { id } = await gameSeen(rooms, ANA, code);
-    expect(reportsOf(outbox)).toMatchObject([{ id: `${id}/rival`, reason: "unfair" }]);
+    expect(reportsOf(outbox)).toMatchObject([
+      { id: `${id}/rival`, reason: "unfair" },
+      { id: `${id}/player`, reason: "offensive" },
+    ]);
   });
 });

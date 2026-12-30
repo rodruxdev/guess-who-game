@@ -28,6 +28,7 @@ export const gameOf = (state: GameState, changes: Partial<GameMessage> = {}): Ga
   messages: [],
   rival: state.mode === "ai" ? { type: "simple" } : { type: "person", name: "Ana" },
   rivalTyping: false,
+  hasAiAnswers: false,
   summary: summarize(state),
   ...changes,
 });
@@ -46,6 +47,7 @@ export const roomOf = (changes: Partial<RoomMessage> = {}): RoomMessage => ({
   rival: null,
   admin: "player",
   adminChangeAt: null,
+  closesAt: null,
   ...changes,
 });
 

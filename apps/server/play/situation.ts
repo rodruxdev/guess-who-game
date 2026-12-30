@@ -34,6 +34,7 @@ export const nameOf = (person: { readonly name: string | null } | null) => perso
 const RIVALS = { ai: "The AI", simple: "The simple rival" };
 export const rivalOf = ({ rival }: GameMessage) => (rival.type === "person" ? nameOf(rival) : RIVALS[rival.type]);
 export const hasStopped = ({ game }: Situation) => game?.rival.type === "ai" && game.rival.hasStopped;
+const isResting = ({ game }: Situation) => game?.rival.type === "ai" && game.rival.isResting;
 
 /** The name of a character, with the number of its card on the board of this person. */
 export function cardOf({ characters, view }: GameMessage, id: string): string {
@@ -62,6 +63,9 @@ export function waitingFor(now: Situation): string | null {
   const { room, game } = now;
   if (room && !room.rival) return `Waiting for a friend, who can join with the code ${room.code}.`;
   if (!game) return null;
+  if (isResting(now)) {
+    return "The AI can't play today. Go on with /simple, or use /quit and ask it with /tryagain tomorrow, within 24 hours.";
+  }
   if (hasStopped(now)) {
     return "The AI doesn't answer. Ask it again with /tryagain, go on with /simple, or use /quit and come back within 24 hours.";
   }

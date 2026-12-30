@@ -21,6 +21,8 @@ A real AI rival needs a server. See the [brief](docs/release-1-brief.md) and the
 
 The server can already run a complete game against the AI, against the scripted rival or between two friends, but the web app doesn't use it yet. Until then, the rival's character is saved in your browser with the game, so anyone who opens the browser's tools can find it.
 
+[`docs/frontend-integration.md`](docs/frontend-integration.md) has the steps to connect them, and the screens that are missing.
+
 ## Run it
 
 You need Node.js 22.22.2 or later in the 22 line, 24.15 or later in the 24 line, or 26 or later.

@@ -33,7 +33,7 @@ export const toServerSchemas = {
   /** Gives up, or leaves the room when nobody is playing. */
   leave: noData,
   report: z.strictObject({
-    /** Only in AI games: the answer to report. In a friend game, reporting also leaves the game. */
+    /** Only in AI games: the answer to report. In a friend game, it ends the game, and also works after the end. */
     messageId: idSchema.optional(),
     reason: z.enum(REPORT_REASONS).optional(),
   }),
