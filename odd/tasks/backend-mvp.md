@@ -92,7 +92,7 @@ Tasks of the same step touch different folders and run at the same time, except 
 ### Step 4: accounts
 
 - [x] T14 | S6, S14, S23, S24 | worker | `players`: Better Auth, guests who sign in later, totals | PR 38
-- [ ] T15 | S17, S19, S24 | worker | Limits for guests, accounts and the whole app | after T14
+- [x] T15 | S17, S19, S24 | worker | Limits for guests, accounts and the whole app | PR 39
 
 ### Step 5: close
 
@@ -161,3 +161,5 @@ Tasks of the same step touch different folders and run at the same time, except 
 - L45 (2026-12-30, night). T14. Decided: the id of a person with an account starts with `account:`, and the one of a guest is a hash, so neither can be made from the other. If SQLite can't say whose session it is, the answer is an error, and never a guest. When a guest signs in, their unfinished game or their room goes to the account in one step, unless the account already has one. Google and GitHub must say that the email is verified. Pictures, tokens, addresses and browsers aren't saved. Each way to sign in only exists with its variables.
 - L46 (2026-12-30, night). T14 evidence: lint and typecheck pass, and the parent read the code of the accounts, the hand-over, the totals and the configuration. **None of its tests have run.** For the owner: the apps of Google and GitHub, and an email service, with the steps of the README. For T19: a copied cookie can work for 5 minutes after signing out, and whoever opens the link of another person enters that account.
 - L47 (2026-12-30, night). T14's review approved `96182c4` with 7 warnings, and all are fixed: the server refuses the key for development with a `PUBLIC_URL` on the internet; the totals are deleted before the account, and each hour the ones without an account; only an answer that can carry the new cookie renews a session; `GET /api/me` tries the hand-over again; and the log says why Better Auth refused a request. Lint and typecheck pass. The review saw neither these fixes nor the merge with T11, and **no test has run**.
+- L48 (2026-12-30, night). T15. Decided: a guest has 1 AI game, the guests of a network 5 each day together, and an account 3 each day, by the day in UTC. A new game counts in all its counters or in none, in one script of Redis. The game keeps the names of its counters, and the save that says that the AI stopped removes them, so only one server gives the game back. The hash of a network now stays for up to 2 days, and also in the game of the guest, instead of only the 10 minutes of L37.
+- L49 (2026-12-30, night). T15 evidence: lint and typecheck pass, and the parent read the code. **None of its tests have run.** Known limits: a guest who keeps playing gets one more AI game after 30 days; if a server dies between saving that the AI stopped and giving the game back, it stays counted; a game that a new version can't read stays counted too.

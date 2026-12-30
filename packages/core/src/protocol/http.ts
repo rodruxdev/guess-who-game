@@ -18,7 +18,7 @@ const totalSchema = z.strictObject({ wins: countSchema, losses: countSchema, dra
 export const meSchema = z.strictObject({
   type: z.enum(["guest", "account"]),
   name: nameSchema,
-  /** For today. */
+  /** How many games against the AI can start now. Only to inform: the server decides again when one starts. */
   aiGamesLeft: countSchema,
   /** The unfinished game or the open room to go back to. */
   returnTo: placeSchema.nullable(),

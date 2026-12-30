@@ -96,6 +96,7 @@ const games = monitor.after(
     ai: newAi,
     budget,
     aiLimits: { newGames: aiDaily, calls: 2 * aiDaily },
+    giveBack: (countedIn) => redis.limits.giveBack(countedIn),
     cards,
     deliver,
     newReport: createAnswerReporter(config.reportsKey),
@@ -139,7 +140,15 @@ const accounts =
 const players = createPlayers(accounts);
 const limiting = { players, limits: redis.limits, networksKey: keyFor("networks") };
 if (accounts) addAccounts(app, { accounts, ...limiting });
-addGames(app, { games, rooms, places, signIn: accounts?.ways ?? [], totalsOf: archive.totalsOf, ...limiting });
+addGames(app, {
+  games,
+  rooms,
+  places,
+  signIn: accounts?.ways ?? [],
+  totalsOf: archive.totalsOf,
+  now: Date.now,
+  ...limiting,
+});
 const sockets = createSockets({
   server: app.server,
   serverId: redis.serverId,

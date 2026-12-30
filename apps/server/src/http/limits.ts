@@ -1,10 +1,21 @@
 import { createHmac } from "node:crypto";
 import { isIPv6 } from "node:net";
 
+/** At most `max` with this name in these seconds, which start with the first one. */
+export interface Counter {
+  readonly name: string;
+  readonly max: number;
+  readonly seconds: number;
+}
+
 /** Counts what people do, for all the servers together. */
 export interface Limits {
-  /** Counts one more with this name. False if there are already `max` in these seconds, which start with the first one. */
-  take(name: string, max: number, seconds: number): Promise<boolean>;
+  /** Counts one more in each of these. False if one of them is full, and then none of them counts it. */
+  take(...counters: readonly Counter[]): Promise<boolean>;
+  /** How many this name has now. */
+  used(name: string): Promise<number>;
+  /** Counts one less in each of these. If the time of one is over, there is nothing to give back. */
+  giveBack(names: readonly string[]): Promise<void>;
 }
 
 /** What a person does, and at most how often: each person, and everybody in their network. */
@@ -46,22 +57,29 @@ export function networkOf(address: string): string {
 /** With the key, nobody can find an address by trying all of them. */
 const hashOf = (key: Buffer, address: string) => createHmac("sha256", key).update(address).digest("base64url");
 
+/** What Redis has instead of a network. There is no address when they have already closed the connection. */
+export const networkHash = (key: Buffer, address: string | undefined) => hashOf(key, networkOf(address ?? ""));
+
 /** Says if one more link fits in the inbox of an email address. */
 export const createFitsInbox =
   (limits: Limits, key: Buffer) =>
   (email: string): Promise<boolean> =>
-    limits.take(`${LINKS.name}:email:${hashOf(key, email.toLowerCase())}`, LINKS_OF_EMAIL, SECONDS);
+    limits.take({
+      name: `${LINKS.name}:email:${hashOf(key, email.toLowerCase())}`,
+      max: LINKS_OF_EMAIL,
+      seconds: SECONDS,
+    });
 
 /** Says if a person fits in the limits. */
 export const createFits =
   (limits: Limits, networksKey: Buffer) =>
   async (personId: string | undefined, address: string | undefined, ...wanted: readonly Limit[]): Promise<boolean> => {
-    // There is no address when they have already closed the connection.
-    const network = hashOf(networksKey, networkOf(address ?? ""));
+    const take = (name: string, max: number) => limits.take({ name, max, seconds: SECONDS });
+    const network = networkHash(networksKey, address);
     for (const { name, ...max } of wanted) {
       // Without a cookie, they are somebody new each time.
-      if (personId !== undefined && !(await limits.take(`${name}:person:${personId}`, max.person, SECONDS))) return false;
-      if (!(await limits.take(`${name}:network:${network}`, max.network, SECONDS))) return false;
+      if (personId !== undefined && !(await take(`${name}:person:${personId}`, max.person))) return false;
+      if (!(await take(`${name}:network:${network}`, max.network))) return false;
     }
     return true;
   };

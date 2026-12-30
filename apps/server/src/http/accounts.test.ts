@@ -61,7 +61,8 @@ async function start(options: Parameters<typeof newAccounts>[0] = {}) {
   const { counts, limits } = newLimits();
   const shared = { players: createPlayers(accounts), limits, networksKey: Buffer.alloc(32, "k") };
   addAccounts(app, { accounts, ...shared });
-  addGames(app, { games, rooms, places: whereabouts, signIn: accounts.ways, totalsOf: archive.totalsOf, ...shared });
+  const { ways: signIn } = accounts;
+  addGames(app, { games, rooms, places: whereabouts, signIn, totalsOf: archive.totalsOf, now: Date.now, ...shared });
   /** The address of the last link, as a browser asks for it. */
   const lastLink = () => sent.at(-1)!.link.replace(PUBLIC_URL, "");
   return { app, lines, counts, sent, lastLink, newBrowser: (address?: string) => new Browser(app, address) };

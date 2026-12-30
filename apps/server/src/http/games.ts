@@ -4,6 +4,7 @@ import type { Games, Place } from "../games";
 import { type Accounts, guestIn, type Person, type Players, type Visitor } from "../players";
 import type { Totals } from "../records";
 import type { Rooms } from "../rooms";
+import { createAiGames } from "./aiGames";
 import { sendError } from "./errors";
 import { createFits, ENTERING, JOINING, type Limit, type Limits } from "./limits";
 import { logFailure } from "./logs";
@@ -20,6 +21,8 @@ interface GamesOptions {
   readonly limits: Limits;
   /** So Redis never has an address, not even as a hash that can be found by trying. */
   readonly networksKey: Buffer;
+  /** Its date decides when the AI games of a new day start. */
+  readonly now: () => number;
 }
 
 /** The hosting receives the https connection, and tells it with this header. */
@@ -36,9 +39,10 @@ const toBrowser = ({ type, id }: Place) => (type === "game" ? { gameId: id } : {
 
 /** The games against the rival, and the rooms of friends. Each person is in one of them at most. */
 export function addGames(app: FastifyInstance, options: GamesOptions) {
-  const { games, rooms, places, players, signIn, totalsOf, limits, networksKey } = options;
+  const { games, rooms, places, players, signIn, totalsOf, limits, networksKey, now } = options;
   const { placeOf } = places;
   const fits = createFits(limits, networksKey);
+  const aiGames = createAiGames({ limits, networksKey, now });
 
   /**
    * Who sends a request, if they still fit in these limits. Null if they have sent too many. Somebody new
@@ -63,6 +67,16 @@ export function addGames(app: FastifyInstance, options: GamesOptions) {
     } catch (error) {
       logFailure(error as Error, request);
       return null;
+    }
+  }
+
+  /** Only to inform, so it never fails. If nobody knows it, no game could start either. */
+  async function aiGamesLeftFor(person: Person | null, request: FastifyRequest): Promise<number> {
+    try {
+      return (await games.whyNoAi()) ? 0 : await aiGames.left(person, request.ip);
+    } catch (error) {
+      logFailure(error as Error, request);
+      return 0;
     }
   }
 
@@ -97,7 +111,7 @@ export function addGames(app: FastifyInstance, options: GamesOptions) {
     request: FastifyRequest,
     reply: FastifyReply,
     visitor: Visitor<Person>,
-    open: (personId: string) => Promise<Place | "room_not_found" | "room_full">,
+    open: (personId: string) => Promise<Place | "room_not_found" | "room_full" | "no_ai_games_left">,
   ) {
     const { person } = visitor;
     const former = await placeOf(person.id);
@@ -116,12 +130,12 @@ export function addGames(app: FastifyInstance, options: GamesOptions) {
     const account = visitor.person?.account ?? null;
     const place = visitor.person && (await whereIs(visitor.person, request));
     const totals = await totalsFor(account, request);
+    const aiGamesLeft = await aiGamesLeftFor(visitor.person, request);
     setCookies(reply, visitor);
     return {
       type: account ? "account" : "guest",
       name: account?.name ?? null,
-      // Nothing counts the AI games of each person yet.
-      aiGamesLeft: 1,
+      aiGamesLeft,
       returnTo: place && toBrowser(place),
       signIn,
       totals,
@@ -131,11 +145,17 @@ export function addGames(app: FastifyInstance, options: GamesOptions) {
   app.post("/api/games", async (request, reply) => {
     const { success, data } = newGameSchema.safeParse(request.body);
     if (!success) return sendError(reply, "invalid_request");
-    const refusal = data.opponent === "ai" ? await games.whyNoAi() : null;
-    if (refusal) return sendError(reply, refusal);
     const visitor = await visitorIn(request, ENTERING);
     if (!visitor) return sendError(reply, "too_many_requests");
-    return enter(request, reply, visitor, async (personId) => ({ type: "game", id: await games.start(personId, data) }));
+    const isAgainstAi = data.opponent === "ai";
+    const refusal = isAgainstAi ? await games.whyNoAi() : null;
+    if (refusal) return sendError(reply, refusal);
+    return enter(request, reply, visitor, async (personId) => {
+      // The last thing before the start, which gives it back if it fails.
+      const countedIn = isAgainstAi ? await aiGames.take(visitor.person, request.ip) : [];
+      if (!countedIn) return "no_ai_games_left";
+      return { type: "game", id: await games.start(personId, { ...data, countedIn }) };
+    });
   });
 
   app.post("/api/rooms", async (request, reply) => {

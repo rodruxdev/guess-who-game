@@ -52,6 +52,7 @@ afterAll(async () => {
 it("the AI stops after failing 3 times, and the simple rival plays until the end", async () => {
   const ana = new Browser();
   const gameId = await ana.enter(server, "ai");
+  expect((await ana.me(server)).aiGamesLeft).toBe(0);
 
   let game = await ana.settled(-1);
   while (game.view.phase !== "ended") {
@@ -66,6 +67,8 @@ it("the AI stops after failing 3 times, and the simple rival plays until the end
   expectNoLeak(ana.games);
   expect(ana.games.some(({ rival }) => rival.type === "ai" && rival.hasStopped)).toBe(true);
   expect(game.rival).toEqual({ type: "simple" });
+  // This one doesn't count.
+  expect((await ana.me(server)).aiGamesLeft).toBe(1);
   expect(new Set(openAi.requests)).toEqual(new Set([`/v1/responses Bearer ${KEY}`]));
   const line = await until(() => {
     const [row] = sqlite("SELECT * FROM finished_games WHERE id = ?", gameId);
@@ -92,12 +95,14 @@ it("a new game can't have the AI when the server has no money for it", async () 
 
 it("the report of an answer of the AI is encrypted in SQLite, with the character that it had", async () => {
   const ana = new Browser();
-  let gameId = await ana.enter(server, "ai");
-  if (ana.game.view.firstTurn === "rival") {
-    // The first turn alternates.
-    gameId = await ana.newGame(server, gameId, "ai");
-    await ana.watch(gameId);
+  // A guest only has one against the AI. The first turn alternates, so the game before it has to start with the rival.
+  let formerId = await ana.enter(server);
+  if (ana.game.view.firstTurn === "player") {
+    formerId = await ana.newGame(server, formerId);
+    await ana.watch(formerId);
   }
+  const gameId = await ana.newGame(server, formerId, "ai");
+  await ana.watch(gameId);
   await ana.act({ type: "choose", character: ana.game.characters[0]!.id });
   await ana.act({ type: "ask", text: "Is it an old one?" });
   await until(() => expect(ana.game.view.phase).toBe("reviewing"));
@@ -117,4 +122,6 @@ it("the report of an answer of the AI is encrypted in SQLite, with the character
   const { name } = ana.game.characters.find((character) => character.id === ana.game.summary!.secrets.rival)!;
   const content: unknown = JSON.parse(decrypt(Buffer.from(REPORTS_KEY, "base64"), id, String(report.text)));
   expect(content).toEqual({ character: name, question: "Is it an old one?", answer: "Yes, of course" });
+
+  expect(await ana.cantPlayAi(server)).toEqual({ status: 429, code: "no_ai_games_left" });
 }, 30_000);
