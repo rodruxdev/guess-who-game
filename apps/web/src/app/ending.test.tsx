@@ -8,12 +8,23 @@ import { gameMessage } from "../session/testing";
 import { EndingScreen } from "./EndingScreen";
 
 function show(result: GameResult, history: GameSummary["history"] = [], ownUnknown = 0) {
-  const { view, characters } = gameMessage();
-  const game = { characters, view: { ...view, own: { ...view.own, unknownCount: ownUnknown }, messageLimit: 100 } };
+  const { view, ...message } = gameMessage();
+  const game = { ...message, view: { ...view, own: { ...view.own, unknownCount: ownUnknown }, messageLimit: 100 } };
   const summary: GameSummary = { result, secrets: { player: MIRA.id, rival: BRAM.id }, history };
   render(
     <I18nextProvider i18n={createI18n("en")}>
-      <EndingScreen game={game} summary={summary} isEntering={false} error={null} onAgain={vi.fn()} onHome={vi.fn()} />
+      <EndingScreen
+        game={game}
+        summary={summary}
+        isEntering={false}
+        error={null}
+        reports={{ isReported: () => false, report: vi.fn() }}
+        isClosed={false}
+        isBlocked={false}
+        isLost={false}
+        onAgain={vi.fn()}
+        onHome={vi.fn()}
+      />
     </I18nextProvider>,
   );
 }

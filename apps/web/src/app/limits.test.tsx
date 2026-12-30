@@ -59,18 +59,31 @@ const SENTENCES: Record<Language, Sentences> = {
   },
 };
 
+const reports = { isReported: () => false, report: vi.fn() };
+
 describe.each(["en", "es", "pt"] as const)("the numbers of the rules in %s", (language) => {
   const sentences = SENTENCES[language];
   const i18n = createI18n(language);
 
   it("explain the end of the game", () => {
-    const { view, characters } = gameMessage();
+    const { view, ...message } = gameMessage();
     const read = (result: GameResult, unknownCount = 0) => {
-      const game = { characters, view: { ...view, own: { ...view.own, unknownCount } } };
+      const game = { ...message, view: { ...view, own: { ...view.own, unknownCount } } };
       const summary = { result, secrets: { player: MIRA.id, rival: BRAM.id }, history: [] };
       render(
         <I18nextProvider i18n={i18n}>
-          <EndingScreen game={game} summary={summary} isEntering={false} error={null} onAgain={vi.fn()} onHome={vi.fn()} />
+          <EndingScreen
+            game={game}
+            summary={summary}
+            isEntering={false}
+            error={null}
+            reports={reports}
+            isClosed={false}
+            isBlocked={false}
+            isLost={false}
+            onAgain={vi.fn()}
+            onHome={vi.fn()}
+          />
         </I18nextProvider>,
       );
       const text = screen.getByRole("heading", { level: 1 }).nextElementSibling?.textContent;
@@ -104,7 +117,9 @@ describe.each(["en", "es", "pt"] as const)("the numbers of the rules in %s", (la
           isBlocked={false}
           isLost={false}
           error={null}
+          reports={reports}
           onAct={vi.fn()}
+          onChooseRival={vi.fn()}
           onForgetError={vi.fn()}
           onChatOpen={vi.fn()}
           onTryAgain={vi.fn()}

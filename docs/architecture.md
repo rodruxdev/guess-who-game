@@ -1,6 +1,6 @@
 # Architecture
 
-How the game is built and which patterns it uses. The [server](#server) runs every game, and the web app shows it. Today the screens only have the games against the simple rival. The server can already do more: games against the AI and between two friends.
+How the game is built and which patterns it uses. The [server](#server) runs every game, and the web app shows it. The screens have the games against the AI and against the simple rival. The server can already do more: games between two friends.
 
 ## The main idea
 
@@ -117,6 +117,7 @@ Inside `session` and `app`, these files hold the main jobs:
 | `app/GameScreen.tsx` | The chat and the buttons of a game |
 | `app/useActions.ts` | Sends what the person does, and keeps why the last action was refused |
 | `app/refusals.ts` | The text of each refusal |
+| `app/answers.ts` | Which messages are answers that can be reported |
 | `app/stepActions.ts` | Which buttons each step offers, for every screen size |
 | `app/useGameFocus.ts` | Where the keyboard focus goes |
 | `app/OneTab.tsx` | Lets only one tab of the browser play |
@@ -132,8 +133,8 @@ The snapshot of the session is all that the screens know. `place`, `connection`,
 | `game`, `room` | The last messages that arrived, complete. The screens don't have games with friends yet, so `room` is always null. |
 | `clock` | What the session needs to know the time of the server, for the countdowns |
 | `closed` | Why the game can't go on here |
-| `me` | The answer of `GET /api/me`, such as the unfinished game to go back to. The session asks again each time that the person goes home. |
-| `entering` | If a new game is on its way, or why the server refused it |
+| `me` | The answer of `GET /api/me`, such as the unfinished game to go back to and the AI games that are left. The session asks again each time that the person goes home. |
+| `entering` | If a new game is on its way, or why the server refused it. It is `withoutAi` when only the AI can't play. |
 | `homeCards` | Only decoration. The server draws other cards for the game. |
 
 **The browser decides nothing about the game.** It doesn't have the rules or the rival, it saves nothing, and it doesn't end a step. To know which buttons to show, `app/step.ts` reads the fields that the server has already worked out, such as `view.phase` and `view.toAct`.
@@ -171,6 +172,25 @@ When it is `closed`, a page explains it (`app/ClosedPage.tsx`):
 | `new_version` | "Reload the page". Something that arrived doesn't fit its schema, so the page and the server have different versions. |
 
 The final screen stays in all these cases, because it needs nothing else from the server.
+
+### The AI on the screens
+
+`game.rival.type` says who plays now, and it can change from `ai` to `simple` in the middle of a game. `view.mode` doesn't help, because it is `ai` for both. `game.hasAiAnswers` stays true after the change.
+
+**Choosing the rival.** On the home screen, the orange button is the AI while `aiGamesLeft` is more than 0, and the simple rival if not. An unfinished game goes before both. The button of the AI always works, because only the server knows why it can't play. Then `app/NoAiDialog.tsx` says why and offers the simple rival. "Play again" asks for the AI if it played in that game, also if the simple rival took over.
+
+**When the AI stops**, `app/step.ts` has two steps for it. The person can still move cards, and what they were writing stays:
+
+| Step | When | The orange button |
+|---|---|---|
+| `stopped` | It failed three times | "Try again" |
+| `resting` | It can't play until tomorrow, so asking it again would stop at once | "Go on with the simple rival" |
+
+If the simple rival goes on, one line of the chat says it. The server has no message for that, so the line isn't there after a reload. But the top of the chat always says who plays.
+
+**Reporting an answer.** Each answer of the rival to a question of the person has a small button, in the chat and in the history of the final screen. The history doesn't have the ids of the messages, so `app/answers.ts` finds them in the same way as the server. The server tells nobody what was reported, so the page only remembers it while it is open (`app/useReports.ts`).
+
+**What happens with what you write** is a dialog of the home screen (`app/WritingDialog.tsx`). It tells in plain words what OpenAI receives and what we delete. If [what lasts](#what-lasts) changes, change it too.
 
 ## What happens when you ask a question
 
@@ -818,7 +838,7 @@ There are two ways to talk. With HTTP, the browser asks for something and gets o
 Each message has a zod schema, and its TypeScript type comes from it, so both sides use the same one. A message with an unknown field is refused. So is a game that shows the rival's character before the end. Each side checks everything it receives, and the tests of the server check everything it sends.
 
 **Safe failures** (`session/types.ts`).
-Every failure becomes a short code, such as `server_error`. The ones that are a mistake of ours, such as `message_not_read`, also go to one reporter in `App.tsx`, and never include names or messages. The person gets a text and a way to go on. If the rival stops, that is a button to try again. If the app crashes, it is a page with a button to reload.
+Every failure becomes a short code, such as `server_error`. The ones that are a mistake of ours, such as `message_not_read`, also go to one reporter in `App.tsx`, and never include names or messages. The person gets a text and a way to go on. If the rival stops, that is a button to try again, and with the AI also one to go on with the simple rival. If the app crashes, it is a page with a button to reload.
 
 **One tab at a time** (`app/useOnlyTab.ts`).
 All tabs are the same person, and the server only talks with the last connection of each person. So only one tab plays. The browser gives a lock to one tab (Web Locks), and the others show a message with a "Play here" button before they take the game. When a tab loses the lock, its session closes the connection and the game waits in the server. When the playing tab closes, a waiting one goes on. Without https, browsers don't offer locks, and then every tab can play.

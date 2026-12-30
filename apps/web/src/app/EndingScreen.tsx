@@ -1,3 +1,4 @@
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Character } from "@whox-that/core/characters";
 import {
@@ -8,17 +9,27 @@ import {
   UNKNOWN_DRAW,
 } from "@whox-that/core/game";
 import type { GameMessage } from "@whox-that/core/protocol";
+import { answersToReport, type RivalAnswer } from "./answers";
 import type { ErrorKey } from "./refusals";
+import { ReportButton } from "./ReportButton";
+import { ReportDialog } from "./ReportDialog";
 import { Button } from "./ui/Button";
 import { Portrait } from "./ui/Portrait";
 import { SendButton } from "./ui/SendButton";
+import type { Reports } from "./useReports";
 
 interface Props {
-  game: Pick<GameMessage, "view" | "characters">;
+  game: Pick<GameMessage, "view" | "characters" | "messages" | "hasAiAnswers">;
   summary: GameSummary;
   /** The next game is on its way. */
   isEntering: boolean;
   error: ErrorKey | null;
+  reports: Reports;
+  /** The game isn't in the server any more, or another place has it. */
+  isClosed: boolean;
+  /** No report can be sent now. The next game doesn't need it. */
+  isBlocked: boolean;
+  isLost: boolean;
   onAgain: () => void;
   onHome: () => void;
 }
@@ -46,10 +57,20 @@ function reasonKey({ result: { winner, reason } }: GameSummary, view: GameView) 
   }
 }
 
-export function EndingScreen({ game, summary, isEntering, error, onAgain, onHome }: Props) {
+export function EndingScreen(props: Props) {
+  const { game, summary, isEntering, error, reports, isClosed, isBlocked, isLost, onAgain, onHome } = props;
   const { t } = useTranslation();
   const { view, characters } = game;
   const { winner } = summary.result;
+  const [reporting, setReporting] = useState<RivalAnswer | null>(null);
+  const answers = answersToReport(game);
+  const reportButtonFor = (questionId: number, index: number) => {
+    const answer = answers.find((one) => one.questionId === questionId && one.index === index);
+    if (!answer) return null;
+    const isReported = reports.isReported(answer.messageId);
+    if (isClosed && !isReported) return null;
+    return <ReportButton answer={answer} isReported={isReported} onClick={() => setReporting(answer)} />;
+  };
   const find = (id: string | null) => characters.find((character) => character.id === id);
   const mismatches = summary.history.filter(
     (entry) => entry.type === "question" && entry.markedAsNotMatching,
@@ -79,7 +100,12 @@ export function EndingScreen({ game, summary, isEntering, error, onAgain, onHome
         ) : (
           <ol aria-label={t("end.history")} className="mt-2">
             {summary.history.map((entry) => (
-              <Entry key={entry.id} entry={entry} nameOf={(id) => find(id)?.name ?? ""} />
+              <Entry
+                key={entry.id}
+                entry={entry}
+                nameOf={(id) => find(id)?.name ?? ""}
+                noteFor={(index) => reportButtonFor(entry.id, index)}
+              />
             ))}
           </ol>
         )}
@@ -97,6 +123,15 @@ export function EndingScreen({ game, summary, isEntering, error, onAgain, onHome
           {t("action.home")}
         </Button>
       </div>
+      {reporting && (
+        <ReportDialog
+          answer={reporting}
+          isBlocked={isBlocked}
+          isLost={isLost}
+          onReport={reports.report}
+          onClose={() => setReporting(null)}
+        />
+      )}
     </main>
   );
 }
@@ -116,7 +151,14 @@ function Reveal({ label, character }: { label: string; character: Character | un
   );
 }
 
-function Entry({ entry, nameOf }: { entry: SummaryEntry; nameOf: (id: string) => string }) {
+interface EntryProps {
+  entry: SummaryEntry;
+  nameOf: (id: string) => string;
+  /** What goes next to each answer. */
+  noteFor: (index: number) => ReactNode;
+}
+
+function Entry({ entry, nameOf, noteFor }: EntryProps) {
   const { t } = useTranslation();
   const isMine = entry.side === "player";
   const frame = `border-t border-line py-3 wrap-anywhere`;
@@ -138,8 +180,11 @@ function Entry({ entry, nameOf }: { entry: SummaryEntry; nameOf: (id: string) =>
       <span className="block text-[15px] text-muted">{t(isMine ? "end.youAsked" : "end.rivalAsked")}</span>
       <span className="block font-semibold">{entry.text}</span>
       {entry.answers.map((answer, index) => (
-        <span key={index} className="block">
-          {t(index === 0 ? "end.answer" : "end.betterAnswer")}: {answer}
+        <span key={index} className="flex items-center justify-between gap-3">
+          <span className="min-w-0">
+            {t(index === 0 ? "end.answer" : "end.betterAnswer")}: {answer}
+          </span>
+          {noteFor(index)}
         </span>
       ))}
       {(outcome === "unknown" || outcome === "unclear" || outcome === "unanswered") && (

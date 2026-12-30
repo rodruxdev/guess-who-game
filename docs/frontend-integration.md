@@ -1,10 +1,10 @@
 # Connect the web app with the server
 
-The server already runs every game: against the AI, against the simple rival and between friends. The web app plays with it against the simple rival, and [architecture.md](architecture.md#the-web-app-and-the-server) explains how. This document has everything that is missing: the steps, the screens and the errors.
+The server already runs every game: against the AI, against the simple rival and between friends. The web app plays with it against the AI and the simple rival, and [architecture.md](architecture.md#the-web-app-and-the-server) explains how. This document has everything that is missing: the steps, the screens and the errors.
 
 It is for the owner, and for the agent that builds the screens. When something is built, move what is still useful to [architecture.md](architecture.md) and delete it here. This file disappears at the end.
 
-The simple rival is the one that follows a script. Paths that start with `app/`, `session/` or `i18n/`, and `App.tsx`, are in `apps/web/src`.
+Paths that start with `app/`, `session/` or `i18n/`, and `App.tsx`, are in `apps/web/src`.
 
 ## 1. What is already there
 
@@ -14,7 +14,7 @@ Use these for the next steps:
 |---|---|
 | Create or join a room | `newRoom` and `joinRoom` of `session/requests.ts`. The session doesn't use them yet. |
 | Watch a room | `watch({ roomCode })` of `session/connection.ts`. The snapshot already has `room`, and it forgets the `game` when the room changes to another one. |
-| Send any message | `send` of the same file. The session only gives `act` to the screens. |
+| Send any message | `send` of the same file. `session/gameSession.ts` already gives `act`, `chooseRival` and `reportAnswer` to the screens, and the next ones go there too. |
 | Send an action and show why it was refused | `app/useActions.ts` |
 | The text of a refusal | `app/refusals.ts`. Each code of [section 5](#5-the-error-codes-that-are-missing) is already there, with a general text. |
 | A button that waits while nothing can be sent | `app/ui/SendButton.tsx` |
@@ -42,33 +42,18 @@ It counts from the last message with `performance.now()`, which only knows how l
 
 ## 3. The steps
 
-Each step can be a pull request of its own, and the app works after each one. The first three are built. The game needs the server now, so don't run `npm run deploy`: GitHub Pages only has files, and there the game couldn't start.
+Each step can be a pull request of its own, and the app works after each one. The first four are built. Nobody has played yet with a key of OpenAI: the AI was a small fake one, so this waits for [the owner](#7-what-to-check-at-the-end). The game needs the server now, so don't run `npm run deploy`: GitHub Pages only has files, and there the game couldn't start.
 
 Every step also has the checks of [`CLAUDE.md`](../CLAUDE.md), and updates `docs/architecture.md` and the README if they say something else.
 
 | Step | What works after it |
 |---|---|
-| [4. The AI](#step-4-the-ai) | Games against the real AI |
 | [5. Friend rooms](#step-5-friend-rooms) | A complete game between friends, with turns and without a timer |
 | [6. Timer and call mode](#step-6-timer-and-call-mode) | The two settings of a room that are left |
 | [7. Offensive messages and reports](#step-7-offensive-messages-and-reports) | The warning, the alert, and leaving with a report |
 | [8. Accounts](#step-8-accounts) | Signing in, and the totals |
 
 **The hosting** isn't chosen yet. Either it can send `/api` and `/socket.io` of one domain to the server, or only the nginx container is public and the server is private behind it. nginx already passes both, and it looks for the address of `server` only when it starts. So after creating that container again, restart `web` too. `PROXIES` is how many proxies are in front of the server, and the hosting may add one more.
-
-### Step 4: the AI
-
-| File | Change |
-|---|---|
-| `session/gameSession.ts` | `newGame` receives the rival, and a new function sends `rivalChoice` and `report` |
-| `app/HomeScreen.tsx` | [Two rivals to choose](#home) and the games left |
-| `app/GameHeader.tsx` | Which rival is playing, from `game.rival.type` |
-| `app/chat/MessageList.tsx` | [Report an answer](#report-an-answer-of-the-ai) |
-| New | [The AI has stopped](#the-rival-has-stopped), and [no AI today](#no-ai-today) |
-
-**Easy to get wrong:** `view.mode` is `ai` for the AI and for the simple rival. Look at `game.rival.type`. Also, it can change from `ai` to `simple` in the middle of a game.
-
-**It is finished when** the owner has played a game with a key of OpenAI, and these work with the fake connection: the AI stops, the simple rival goes on, and each reason not to have the AI.
 
 ### Step 5: friend rooms
 
@@ -104,7 +89,7 @@ A choice in [create a room](#create-a-room), a countdown in `app/GameHeader.tsx`
 
 ### Step 7: offensive messages and reports
 
-[The warning and the alert](#the-warning-and-the-alert), and [the report of a friend](#give-up-or-leave-and-report), in `app/chat/MessageList.tsx`, `app/GameScreen.tsx` and `app/GameDialogs.tsx`. Also [what happens with what you write](#what-happens-with-what-you-write).
+[The warning and the alert](#the-warning-and-the-alert), and [the report of a friend](#give-up-or-leave-and-report), in `app/chat/MessageList.tsx`, `app/GameScreen.tsx` and `app/GameDialogs.tsx`. Also the part about friends of [what happens with what you write](#what-happens-with-what-you-write).
 
 **Easy to get wrong:** the warning must keep the text and the action. "Send anyway" repeats the same `act` with `sendAnyway: true`. Don't send it from the start: it changes nothing, because the server decides the mark.
 
@@ -114,7 +99,7 @@ A choice in [create a room](#create-a-room), a countdown in `app/GameHeader.tsx`
 
 Everything about accounts is here, except their lines in [section 5](#5-the-error-codes-that-are-missing).
 
-- **Files:** `session/requests.ts`, `app/HomeScreen.tsx`, a new `app/AccountDialog.tsx`, and `i18n`, where `soon` disappears.
+- **Files:** `session/requests.ts`, `app/HomeScreen.tsx`, a new `app/AccountDialog.tsx`, and `i18n`, where `soon` disappears. `app/NoAiDialog.tsx` gets [two other texts](#5-the-error-codes-that-are-missing) for `no_ai_games_left`.
 - **Use plain requests**, as for the games, and only in `session`. The server uses Better Auth, but it refuses most of its requests, so the client that Better Auth has for the browser doesn't work here. These are all:
 
 | Request | Body | Then |
@@ -155,18 +140,11 @@ How to read them:
 
 ### Home
 
-It already has the simple rival, "Continue game", the dialog before a new game, and what to do when `GET /api/me` fails. What is missing:
+It already has the two rivals, "Continue game", the dialog before a new game, and what to do when `GET /api/me` fails. What is missing:
 
-- **Shows:** how many games against the AI are left (`aiGamesLeft`), and "Go back to the room" if `returnTo` has a `roomCode`.
-- **Buttons:** "Play against the AI" sends `POST /api/games` with `opponent: "ai"`. "Play with a friend" opens [Create a room](#create-a-room). "Join" opens [Join a room](#join-a-room).
+- **Shows:** "Go back to the room" if `returnTo` has a `roomCode`.
+- **Buttons:** "Play with a friend" opens [Create a room](#create-a-room). "Join" opens [Join a room](#join-a-room).
 - **In the dialog**, if `returnTo` is a room: "You are in a room. If you go on, you leave it. If you are playing, you lose." It also comes before joining a room.
-- **Errors:** the ones of [No AI today](#no-ai-today).
-
-### No AI today
-
-- **When:** `POST /api/games` with `opponent: "ai"` gets `no_ai_games_left`, `ai_budget_spent` or `not_available`. Also after "Play again".
-- **Shows:** a dialog with the text of the error in [section 5](#5-the-error-codes-that-are-missing). For a guest with `no_ai_games_left`, also "Sign in to play more".
-- **Buttons:** "Play against the simple rival" sends the same request with `opponent: "simple"`. "Cancel".
 
 ### Create a room
 
@@ -255,25 +233,6 @@ Both are in the menu while `room.state` is `playing`. There is no "Leave" as tod
 - **Keep this screen** if the room closes, only without "Play again". The room closes 30 minutes after the end. If somebody new joins after Ana left, a new game arrives by itself. Don't take the final screen away: show "Somebody joined" and a button to go on.
 - **Errors:** `not_available`: Ana has just left.
 
-### The rival has stopped
-
-It is built for the simple rival (`failed` in `app/step.ts`). For the AI:
-
-- **When:** `game.rival.type` is `ai` and `hasStopped` is true: three failed tries, or it can't play today (`isResting`).
-- **Shows:** "The AI isn't answering. Nothing was lost. You can also come back within 24 hours." If `isResting`: "The AI is resting until tomorrow. Go on with the simple rival, or come back tomorrow, within 24 hours."
-- **Buttons:** "Try again" sends `rivalChoice` with `tryAgain`. "Go on with the simple rival" sends it with `simple`: the same character and cards, until the end.
-- **Errors:** `not_available`: it has already changed in another place.
-
-The person can still move cards. While `isResting` is true, "Try again" would stop at once again. So show the simple rival as the main button.
-
-### Report an answer of the AI
-
-- **When:** `game.hasAiAnswers` is true, during the game or up to 1 hour after its end. It stays true if the simple rival has taken over. Many people will only notice a wrong answer at the end, when they see the character.
-- **Shows:** a small button next to each answer to one of your questions: a text of the rival that is also in `answers` of an entry of `view.history` with `side: "player"`. "I don't know" and a request for a clearer question can't be reported.
-- **Buttons:** a dialog, "Report this answer? We can read your question and the answer", and "Report", which sends `report` with `{ messageId, reason: "wrong_answer" }`. Then, "Thank you". The game goes on. Reporting the same one twice changes nothing.
-- **Errors:** `not_available`: that message isn't an answer. `game_not_found`: the game was already deleted.
-- **On the final screen** there is no chat, and the entries of `summary.history` don't have the id of the message. Go through `game.messages` and the history in order, as `apps/server/src/games/answers.ts` does.
-
 ### The room closed
 
 The other problems of the connection [are built](architecture.md#when-the-connection-is-lost). `app/ClosedPage.tsx` still shows this one as a lost game.
@@ -284,10 +243,10 @@ The other problems of the connection [are built](architecture.md#when-the-connec
 
 ### What happens with what you write
 
-The brief asks to tell it, and no screen does. A link on the home screen and in "Create a room" opens a dialog:
+The dialog is `app/WritingDialog.tsx`, with a link on the home screen, and it tells what happens in the games against the AI. "Create a room" needs the same link, and the dialog needs the part about friends:
 
-- OpenAI receives the messages of the games against the AI, and checks the messages and nicknames between friends. It can keep them for up to 30 days.
-- The chat is deleted with the game or the room. We can only read what somebody reports, and we delete it after 30 days.
+- OpenAI checks the messages and the nicknames, and can keep them for up to 30 days.
+- The chat is deleted with the room. If somebody reports you, we can read your nickname and what you wrote in that game, and we delete it after 30 days.
 
 ## 5. The error codes that are missing
 
@@ -298,9 +257,8 @@ The others [are built](architecture.md#the-web-app-and-the-server). These have t
 | `room_not_found` | No open room has this code, or the person isn't in it | "There is no open room with this code. Check it with your friend." | Stays in the form, or goes home after `watch` |
 | `room_full` | The room already has two people | "This room is full." | Stays in the form |
 | `offensive_nickname` | The nickname may be offensive, or has a link | "Choose another nickname. This one may be offensive or has a link." | Next to the nickname |
-| `no_ai_games_left` | An account has used its games of today. A guest has used theirs. Or the guests or the accounts of their network have used all of today. | "You have no games left against the AI today. The simple rival has no limit." For a guest: "Sign in to play more games against the AI. The simple rival has no limit." | [No AI today](#no-ai-today) |
-| `ai_budget_spent` | The app has spent the money of the day, in UTC | "The AI is resting until tomorrow. The simple rival still plays." | The same |
-| `not_available` | It depends on the message. In `POST /api/games`: this server has no AI. In the others: too early or too late. | "The AI isn't available now." In the others: "That isn't possible now." | Shows what the last message says |
+| `no_ai_games_left` | An account has used its games of today. A guest has used theirs. Or the guests or the accounts of their network have used all of today. | Built for everybody, without the word "today" and without signing in. In step 8, for an account: "You have no games left against the AI today. The simple rival has no limit." For a guest: "Sign in to play more games against the AI. The simple rival has no limit." | The dialog that is there, and for a guest also "Sign in to play more" |
+| `not_available`, in a socket message | Too early or too late | "That isn't possible now." | Shows what the last message says |
 | `may_be_offensive` | OpenAI says that the text may be offensive | [The warning](#the-warning-and-the-alert) | |
 | `link_not_allowed` | The text has a link | "Messages can't have links." | Keeps the text |
 | `not_admin` | Somebody who isn't the admin sent `start` | "Only the person who runs the room can start the game." | Nothing else |
@@ -312,7 +270,7 @@ The others [are built](architecture.md#the-web-app-and-the-server). These have t
 |---|---|---|---|
 | After choosing, the screen still offers to choose, because the game waits for the friend | `screen` in `app/GameApp.tsx` | The table of [Choose and start](#choose-and-start) | 5 |
 | The code has 6 letters or numbers. The example has 4, and the field takes 8. | `home.codePlaceholder`, and the field in `app/HomeScreen.tsx` | `ROOM_CODE_LENGTH`, and an example such as 7KD2MX | 5 |
-| "The rival" for a friend with a name | `chat`, `end` and `surrender` in `i18n` | The name as a parameter | 5 |
+| "The rival" for a friend with a name | `chat`, `end`, `surrender`, `game.rivals` and `game.against` in `i18n` | The name as a parameter | 5 |
 | "The game was left, so it counts as a loss" also when Ana claimed the win | `reasonKey` in `app/EndingScreen.tsx` | Another text for `claimed`: "You were away, and Ana claimed the win" | 5 |
 | When a friend leaves after the end, their name is gone from the final screen | `apps/server/src/rooms/messages.ts:54` | Keep the last name that arrived for this game | 5 |
 | Nothing in the chat says that Ana moved cards. Only the games against a rival have that line. | `apps/server/src/games/sides.ts:46` | The board shows it. For a screen reader, compare `view.other.down` with the last message. | 5 |

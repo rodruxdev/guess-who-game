@@ -2,14 +2,18 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Character } from "@whox-that/core/characters";
 import { type GameView, RESUME_HOURS } from "@whox-that/core/game";
+import type { RivalAnswer } from "./answers";
 import { GuessDialog } from "./GuessDialog";
+import { ReportDialog } from "./ReportDialog";
 import { Button } from "./ui/Button";
 import { Dialog } from "./ui/Dialog";
 import { SendButton } from "./ui/SendButton";
+import type { Reports } from "./useReports";
 
 export type OpenDialog =
   | { type: "leave" | "surrender" }
-  | { type: "guess"; ids: readonly string[]; fromQuestion: boolean };
+  | { type: "guess"; ids: readonly string[]; fromQuestion: boolean }
+  | { type: "report"; answer: RivalAnswer };
 
 interface Props {
   open: OpenDialog;
@@ -21,12 +25,13 @@ interface Props {
   onGuess: (id: string) => void;
   onLeave: () => void;
   onSurrender: () => void;
+  onReport: Reports["report"];
   onClose: () => void;
 }
 
 /** The dialogs of a game, one at a time. */
 export function GameDialogs(props: Props) {
-  const { open, view, characters, isBlocked, isLost, onGuess, onLeave, onSurrender, onClose } = props;
+  const { open, view, characters, isBlocked, isLost, onGuess, onLeave, onSurrender, onReport, onClose } = props;
   const { t } = useTranslation();
   switch (open.type) {
     case "guess":
@@ -59,6 +64,10 @@ export function GameDialogs(props: Props) {
         >
           {t("surrender.text")}
         </ConfirmDialog>
+      );
+    case "report":
+      return (
+        <ReportDialog answer={open.answer} isBlocked={isBlocked} isLost={isLost} onReport={onReport} onClose={onClose} />
       );
   }
 }

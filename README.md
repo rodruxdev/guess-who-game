@@ -6,7 +6,8 @@ The board is a 3D scene drawn for this game. It works on desktop and phones, in 
 
 ## What works
 
-- A full game against the **simple rival**: questions, answers, guesses, surrender, draws and rematches. It follows a script and isn't an AI, so it only understands questions about looks, home, abilities and similar facts.
+- A full game against an **AI**: questions, answers, guesses, surrender, draws and rematches. It needs a server with a [key of OpenAI](#the-server), and each person has a limit of games. You can report an answer that is wrong.
+- The same against the **simple rival**, without a limit. It follows a script and isn't an AI, so it only understands questions about looks, home, abilities and similar facts. If the AI stops in the middle of a game, the simple rival can go on.
 - The server runs the game, so nobody can find the rival's character in the browser. An unfinished game waits there for 24 hours, and a lost connection comes back by itself.
 - Without WebGL, a flat board replaces the 3D scene. Without pictures, the cards show names.
 
@@ -17,7 +18,7 @@ These buttons only explain that they are not ready:
 - Playing with a friend, and room codes
 - Signing in
 
-The server can already do both, and play as a real AI, but the web app has no screens for them yet. [`docs/frontend-integration.md`](docs/frontend-integration.md) has the steps that are missing. See also the [brief](docs/release-1-brief.md) and the [backend design](docs/backend-design.md).
+The server can already do both, but the web app has no screens for them yet. [`docs/frontend-integration.md`](docs/frontend-integration.md) has the steps that are missing. See also the [brief](docs/release-1-brief.md) and the [backend design](docs/backend-design.md).
 
 ## Run it
 

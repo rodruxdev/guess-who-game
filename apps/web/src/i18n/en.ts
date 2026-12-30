@@ -17,8 +17,12 @@ export const en = {
   },
   home: {
     pitch: "Choose a character, ask good questions and find your rival's before they find yours.",
+    playAi: "Play against the AI",
+    aiLeft_zero: "You have no games left for now.",
+    aiLeft_one: "You have {{count}} game left.",
+    aiLeft_other: "You have {{count}} games left.",
     playSimple: "Play against the simple rival",
-    playSimpleNote: "It isn't an AI. It understands questions about looks, home, abilities and similar facts.",
+    playSimpleNote: "It only understands simple questions. No limit.",
     asking: "Looking for an unfinished game…",
     entering: "Getting the cards ready…",
     continue: "Continue game",
@@ -44,6 +48,22 @@ export const en = {
     text: "You have an unfinished game. If you start another one, you lose it.",
     confirm: "Start another one",
   },
+  /** Why a new game can't have the AI, by the code of the server. */
+  noAi: {
+    title: "Play against the simple rival?",
+    no_ai_games_left: "You have no more games against the AI for now. The simple rival has no limit.",
+    ai_budget_spent: "The AI is resting until tomorrow. The simple rival still plays.",
+    not_available: "The AI isn't available now.",
+  },
+  writing: {
+    title: "What happens with what you write",
+    ai: "In a game against the AI, OpenAI receives what you write, because the AI is theirs. It can keep it for up to {{days}} days, to look for abuse.",
+    simple: "The simple rival sends nothing to OpenAI.",
+    chat:
+      "We delete the chat about an hour after the game ends. A game that you leave ends after {{hours}} hours. Then we only keep facts such as who won, and nothing that you wrote.",
+    reports:
+      "There is one exception. If you report an answer of the AI, we can read your question and the answer, and we delete them after {{days}} days.",
+  },
   choose: {
     title: "Choose your character",
     help: "Your rival will try to guess who it is.",
@@ -59,6 +79,13 @@ export const en = {
       simple: "Your game against the simple rival",
       ai: "Your game against the AI",
       person: "Your game with a friend",
+    },
+    /** Next to the cards that are up. */
+    rivals: { simple: "Simple rival", ai: "AI", person: "Rival" },
+    against: {
+      simple: "Against the simple rival",
+      ai: "Against the AI",
+      person: "With a friend",
     },
     yourTurn: "Your turn",
     rivalTurn: "Rival's turn",
@@ -88,6 +115,9 @@ export const en = {
     answerBetter: "The rival wants a clearer answer.",
     rivalLowers: "The rival is reading your answer.",
     failed: "The rival didn't respond. Nothing was lost.",
+    stopped: "The AI isn't answering. Nothing was lost. You can also come back within {{hours}} hours.",
+    resting:
+      "The AI is resting until tomorrow. Go on with the simple rival, or come back tomorrow, within {{hours}} hours.",
   },
   next: {
     ask: "Ask a question",
@@ -102,6 +132,8 @@ export const en = {
     answerBetter: "Give a clearer answer",
     rivalLowers: "Open the chat",
     failed: "Open the chat",
+    stopped: "Open the chat",
+    resting: "Open the chat",
     unread_one: "{{count}} new message",
     unread_other: "{{count}} new messages",
   },
@@ -117,6 +149,7 @@ export const en = {
     dontKnow: "I don't know",
     clarify: "Ask for a clearer question ({{count}} left)",
     retry: "Try again",
+    goOnWithSimple: "Go on with the simple rival",
     send: "Send",
     cancel: "Cancel",
     close: "Close",
@@ -134,6 +167,7 @@ export const en = {
     lower: "End your turn to continue",
     rivalTurn: "Wait for the rival",
     failed: "Try again to continue",
+    stopped: "Choose how to go on",
   },
   error: {
     namesOwn: "Don't name your character. Describe it another way.",
@@ -196,6 +230,17 @@ export const en = {
     confirm: "Leave",
     stay: "Keep playing",
   },
+  report: {
+    button: "Report",
+    name: "Report the answer \"{{answer}}\" to \"{{question}}\"",
+    done: "Reported",
+    doneName: "Reported: the answer \"{{answer}}\" to \"{{question}}\"",
+    title: "Report this answer?",
+    text: "We can read your question and the answer.",
+    thanks: "Thank you",
+    sent: "We have your report.",
+    tooLate: "This game was already deleted, so its answers can't be reported.",
+  },
   chat: {
     yourTurn: "Your turn starts.",
     rivalTurn: "The rival's turn starts.",
@@ -210,6 +255,7 @@ export const en = {
     left_one: "It has {{count}} card up.",
     left_other: "It has {{count}} cards up.",
     ended: "The game is over.",
+    simpleTookOver: "From here, you play against the simple rival. It keeps the character and the cards of the AI.",
     invalidMessage:
       "Let's keep to the game: ask or answer about the characters, without asking for the name. {{limit}} messages like that in one turn end it.",
     dontKnow: "I don't know.",
