@@ -9,7 +9,7 @@ import {
 } from "@whox-that/core/protocol";
 import { Server, type Socket } from "socket.io";
 import type { z } from "zod";
-import { type Games, type Place, textOf } from "../games";
+import { type Games, isMessage, type Place } from "../games";
 import { addressOf, isSameHost } from "../http";
 import type { Person, Players } from "../players";
 import type { Rooms } from "../rooms";
@@ -305,7 +305,7 @@ export function createSockets(options: SocketsOptions) {
       return isThere ? reply : failed(isGame ? "game_not_found" : "room_not_found");
     });
     on("act", toServerSchemas.act, (sent) => {
-      if (textOf(sent.action) !== null && !rates.text()) return tooMany();
+      if (isMessage(sent.action) && !rates.text()) return tooMany();
       return inPlace(
         (id) => games.act(personId, id, sent.action),
         (code) => actInRoom(code, sent),

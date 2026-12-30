@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
 import { allNamesFor, createAvatarAdapter, findName } from "../characters";
 import { mentions } from "../game";
-import { LANGUAGES } from "../shared";
-import { questionAbout, shortAnswer, statement } from "./phrases";
+import { LANGUAGES, questionAbout } from "../shared";
+import { shortAnswer, statement } from "./phrases";
 import { ALL_CONCEPTS } from "./vocabulary";
 
 const { characters } = await createAvatarAdapter().loadSet();
@@ -11,7 +11,7 @@ const names = Object.values(allNamesFor(characters)).flat();
 /** Everything that the scripted rival can say about one fact: normal texts of a game. */
 const texts = LANGUAGES.flatMap((language) =>
   ALL_CONCEPTS.flatMap((concept) => [
-    questionAbout(concept, language),
+    questionAbout(concept.say, language),
     ...[true, false].flatMap((isTrue) => [
       statement([{ concept, isTrue }], language),
       shortAnswer(concept, isTrue, false, language),

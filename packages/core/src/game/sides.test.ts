@@ -3,6 +3,7 @@ import { summarize, turnSummaryAround, turnViewAround, viewFor } from "./index";
 import { type Driver, newGame, started } from "./testing";
 
 const ask = { type: "ask", text: "Tall?" } as const;
+const readyAsk = { type: "askReady", question: "kind:human" } as const;
 const answer = { type: "answer", text: "Yes" } as const;
 
 /** Every "player" becomes "rival" and the opposite, wherever they are, so a new field can't be forgotten. */
@@ -24,6 +25,8 @@ const games: [string, () => Driver][] = [
   ["waiting for a question", played],
   ["waiting for an answer", () => played().do("player", ask)],
   ["reviewing", () => played().do("player", ask).do("rival", answer)],
+  ["with a ready-made question", () => played().do("player", readyAsk)],
+  ["with its answer", () => played().do("player", readyAsk).do("rival", { type: "answerReady", answer: "no" })],
   ["in call mode", () => started({ callMode: true }).do("rival", { type: "guess", character: "id-09" })],
   ["won by the player", () => played().do("player", { type: "guess", character: "id-00" })],
   ["won by the rival", () => played().do("player", { type: "surrender" })],

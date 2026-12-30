@@ -17,7 +17,7 @@ import type { Language } from "@whox-that/core/shared";
 import { apply, type Match, showAction } from "../games";
 
 /** Change it whenever `Room`, `Match` or the state of the rules changes. A server only reads the rooms with its number. */
-export const ROOM_FORMAT = 2;
+export const ROOM_FORMAT = 3;
 
 /** Later than this without the admin, the other person is the admin. */
 const ADMIN_WAIT_MS = 2 * 60_000;

@@ -1,5 +1,7 @@
+import { questionsFor } from "@whox-that/core/characters";
 import { CHARACTER_COUNT, type Phase, type PlayerAction } from "@whox-that/core/game";
 import type { ToServer } from "@whox-that/core/protocol";
+import { QUESTIONS, questionText } from "@whox-that/core/shared";
 import { board, hasStopped, type Situation, status } from "./situation";
 
 export type Message = {
@@ -67,6 +69,28 @@ const moveCards =
     return act(...toMove.map((position) => ({ type: "setCard", position, down }) as const));
   };
 
+/** The ready-made questions of this game. The number of each one is its place in the whole list. */
+function showQuestions(typed: string, { game }: Situation): Step {
+  if (!game) return say(NO_CARDS);
+  const topics = [...new Set(QUESTIONS.map((question) => question.topic))];
+  const topic = typed === "" ? undefined : topics.find((name) => name.toLowerCase().startsWith(typed.toLowerCase()));
+  if (!topic) return say(`Write a topic, such as /questions hair. The topics are ${topics.join(", ")}.`);
+  const lines = questionsFor(game.characters).map(
+    (question, index) => [question.topic, `${String(index + 1).padStart(2)} ${questionText(question.code, "en")}`] as const,
+  );
+  return say(...lines.filter(([name]) => name === topic).map(([, line]) => line));
+}
+
+function askReady(typed: string, { game }: Situation): Step {
+  const question = game && questionsFor(game.characters)[Number(typed || NaN) - 1];
+  return question
+    ? act({ type: "askReady", question: question.code })
+    : say("Write the number of a question, such as /ask 12. See them with /questions.");
+}
+
+/** Only a friend asks them. */
+const isReadyAsked = (now: Situation) => isMyStep("answering")(now) && now.game?.view.history.at(-1)?.type === "ready";
+
 function giveUp(typed: string, now: Situation): Step {
   if (!isPlaying(now)) return say("Nobody is playing now. To go out, use /leave.");
   if (typed !== "yes") return say("You will lose this game. If you are sure, use /giveup yes.");
@@ -123,6 +147,20 @@ const COMMANDS: Record<string, Command> = {
       room?.state === "choosing" && room.admin === "player" && room.player.hasChosen && !!room.rival?.hasChosen,
     run: () => tell("start"),
   },
+  questions: {
+    use: "<topic>",
+    help: "Show the questions that you can ask without writing",
+    isUseful: (now) => now.room !== null && isMyStep("asking")(now),
+    run: showQuestions,
+  },
+  ask: {
+    use: "<number>",
+    help: "Ask one of them",
+    isUseful: (now) => now.room !== null && isMyStep("asking")(now),
+    run: askReady,
+  },
+  yes: { help: "Answer yes", isUseful: isReadyAsked, run: () => act({ type: "answerReady", answer: "yes" }) },
+  no: { help: "Answer no", isUseful: isReadyAsked, run: () => act({ type: "answerReady", answer: "no" }) },
   accept: { help: "Accept the answer", isUseful: isMyStep("reviewing"), run: () => act({ type: "accept" }) },
   better: {
     use: "[text]",

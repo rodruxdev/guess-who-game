@@ -1,3 +1,4 @@
+import type { QuestionCode } from "../shared";
 import type { TIMER_MINUTES } from "./limits";
 
 /** Everything here is plain JSON data, so a server can own the state later. */
@@ -49,6 +50,17 @@ export interface QuestionEntry {
   readonly clarification?: string;
 }
 
+/** A ready-made question. It has only codes, so each person reads it in their language. */
+export interface ReadyEntry {
+  readonly type: "ready";
+  readonly id: number;
+  readonly turnNumber: number;
+  readonly side: Side;
+  readonly question: QuestionCode;
+  /** Null until the other side answers, and also if their time ended first. */
+  readonly answer: "yes" | "no" | "dontKnow" | null;
+}
+
 export interface GuessEntry {
   readonly type: "guess";
   readonly id: number;
@@ -58,7 +70,7 @@ export interface GuessEntry {
   readonly correct: boolean;
 }
 
-export type HistoryEntry = QuestionEntry | GuessEntry;
+export type HistoryEntry = QuestionEntry | ReadyEntry | GuessEntry;
 
 export type EndReason =
   | "correct_guess"
@@ -126,6 +138,8 @@ export type GameEvent =
   | { readonly type: "turnStarted"; readonly side: Side; readonly turnNumber: number }
   | { readonly type: "asked"; readonly side: Side; readonly text: string }
   | { readonly type: "answered"; readonly side: Side; readonly text: string }
+  | { readonly type: "askedReady"; readonly side: Side; readonly question: QuestionCode }
+  | { readonly type: "answeredReady"; readonly side: Side; readonly answer: "yes" | "no" }
   | { readonly type: "didNotKnow"; readonly side: Side; readonly count: number }
   | { readonly type: "betterRequested"; readonly side: Side; readonly text: string }
   | { readonly type: "clarifyRequested"; readonly side: Side; readonly text: string }
@@ -237,6 +251,7 @@ export interface GameView {
 
 export type SummaryEntry =
   | (QuestionEntry & { readonly markedAsNotMatching: boolean })
+  | ReadyEntry
   | GuessEntry;
 
 export interface GameSummary {

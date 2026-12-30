@@ -185,6 +185,8 @@ function Entry({ entry, nameOf, noteFor }: EntryProps) {
       </li>
     );
   }
+  // The screens don't have the ready-made questions yet.
+  if (entry.type === "ready") return null;
   const { outcome } = entry;
   return (
     <li className={`${frame} ${entry.markedAsNotMatching ? "border-l-4 border-l-error pl-3" : ""}`}>

@@ -28,6 +28,8 @@ const finished = (): GameState =>
   newGame()
     .round()
     .do("player", { type: "guess", character: "resident-3" })
+    .do("rival", { type: "askReady", question: "traits:wings" })
+    .do("player", { type: "dontKnow" })
     .do("rival", { type: "ask", text: "Tall?" })
     .do("player", { type: "askToClarify", text: "How tall?" })
     .do("rival", { type: "endTurn" })
@@ -42,9 +44,12 @@ const CHAT: ChatMessage[] = [
   { id: "m6", role: "player", key: "chat.dontKnow", params: {} },
   { id: "m7", role: "rival", key: "chat.requestBetter", params: {} },
   { id: "m8", role: "rival", key: "chat.askToClarify", params: {} },
-  { id: "m9", role: "system", key: "event.rivalMovedCards", params: { lowered: 2, raised: 1, upCount: 23 } },
-  { id: "m10", role: "system", key: "event.guessed", params: { side: "player", character: "Odo", correct: false } },
-  { id: "m11", role: "system", key: "event.ended", params: { winner: "none", reason: "message_limit" } },
+  { id: "m9", role: "player", key: "chat.question", params: { question: "hairColor:brown" } },
+  { id: "m10", role: "rival", key: "chat.yes", params: {} },
+  { id: "m11", role: "rival", key: "chat.no", params: {} },
+  { id: "m12", role: "system", key: "event.rivalMovedCards", params: { lowered: 2, raised: 1, upCount: 23 } },
+  { id: "m13", role: "system", key: "event.guessed", params: { side: "player", character: "Odo", correct: false } },
+  { id: "m14", role: "system", key: "event.ended", params: { winner: "none", reason: "message_limit" } },
 ];
 
 /** What a server sends when it only passes on what the rules give it. */
@@ -72,6 +77,9 @@ describe("the game", () => {
       game.do("player", { type: "ask", text: "Tall?" }).state,
       game.do("rival", { type: "answer", text: "Yes" }).state,
       game.do("player", { type: "accept" }).state,
+      newGame()
+        .do("player", { type: "askReady", question: "kind:human" })
+        .do("rival", { type: "answerReady", answer: "yes" }).state,
       finished(),
       newGame({ callMode: true }).state,
       newGame().do("player", { type: "report" }).state,
@@ -80,6 +88,7 @@ describe("the game", () => {
       "asking",
       "answering",
       "reviewing",
+      "lowering",
       "lowering",
       "ended",
       "calling",
@@ -170,6 +179,9 @@ describe("the game", () => {
     ["a text with an unknown mark", { messages: [{ ...CHAT[1], status: "funny" }] }],
     ["an event that a person says", { messages: [{ ...CHAT[0], role: "rival" }] }],
     ["an event with the parameters of another", { messages: [{ ...CHAT[0], params: { winner: "none" } }] }],
+    ["a question with an unknown code", { messages: [{ ...CHAT[8], params: { question: "hairColor:purple" } }] }],
+    ["a question with a code and a text", { messages: [{ ...CHAT[8], text: "Hello" }] }],
+    ["an answer with a text", { messages: [{ ...CHAT[9], text: "Hello" }] }],
     ["an unknown event", { messages: [{ ...CHAT[4], key: "chat.other" }] }],
   ])("can't have %s", (_, change) => {
     const message = messageOf(newGame().state);

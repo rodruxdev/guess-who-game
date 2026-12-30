@@ -69,9 +69,9 @@ export function summarize(
     result: { ...state.result },
     secrets: { player: state.sides.player.secret, rival: state.sides.rival.secret },
     history: structuredClone(state.history).map((entry) =>
-      entry.type === "guess"
-        ? entry
-        : { ...entry, markedAsNotMatching: notMatching.includes(entry.id) },
+      entry.type === "question"
+        ? { ...entry, markedAsNotMatching: notMatching.includes(entry.id) }
+        : entry,
     ),
   };
 }

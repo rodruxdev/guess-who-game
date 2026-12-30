@@ -32,6 +32,8 @@ function randomMove(state: GameState, random: () => number): [Side, Action] {
     { type: "ask", text: pick(["Tall?", "Is it Katara?", ""], random) },
     { type: "guess", character },
     { type: "answer", text: pick(["Yes", "Katara", "Name7", " "], random) },
+    { type: "askReady", question: pick(["kind:human", "traits:wings"], random) },
+    { type: "answerReady", answer: pick(["yes", "no"], random) },
     { type: "dontKnow" },
     { type: "requestBetter", text: pick(["Clearer?", "Name3?"], random) },
     { type: "askToClarify", text: pick(["What?", "Katara", ""], random) },
@@ -49,8 +51,8 @@ function randomMove(state: GameState, random: () => number): [Side, Action] {
   const { toAct, phase } = viewFor(state, "player");
   if (random() < 0.3 || toAct === null) return [pick(SIDES, random), pick(anything, random)];
   const sensible: Partial<Record<typeof phase, Action["type"][]>> = {
-    asking: ["ask", "ask", "ask", "guess"],
-    answering: ["answer", "answer", "answer", "dontKnow", "askToClarify"],
+    asking: ["ask", "ask", "askReady", "guess"],
+    answering: ["answer", "answer", "answerReady", "answerReady", "dontKnow", "askToClarify"],
     reviewing: ["accept", "accept", "requestBetter"],
     lowering: ["setCard", "setCard", "endTurn", "guess"],
   };
@@ -84,10 +86,10 @@ function checkInvariants(state: GameState): void {
 
 /** A step that is always legal for the side to act, so no game can get stuck. */
 function expectNotStuck(state: GameState, now: number): void {
-  const { phase, toAct } = viewFor(state, "player");
+  const { phase, toAct, history } = viewFor(state, "player");
   const steps: Partial<Record<typeof phase, Action>> = {
     asking: { type: "ask", text: "Tall?" },
-    answering: { type: "answer", text: "Yes" },
+    answering: history.at(-1)?.type === "ready" ? { type: "answerReady", answer: "yes" } : { type: "answer", text: "Yes" },
     reviewing: { type: "accept" },
     lowering: { type: "endTurn" },
   };
@@ -122,7 +124,7 @@ describe("seeded random games", () => {
           continue;
         }
         game.state = result.state;
-        const isMessage = ["ask", "answer", "dontKnow", "requestBetter", "askToClarify", "invalidMessage"];
+        const isMessage = ["ask", "answer", "askReady", "answerReady", "dontKnow", "requestBetter", "askToClarify", "invalidMessage"];
         if (isMessage.includes(action.type)) messages += 1;
         expect(viewFor(game.state, "player").messageCount).toBe(messages);
         const events = result.events.filter((event) => event.type !== "guessed");

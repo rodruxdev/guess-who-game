@@ -15,6 +15,9 @@ const calling = situationOf({
   game: gameOf(started({ callMode: true })),
 });
 
+const friendAsked = play(started(), ["player", { type: "endTurn" }], ["rival", { type: "askReady", question: "gender:female" }]);
+const answeringReady = situationOf({ room, game: gameOf(friendAsked) });
+
 const simple = started({ mode: "ai" });
 const simpleAsked = play(simple, ["player", { type: "endTurn" }], ["rival", { type: "ask", text: "Tall?" }]);
 const answering = situationOf({ game: gameOf(simpleAsked) });
@@ -50,6 +53,8 @@ describe("a command", () => {
     ["/guess 2", asking, act({ type: "guess", character: BRAM.id })],
     ["/better More, please", asking, act({ type: "requestBetter", text: "More, please" })],
     ["/dontknow", answering, act({ type: "dontKnow" })],
+    ["/yes", answeringReady, act({ type: "answerReady", answer: "yes" })],
+    ["/no", answeringReady, act({ type: "answerReady", answer: "no" })],
     ["/start", choosing, message("start")],
     ["/report unfair", asking, { send: [{ name: "report", data: { reason: "unfair" } }] }],
     ["/quit", asking, { then: "quit" }],
@@ -74,6 +79,20 @@ describe("a command", () => {
       expect(read(line, asking)).toEqual(says(/^Write the number/));
     },
   );
+
+  it("shows the questions of a topic with a number, and asks one of them", () => {
+    const { say: lines = [] } = read("/questions Hair", asking);
+    expect(lines[0]).toBe(" 1 Does your character have black hair?");
+    expect(lines).toContain(" 5 Does your character have long hair?");
+    // Nobody in this game has white hair.
+    expect(lines.join()).not.toMatch(/white hair|Fire Nation/);
+    expect(read("/ask 5", asking)).toEqual(act({ type: "askReady", question: "traits:long-hair" }));
+
+    for (const line of ["/questions", "/questions food"]) expect(read(line, asking)).toEqual(says(/hairAndEyes, faceAndBody/));
+    for (const line of ["/ask", "/ask 0", "/ask 114", "/ask hair"]) {
+      expect(read(line, asking)).toEqual(says(/^Write the number of a question/));
+    }
+  });
 
   it("only gives up after a confirmation", () => {
     expect(read("/giveup", asking)).toEqual(says(/\/giveup yes/));
@@ -128,7 +147,9 @@ describe("a command", () => {
 
 it.each<[string, Situation, string]>([
   ["choosing in a room", choosing, "/choose /lower /cards /leave /help /quit"],
-  ["my turn", asking, "/guess /lower /end /cards /report /giveup /help /quit"],
+  ["my turn with a friend", asking, "/questions /ask /guess /lower /end /cards /report /giveup /help /quit"],
+  ["answering a friend", answeringReady, "/yes /no /dontknow /lower /cards /report /giveup /help /quit"],
+  ["my turn with the simple rival", situationOf({ game: gameOf(simple) }), "/guess /lower /end /cards /giveup /help /quit"],
   ["answering the simple rival", answering, "/dontknow /clarify /lower /cards /giveup /help /quit"],
   ["an AI that has stopped", stopped, "/dontknow /clarify /lower /cards /tryagain /simple /giveup /help /quit"],
   ["call mode", calling, "/guess /lower /cards /report /giveup /help /quit"],

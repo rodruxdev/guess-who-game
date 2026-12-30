@@ -56,6 +56,11 @@ export function messageText(t: TFunction, message: ChatLine): string {
       return t(`friend.${message.params.what}`, { friend: message.params.name ?? t("guest") });
     case "event.ended":
       return t("chat.ended");
+    // The screens don't have the ready-made questions yet.
+    case "chat.question":
+    case "chat.yes":
+    case "chat.no":
+      return "";
     case "chat.invalidMessage":
       return t(message.key, { limit: t(`numberWord.${MAX_INVALID_MESSAGES}`) });
     case "chat.dontKnow":
