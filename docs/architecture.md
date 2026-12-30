@@ -257,7 +257,7 @@ When Redis comes back after a failure, each server tells the rooms again who is 
 |---|---|---|
 | `game:<id>` | The version and a game against the rival | 24 hours and 10 minutes after the last action |
 | `room:<code>` | The version and a room with its game | When the room closes, or 24 hours after the last change if no server is there to close it |
-| `person:<id>` | The last game or room where this person entered. The id is the hash of their cookie. | With that game or room. If they left the room, up to 24 hours later. |
+| `place:<id>` | The last game or room where this person entered. The id is the hash of their cookie. | With that game or room. If they left the room, up to 24 hours later. |
 | `work:game`, `work:room` | The pending work, in order of time | Each item when it is done, or when its game or room is gone |
 | `server:<id>` | Nothing. It only says that this server is running. | 45 seconds after the last time that the server renewed it |
 

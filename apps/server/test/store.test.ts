@@ -102,7 +102,7 @@ it("saves a new game only if its person is still where they were", async () => {
 it("deletes the game and its person a little after 24 hours from the last action", async () => {
   const ana = randomUUID();
   const id = await startedGame(one.games, ana, "player");
-  const keys = [`game:${id}`, `person:${ana}`];
+  const keys = [`game:${id}`, `place:${ana}`];
   const hoursLeft = async (name: string) => Number(await redisCli("PTTL", name)) / HOUR;
   await Promise.all(keys.map((name) => redisCli("PEXPIRE", name, String(HOUR))));
 
@@ -234,12 +234,12 @@ it("saves a room as the place of who creates it and of who joins, with its next 
 it("moves only who enters, and makes the places last as long as the room", async () => {
   const { ana, ben, code, place } = await twoFriends();
   const game = { type: "game", id: await one.games.start(ana, { language: "en" }) } as const;
-  await redisCli("PEXPIRE", `person:${ben}`, "60000");
+  await redisCli("PEXPIRE", `place:${ben}`, "60000");
 
   expect(await one.rooms.watch(ben, code, "server/socket")).toEqual(OK);
   expect(await two.roomStore.placeOf(ana)).toEqual(game);
   expect(await two.roomStore.placeOf(ben)).toEqual(place);
-  const [ofRoom, ofBen] = [await redisCli("PTTL", `room:${code}`), await redisCli("PTTL", `person:${ben}`)].map(Number);
+  const [ofRoom, ofBen] = [await redisCli("PTTL", `room:${code}`), await redisCli("PTTL", `place:${ben}`)].map(Number);
   expect(ofBen).toBeGreaterThan(23 * HOUR);
   expect(Math.abs(ofRoom! - ofBen!)).toBeLessThan(5_000);
 
@@ -299,7 +299,7 @@ it("deletes a room with its work and the people who are still there, and tells e
 
   await until(() => expect(heard).toEqual([{ type: "room", id: code }]));
   expect(await one.rooms.join(ben, code, null)).toEqual(ROOM_NOT_FOUND);
-  expect(await redisCli("EXISTS", `room:${code}`, `person:${ben}`)).toBe("0");
+  expect(await redisCli("EXISTS", `room:${code}`, `place:${ben}`)).toBe("0");
   expect(await redisCli("ZSCORE", "work:room", `room:${code}`)).toBe("");
   expect(await one.roomStore.placeOf(ana)).toEqual({ type: "game", id: game });
   expect(await one.rooms.openRoomOf(other)).toBe(stays);

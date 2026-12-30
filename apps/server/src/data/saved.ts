@@ -4,7 +4,7 @@ import type { Client, Log } from "./connection";
 import { named, nameOf } from "./names";
 
 /** Has the name of the last place where a person entered. */
-const personKey = (personId: string) => `person:${personId}`;
+const placeKey = (personId: string) => `place:${personId}`;
 
 /** More than this at the same time waits for the next look. */
 const MAX_WORK = 100;
@@ -112,7 +112,7 @@ export function createSaved<Value extends { readonly version: number }, WorkType
     others: readonly string[],
   ): Promise<boolean> {
     const isDone = await redis.eval(script, {
-      keys: [keyOf(id), workKey, ...people.map(personKey)],
+      keys: [keyOf(id), workKey, ...people.map(placeKey)],
       arguments: [keyOf(id), condition, ...others],
     });
     return isDone === 1;
@@ -125,7 +125,7 @@ export function createSaved<Value extends { readonly version: number }, WorkType
       String(due ?? ""),
     ]);
     const text = `${value.version} ${JSON.stringify({ format, ...value })}`;
-    return [text, String(deleteAt), entering === undefined ? "" : personKey(entering), ...pairs];
+    return [text, String(deleteAt), entering === undefined ? "" : placeKey(entering), ...pairs];
   }
 
   const workStore: WorkStore<WorkType> = {
@@ -154,7 +154,7 @@ export function createSaved<Value extends { readonly version: number }, WorkType
     },
 
     async placeOf(personId: string): Promise<Place | null> {
-      const name = await redis.get(personKey(personId));
+      const name = await redis.get(placeKey(personId));
       return name === null ? null : named(name);
     },
 
