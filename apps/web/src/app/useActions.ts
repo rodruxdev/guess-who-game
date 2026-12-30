@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import type { PlayerAction } from "@whox-that/core/game";
 import type { FriendReason, GameSession, SendReply, SessionSnapshot } from "../session";
 import { type Refusal, refusalKey } from "./refusals";
+import { momentOf } from "./step";
 
 interface Refused {
   readonly part: string;
   readonly version: number;
+  readonly moment: string | null;
   readonly refusal: Refusal;
   readonly action: PlayerAction["type"] | undefined;
 }
@@ -19,6 +21,7 @@ function partOf({ game, room }: Situation): string {
   return `${game.id}/${phase === "choosing" || phase === "ended" ? phase : "playing"}`;
 }
 const versionOf = ({ game, room }: Situation): number => room?.version ?? game?.version ?? 0;
+const momentIn = ({ game }: Situation): string | null => game && momentOf(game.view);
 
 /** Something had just changed, or nobody knew if the server had done it. So the next message shows how it is now. */
 const isOver = (refusal: Refusal): boolean =>
@@ -26,10 +29,23 @@ const isOver = (refusal: Refusal): boolean =>
     ? refusal.rejection.code === "claim_not_available"
     : ["unreachable", "not_available", "not_admin"].includes(refusal.code);
 
+const TOO_LATE: Refusal = { code: "rejected", rejection: { code: "wrong_phase" } };
+
 /** Sends what the person does in this game or room, and keeps why the last one was refused. */
 export function useActions(session: GameSession, situation: Situation) {
   const [isSending, setSending] = useState(false);
   const [refused, setRefused] = useState<Refused | null>(null);
+
+  // "The game has already moved on" says nothing about the next step where the person can act.
+  const canActAgain = situation.game?.view.toAct === "player" && refused?.moment !== momentIn(situation);
+  if (refused && canActAgain && refusalKey(refused.refusal) === "error.movedOn") setRefused(null);
+
+  /** The turn ended while a dialog about it was open. It reads as an action that arrived too late. */
+  const sayMovedOn = useCallback(() => {
+    const now = session.getSnapshot();
+    const [part, version, moment] = [partOf(now), versionOf(now), momentIn(now)];
+    setRefused({ part, version, moment, refusal: TOO_LATE, action: undefined });
+  }, [session]);
 
   async function follow(send: () => Promise<SendReply>, action?: PlayerAction["type"]): Promise<SendReply> {
     // Each card is another action, so the others don't wait for it, and neither do the buttons.
@@ -47,7 +63,7 @@ export function useActions(session: GameSession, situation: Situation) {
     // Without the room, its page says it.
     const isSaid = !reply.ok && reply.error.code !== "room_not_found" && refusalKey(reply.error) !== null;
     if (isSaid) {
-      setRefused({ part, version: versionOf(now), refusal: reply.error, action });
+      setRefused({ part, version: versionOf(now), moment: momentIn(now), refusal: reply.error, action });
     }
     return reply;
   }
@@ -67,6 +83,7 @@ export function useActions(session: GameSession, situation: Situation) {
     leaveRoom: () => follow(session.leaveRoom),
     isSending,
     error: errorNow(),
+    sayMovedOn,
     forgetError: () => setRefused(null),
   };
 }

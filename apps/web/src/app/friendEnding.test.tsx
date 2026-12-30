@@ -26,6 +26,12 @@ const openEnding = (room: Partial<RoomMessage> = {}, state: GameState = WON) => 
 describe("the end with a friend", () => {
   const theyGuess = play(START, ["player", { type: "endTurn" }], ["rival", { type: "guess", character: MINE.id }]);
   const claimed = (winner: "player" | "rival"): GameState => ({ ...WON, result: { winner, reason: "claimed" } });
+  /** The one who loses missed two turns, instead of going away. */
+  function idle(winner: "player" | "rival"): GameState {
+    const { sides, ...state } = claimed(winner);
+    const loser = winner === "player" ? "rival" : "player";
+    return { ...state, sides: { ...sides, [loser]: { ...sides[loser], missedTurns: 2 } } };
+  }
   const unknown: GameState = { ...WON, result: { winner: null, reason: "unknown_answers" } };
 
   it.each<[string, GameState, string, string]>([
@@ -35,6 +41,8 @@ describe("the end with a friend", () => {
     ["I give up", play(START, ["player", { type: "surrender" }]), "You lose", "You gave up."],
     ["I claim it", claimed("player"), "You win", "Ana was away, and you claimed the win."],
     ["Ana claims it", claimed("rival"), "You lose", "You were away, and Ana claimed the win."],
+    ["I claim it, and Ana was there", idle("player"), "You win", "Ana didn't play in time, so you claimed the win."],
+    ["Ana claims it, and I was there", idle("rival"), "You lose", "You didn't play in time, so Ana claimed the win."],
     ["Ana didn't know", unknown, "It's a draw", 'Ana answered "I don\'t know" 10 times.'],
   ])("says why, with the name: %s", async (_, state, title, why) => {
     await openEnding({}, state);
@@ -84,6 +92,16 @@ describe("the end with a friend", () => {
     await server.showRoom({ ...ENDED, sentAt: 29.5 * 60_000 }, WON);
     expect(status()).toHaveTextContent("Ana is back.");
     expect(screen.getByText("The room closes in 1 minute.")).toBeVisible();
+  });
+
+  it("doesn't say that the friend is back if that was during the game", async () => {
+    const { server } = await openRoom({ state: "playing" }, START);
+    await server.showRoom({ state: "playing", rival: { ...ANA, connected: false } }, START);
+    await server.showRoom({ state: "playing" }, START);
+    expect(screen.getByRole("log")).toHaveTextContent("Ana is back.");
+    await server.showRoom(ENDED, WON);
+    expect(ending()).toBeVisible();
+    expect(status()).toBeEmptyDOMElement();
   });
 });
 

@@ -2,7 +2,7 @@
 
 **Status:** agreed on 2026-12-28, and being built in the order of the tasks. When a part is built, its description moves to [architecture.md](architecture.md). This file disappears at the end.
 
-The server runs every game. It keeps both hidden characters, checks every action and sends each person only what they may see. The rules are the ones the frontend already uses.
+The server runs every game. It keeps both hidden characters, checks every action and sends each person only what they may see. The rules are in `packages/core`, and only the server applies them.
 
 Already built, and described in [architecture.md](architecture.md#server): complete games against the AI and the simple rival, the budget of the AI and the AI games of each person, friend rooms with call mode and rematches, the sockets, Redis, guests, accounts and their totals, several servers at the same time, finished games and reports in SQLite, the check of offensive messages and links with its screens, the limits, and the monitoring.
 

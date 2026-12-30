@@ -38,24 +38,24 @@ const SENTENCES: Record<Language, Sentences> = {
   es: {
     unknownYou: "Respondiste «No lo sé» 10 veces.",
     unknownRival: "El rival respondió «No lo sé» 10 veces.",
-    noCards: "El rival no bajó ninguna carta en 3 de sus turnos seguidos.",
+    noCards: "El rival no bajó ninguna carta en sus últimos 3 turnos.",
     messages: "El chat llegó a su límite de 100 mensajes.",
-    leave: "Puedes continuarla durante 24 horas. Después cuenta como derrota.",
+    leave: "Puedes volver en las próximas 24 horas. Después cuenta como derrota.",
     surrender:
-      "Respondiste «No lo sé» 5 veces. A las 10, la partida termina en empate. También puedes rendirte.",
+      "Respondiste «No lo sé» 5 veces. Con 10, la partida termina en empate. También puedes rendirte.",
     invalid:
       "Sigamos con el juego: pregunta o responde sobre los personajes, sin pedir el nombre. Tres mensajes así en un turno lo terminan.",
   },
   pt: {
-    unknownYou: "Você respondeu «Não sei» 10 vezes.",
-    unknownRival: "O rival respondeu «Não sei» 10 vezes.",
-    noCards: "O rival não abaixou nenhuma carta em 3 das suas vezes seguidas.",
+    unknownYou: "Você respondeu “Não sei” 10 vezes.",
+    unknownRival: "O rival respondeu “Não sei” 10 vezes.",
+    noCards: "O rival não abaixou nenhuma carta nas últimas 3 vezes em que jogou.",
     messages: "O chat chegou ao limite de 100 mensagens.",
-    leave: "Você pode continuar por 24 horas. Depois disso, conta como derrota.",
+    leave: "Você pode voltar nas próximas 24 horas. Depois disso, conta como derrota.",
     surrender:
-      "Você respondeu «Não sei» 5 vezes. Na 10ª, o jogo termina em empate. Você também pode desistir.",
+      "Você respondeu “Não sei” 5 vezes. Na 10ª, o jogo termina em empate. Você também pode desistir.",
     invalid:
-      "Vamos continuar no jogo: pergunte ou responda sobre os personagens, sem pedir o nome. Três mensagens assim na mesma vez a terminam.",
+      "Vamos continuar no jogo: pergunte ou responda sobre os personagens, sem pedir o nome. Três mensagens assim na mesma vez, e ela termina.",
   },
 };
 
@@ -122,6 +122,7 @@ describe.each(["en", "es", "pt"] as const)("the numbers of the rules in %s", (la
           onAct={vi.fn()}
           onChooseRival={vi.fn()}
           onLeaveAndReport={vi.fn()}
+          onMovedOn={vi.fn()}
           onForgetError={vi.fn()}
           onChatOpen={vi.fn()}
           onTryAgain={vi.fn()}

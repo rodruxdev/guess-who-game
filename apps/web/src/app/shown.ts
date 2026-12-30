@@ -21,7 +21,7 @@ export interface Shown {
   readonly room: RoomMessage | null;
   /** The name of the friend of this game, also after they leave. */
   readonly friend: string | null;
-  /** Since this game or this wait started. */
+  /** Since this game or this wait started. On the final screen, since the end. */
   readonly news: readonly FriendNews[];
   /** On the final screen: the person wants the next game, so it can take the place of this one. */
   readonly goesOn: boolean;
@@ -88,12 +88,14 @@ export function nextShown(former: Shown, { place, room, game }: SessionSnapshot)
   const news = isSame ? [...here.news, ...did] : did;
   if (game) {
     const friend = room.rival ? room.rival.name : isSame ? here.friend : null;
+    const screen = screenOf(game);
+    const hasJustEnded = screen === "ending" && here.screen !== "ending";
     return {
-      screen: screenOf(game),
+      screen,
       game,
       room,
       friend,
-      news: [...news, ...whoWasLate(here.game, game, friend)],
+      news: hasJustEnded ? [] : [...news, ...whoWasLate(here.game, game, friend)],
       goesOn: room.rival !== null && ((isSame && here.goesOn) || room.player.wantsRematch),
       from,
     };

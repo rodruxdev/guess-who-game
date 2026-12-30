@@ -2,7 +2,8 @@ import { act, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyAction, type GameState } from "@whox-that/core/game";
 import { play } from "@whox-that/core/rival/testing";
-import { button, friendStarted, openRoom, said, send } from "./testing";
+import { ANA, button, friendStarted, openRoom, others, said, send } from "./testing";
+import { NOTICE_ID } from "./ui/SendButton";
 
 // The time also goes on by itself, because the page and the test wait for each other.
 beforeEach(() => void vi.useFakeTimers({ shouldAdvanceTime: true }));
@@ -159,6 +160,26 @@ describe("a missed turn", () => {
     expect(screen.queryByText("Ana's time is over.")).toBeNull();
   });
 
+  it.each([false, true])("says that the friend can win after two of mine in a row, until I act (small screen: %s)", async (small) => {
+    const warning = () => screen.queryByText("You didn't play in time. Ana can claim the win now.");
+    const back = play(timeOver(MY_TURN), ["rival", { type: "endTurn" }]);
+    const { server } = await openRoom(PLAYING, back, { small });
+    expect(warning()).toBeNull();
+    const twice = timeOver(back);
+    await server.showRoom(PLAYING, twice);
+    expect(warning()).toBeVisible();
+    expect(warning()).toHaveAttribute("aria-live", "polite");
+    expect(screen.queryByRole("button", { name: "Claim the win" })).toBeNull();
+    // Who is away can't claim it.
+    await server.showRoom({ ...PLAYING, rival: { ...ANA, connected: false } }, play(twice, ["rival", { type: "disconnect" }]));
+    expect(warning()).toBeNull();
+    const mine = play(twice, ["rival", { type: "endTurn" }], ["player", { type: "setCard", position: 0, down: true }]);
+    await server.showRoom(PLAYING, mine);
+    expect(warning()).toBeVisible();
+    await server.showRoom(PLAYING, play(mine, ["player", { type: "ask", text: "Is it old?" }]));
+    expect(warning()).toBeNull();
+  });
+
   it("is heard on a small screen while the chat is closed, and not again after reading it there", async () => {
     const spoken = () => screen.queryAllByText("Your time is over.").filter((element) => !element.closest("[role=log], [aria-hidden]"));
     const { user, server } = await openRoom(PLAYING, MY_TURN, { small: true, game: { messages } });
@@ -223,11 +244,55 @@ describe("a missed turn", () => {
     });
   });
 
+  describe("with a dialog open", () => {
+    const MOVED_ON = "The game has already moved on.";
+    const THEY_ASK = play(timeOver(MY_TURN), ["rival", { type: "ask", text: "Is it bald?" }]);
+    const dialog = () => screen.queryByRole("dialog");
+
+    it.each([false, true])("closes a guess and says why, until I can act again (small screen: %s)", async (small) => {
+      const { user, server } = await openRoom(PLAYING, MY_TURN, { small });
+      const why = () => (small ? document.getElementById(NOTICE_ID)! : screen.getByRole("alert"));
+      await user.click(button("Make a guess"));
+      await user.click(screen.getByRole("radio", { name: new RegExp(`^${others[0]!.name}`) }));
+      await server.showRoom(PLAYING, timeOver(MY_TURN));
+      expect(dialog()).toBeNull();
+      expect(why()).toHaveTextContent(MOVED_ON);
+      expect(server.actions()).toEqual([]);
+      await server.showRoom(PLAYING, THEY_ASK);
+      expect(why()).toBeEmptyDOMElement();
+      // Not even if I miss that one too.
+      await server.showRoom(PLAYING, timeOver(THEY_ASK));
+      expect(why()).toBeEmptyDOMElement();
+    });
+
+    it("leaves a guess open if it is still my turn", async () => {
+      const answered = play(I_ASKED, ["rival", { type: "answer", text: "No" }]);
+      const { user, server } = await openRoom(PLAYING, answered);
+      await user.click(button("Make a guess"));
+      await server.showRoom(PLAYING, timeOver(answered));
+      expect(dialog()).toBeVisible();
+      expect(screen.getByRole("alert")).toBeEmptyDOMElement();
+    });
+
+    it.each(["Give up", "Leave and report"])("leaves the others open: %s", async (name) => {
+      const { user, server } = await openRoom(PLAYING, MY_TURN);
+      await user.click(button(name));
+      await server.showRoom(PLAYING, timeOver(MY_TURN));
+      expect(dialog()).toBeVisible();
+    });
+  });
+
   it("refuses what arrives too late, and keeps the text", async () => {
     const { user, server } = await openRoom(PLAYING, MY_TURN);
     await send(user, "Your question", "Is it old?");
     await server.reply({ ok: false, error: { code: "rejected", rejection: { code: "not_your_turn" } } });
     expect(screen.getByRole("alert")).toHaveTextContent("The game has already moved on.");
+    // The refusal can come before the game.
+    const next = timeOver(MY_TURN);
+    await server.showRoom(PLAYING, next);
+    expect(screen.getByRole("alert")).toHaveTextContent("The game has already moved on.");
+    await server.showRoom(PLAYING, play(next, ["rival", { type: "endTurn" }]));
+    expect(screen.getByRole("alert")).toBeEmptyDOMElement();
     expect(screen.getByRole("textbox", { name: "Your question" })).toHaveValue("Is it old?");
   });
 });

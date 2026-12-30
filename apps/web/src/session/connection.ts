@@ -242,5 +242,3 @@ export function createConnection({ report, io = openWithSocketIo }: ConnectionOp
     },
   };
 }
-
-export type Connection = ReturnType<typeof createConnection>;

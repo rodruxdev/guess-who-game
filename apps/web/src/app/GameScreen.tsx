@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { PlayerAction } from "@whox-that/core/game";
@@ -53,6 +53,8 @@ interface Props {
   onAct: (action: PlayerAction, sendAnyway?: boolean) => Promise<SendReply>;
   onChooseRival: (choice: "simple" | "tryAgain") => Promise<SendReply>;
   onLeaveAndReport: (reason: FriendReason | null) => void;
+  /** The turn ended while the person was in a dialog about it. */
+  onMovedOn: () => void;
   onForgetError: () => void;
   onChatOpen: (isOpen: boolean) => void;
   onTryAgain: () => void;
@@ -62,14 +64,14 @@ interface Props {
 /** The chat and the buttons of a game. On a small screen, the chat opens over the board. */
 export function GameScreen(props: Props) {
   const { game, news, isSmall, isChatOpen, isBlocked, isLost, error, reports } = props;
-  const { onAct, onChooseRival, onLeaveAndReport, onForgetError, onChatOpen, onTryAgain, onLeave } = props;
+  const { onAct, onChooseRival, onLeaveAndReport, onMovedOn, onForgetError, onChatOpen, onTryAgain, onLeave } = props;
   const { i18n } = useTranslation();
   const t = useGameTexts();
   const { view, characters, messages } = game;
   const isFriend = game.rival.type === "person";
   const step = stepOf(game);
   const writing = writingAt(step);
-  const [dialog, setDialog] = useState<OpenDialog | null>(null);
+  const [opened, setDialog] = useState<OpenDialog | null>(null);
   const [drafts, setDrafts] = useState({ question: "", answer: "" });
   const [seenCount, setSeenCount] = useState(messages.length);
   const [rivalType, setRivalType] = useState(game.rival.type);
@@ -80,12 +82,15 @@ export function GameScreen(props: Props) {
     if (game.rival.type === "simple") setTookOverAt(messages.length);
   }
   const moment = momentOf(view);
-  /** The time of the step was over while the person read the warning. */
-  const [hasMovedOn, setMovedOn] = useState(false);
-  if (dialog?.type === "warning" && dialog.moment !== moment) {
-    setDialog(null);
-    setMovedOn(true);
-  }
+  /** The step or the turn that it is about is over. The other dialogs are possible at any moment. */
+  const isLate =
+    (opened?.type === "warning" && opened.moment !== moment) ||
+    (opened?.type === "guess" && opened.turnNumber !== view.turnNumber);
+  const late = isLate ? opened : null;
+  const dialog = isLate ? null : opened;
+  useEffect(() => {
+    if (late) onMovedOn();
+  }, [late, onMovedOn]);
   /** What only this page noticed. */
   const noticed = [...(tookOverAt === null ? [] : [{ after: tookOverAt, line: TOOK_OVER }]), ...linesOf(news)];
   const [seenNoticed, setSeenNoticed] = useState(noticed.length);
@@ -102,6 +107,8 @@ export function GameScreen(props: Props) {
     onChatOpen(false);
   };
   const closeDialog = () => setDialog(null);
+  const openGuess = (ids: readonly string[], fromQuestion: boolean) =>
+    setDialog({ type: "guess", ids, fromQuestion, turnNumber: view.turnNumber });
   const { chat, boardButtons } = useGameFocus({
     step,
     isSmall,
@@ -118,13 +125,12 @@ export function GameScreen(props: Props) {
     setDrafts((now) => (now[kind].trim() === sent ? { ...now, [kind]: "" } : now));
   /** Whether the server has accepted it. */
   const act = async (action: PlayerAction, sendAnyway = false): Promise<boolean> => {
-    setMovedOn(false);
     forgetTimeOver();
     const reply = await onAct(action, sendAnyway);
     if (!reply.ok) {
       const { error } = reply;
       const named = error.code === "rejected" && error.rejection.characters;
-      if (named) setDialog({ type: "guess", ids: named, fromQuestion: true });
+      if (named) openGuess(named, true);
       if (error.code === "may_be_offensive") setDialog({ type: "warning", action, moment });
       return false;
     }
@@ -165,7 +171,7 @@ export function GameScreen(props: Props) {
     view,
     characters,
     onAct: (action) => void act(action),
-    onGuess: (ids) => setDialog({ type: "guess", ids, fromQuestion: false }),
+    onGuess: (ids) => openGuess(ids, false),
     onTryAgain,
     onChooseRival: (choice) => void chooseRival(choice),
   });
@@ -276,12 +282,11 @@ export function GameScreen(props: Props) {
           <Composer
             step={step}
             draft={writing ? drafts[writing] : ""}
-            error={error ?? (hasMovedOn ? "error.movedOn" : null)}
+            error={error}
             isBlocked={isBlocked}
             onDraft={(text) => {
               if (!writing) return;
               setDrafts({ ...drafts, [writing]: text });
-              setMovedOn(false);
               onForgetError();
             }}
             onSend={sendDraft}

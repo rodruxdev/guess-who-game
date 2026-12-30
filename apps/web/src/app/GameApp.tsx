@@ -70,7 +70,7 @@ export function GameApp({ session, i18n }: Props) {
   const [language, setLanguage] = useState(i18n.language as Language);
   const isSmall = useSmallScreen();
   const actions = useActions(session, snapshot);
-  const { act, chooseRival, start, rematch, reportFriend, leaveRoom, isSending, error, forgetError } = actions;
+  const { act, chooseRival, start, rematch, reportFriend, leaveRoom, isSending, error, sayMovedOn, forgetError } = actions;
   const reports = useReports(session, game);
   // These have the id of their game, because nothing chosen or opened in one stays for the next.
   const [pick, setPick] = useState({ gameId: "", character: "" });
@@ -281,6 +281,7 @@ export function GameApp({ session, i18n }: Props) {
                 onAct={act}
                 onChooseRival={chooseRival}
                 onLeaveAndReport={(reason) => void leaveAndReport(reason)}
+                onMovedOn={sayMovedOn}
                 onForgetError={forgetError}
                 onChatOpen={(isOpen) => setChatOpenIn(isOpen ? game.id : "")}
                 onTryAgain={session.watchAgain}
