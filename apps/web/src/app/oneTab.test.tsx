@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { rememberLanguage } from "../i18n";
 import type { Language } from "@whox-that/core/shared";
 import { OneTab } from "./OneTab";
-import { hiddenIn, openGame } from "./testing";
 
 /** The part of the browser's locks that the app uses: one owner, a queue, and stealing. */
 class FakeLocks {
@@ -133,28 +132,5 @@ describe("only one tab plays", () => {
     expect(await screen.findByRole("heading", { name: title })).toBeInTheDocument();
     expect(screen.getByRole("main")).toHaveAttribute("lang", language);
     expect(screen.getByRole("button", { name: playHere })).toBeInTheDocument();
-  });
-});
-
-describe("a tab that stops playing", () => {
-  it("stops the rival and keeps the unfinished game", async () => {
-    let signal: AbortSignal | undefined;
-    const { session, storage, unmount } = await openGame({
-      first: "rival",
-      rival: {
-        answer: () => new Promise(() => {}),
-        findMismatches: () => Promise.resolve([]),
-        playTurn: (context) => {
-          signal = context.signal;
-          return new Promise(() => {});
-        },
-      },
-    });
-    await waitFor(() => expect(signal?.aborted).toBe(false));
-    const hidden = hiddenIn(storage);
-    unmount();
-    expect(signal?.aborted).toBe(true);
-    expect(session.getSnapshot()).toMatchObject({ status: "idle", canResume: true });
-    expect(hiddenIn(storage)).toEqual(hidden);
   });
 });

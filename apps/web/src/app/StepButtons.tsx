@@ -4,18 +4,20 @@ import { type GameView, UNKNOWN_DRAW } from "@whox-that/core/game";
 import { isWaiting, type Step, writingAt } from "./step";
 import { once, type StepAction, type StepActions } from "./stepActions";
 import { Button } from "./ui/Button";
+import { SendButton } from "./ui/SendButton";
 
-function ActionButton({ action, isMain }: { action: StepAction; isMain: boolean }) {
-  const { label, onClick, isReply, hasName } = action;
+function ActionButton({ action, isMain, isBlocked }: { action: StepAction; isMain: boolean; isBlocked: boolean }) {
+  const { label, onClick, sends = false, isReply, hasName } = action;
   return (
-    <Button
+    <SendButton
       look={isMain ? "primary" : "outline"}
+      isBlocked={sends && isBlocked}
       className={`${isReply ? "" : "min-h-12"} ${hasName ? "wrap-anywhere" : ""}`}
       data-next={isMain || undefined}
       onClick={onClick}
     >
       {label}
-    </Button>
+    </SendButton>
   );
 }
 
@@ -23,12 +25,14 @@ interface ChatButtonsProps {
   step: Step;
   view: GameView;
   actions: StepActions;
+  /** Nothing can be sent now. */
+  isBlocked: boolean;
   /** Only when the chat covers the board. */
   onToBoard: (() => void) | null;
 }
 
 /** Next to the field: everything the step offers, with the main button last. */
-export function ChatButtons({ step, view, actions: { main, others }, onToBoard }: ChatButtonsProps) {
+export function ChatButtons({ step, view, actions: { main, others }, isBlocked, onToBoard }: ChatButtonsProps) {
   const { t } = useTranslation();
   const needsBoard = step === "lower" || step === "lastCard";
   return (
@@ -44,7 +48,7 @@ export function ChatButtons({ step, view, actions: { main, others }, onToBoard }
         </Button>
       ) : (
         [...others, ...(main ? [main] : [])].map((action) => (
-          <ActionButton key={action.key} action={action} isMain={action === main} />
+          <ActionButton key={action.key} action={action} isMain={action === main} isBlocked={isBlocked} />
         ))
       )}
     </div>
@@ -55,6 +59,7 @@ interface BoardButtonsProps {
   ref: Ref<HTMLDivElement>;
   step: Step;
   actions: StepActions;
+  isBlocked: boolean;
   /** Messages that arrived while the chat was closed. */
   unread: number;
   isCovered: boolean;
@@ -65,12 +70,13 @@ interface BoardButtonsProps {
  * Under the board of a small screen: the next step first. It is in the chat, unless the
  * main button can be pressed here. Replies are left out, because their message isn't here.
  */
-export function BoardButtons({ ref, step, actions, unread, isCovered, onOpenChat }: BoardButtonsProps) {
+export function BoardButtons(props: BoardButtonsProps) {
+  const { ref, step, actions, isBlocked, unread, isCovered, onOpenChat } = props;
   const { t } = useTranslation();
   const main = actions.main?.isReply ? undefined : actions.main;
   const others = actions.others.filter(({ isReply }) => !isReply);
   const buttonOf = (action: StepAction) => (
-    <ActionButton key={action.key} action={action} isMain={action === main} />
+    <ActionButton key={action.key} action={action} isMain={action === main} isBlocked={isBlocked} />
   );
   const chatButton = (
     <Button

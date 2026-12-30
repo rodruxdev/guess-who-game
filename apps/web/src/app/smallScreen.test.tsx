@@ -1,8 +1,19 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { button, card, openGame, send } from "./testing";
+import { play } from "@whox-that/core/rival/testing";
+import { button, card, openGame, others, refused, said, started } from "./testing";
+import { NOTICE_ID } from "./ui/SendButton";
 
 afterEach(() => vi.unstubAllGlobals());
+
+const QUESTION = "Is your character bald?";
+const ANSWERED = play(
+  started(),
+  ["player", { type: "ask", text: "Is it female?" }],
+  ["rival", { type: "answer", text: "Yes, that fits." }],
+);
+const LOWERING = play(ANSWERED, ["player", { type: "accept" }]);
+const THEY_ASK = play(LOWERING, ["player", { type: "endTurn" }], ["rival", { type: "ask", text: QUESTION }]);
 
 const chat = () => screen.queryByRole("log");
 const openChat = async (user: Awaited<ReturnType<typeof openGame>>["user"]) => {
@@ -12,7 +23,7 @@ const openChat = async (user: Awaited<ReturnType<typeof openGame>>["user"]) => {
 
 describe("on a small screen", () => {
   it("starts on the board, with the step and one button for the next one", async () => {
-    await openGame({ small: true });
+    await openGame(started(), { small: true });
     expect(chat()).toBeNull();
     expect(screen.getByRole("status")).toHaveTextContent("Your turn");
     expect(button("Ask a question")).toBeVisible();
@@ -24,7 +35,7 @@ describe("on a small screen", () => {
     ["Escape", (user) => user.keyboard("{Escape}")],
     ["Back", () => act(() => Promise.resolve(history.back()))],
   ])("closes the chat with %s, keeps the draft and gives the focus back", async (_, close) => {
-    const { user } = await openGame({ small: true });
+    const { user } = await openGame(started(), { small: true });
     await openChat(user);
     const field = screen.getByRole("textbox", { name: "Your question" });
     expect(field).toHaveFocus();
@@ -39,32 +50,50 @@ describe("on a small screen", () => {
   });
 
   it("counts new messages, and accepting the answer goes back to the board to end the turn", async () => {
-    const { user } = await openGame({ small: true });
-    await openChat(user);
-    await send(user, "Your question", "Is it female?");
-    await user.click(await screen.findByRole("button", { name: "Accept answer" }));
+    const { user, server } = await openGame(ANSWERED, { small: true });
+    await user.click(button("Read the answer"));
+    await user.click(button("Accept answer"));
+    expect(chat()).toBeVisible();
+    await server.reply();
+    await server.show(LOWERING);
     expect(chat()).toBeNull();
     expect(button("End turn")).toHaveFocus();
-    await user.click(await card("ExtraC"));
-    await user.click(button("End turn"));
-    const next = await screen.findByRole("button", { name: /Answer the rival/ });
+    await server.show(THEY_ASK, { messages: [said("rival", QUESTION)] });
+    const next = button(/Answer the rival/);
     expect(next).toHaveAccessibleName("Answer the rival, 1 new message");
     expect(chat()).toBeNull();
     await user.click(next);
-    expect(within(screen.getByRole("log")).getByText("Is your character bald?")).toBeVisible();
+    expect(within(screen.getByRole("log")).getByText(QUESTION)).toBeVisible();
   });
 
-  it("can end the turn or guess from the board, without opening the chat", async () => {
-    const { user } = await openGame({ small: true });
-    expect(button("End turn")).toBeVisible();
-    await user.click(button("Make a guess"));
-    await user.click(button("Cancel"));
+  it("can end the turn or guess from the board, and only the guess opens the chat", async () => {
+    const { user, server } = await openGame(started(), { small: true });
     await user.click(button("End turn"));
-    expect(await screen.findByRole("button", { name: /Answer the rival/ })).toBeVisible();
+    await server.reply();
+    expect(chat()).toBeNull();
+    const { name } = others[0]!;
+    await user.click(button("Make a guess"));
+    await user.click(screen.getByRole("radio", { name: new RegExp(`^${name}`) }));
+    await user.click(button(`Guess ${name}`));
+    await server.reply();
+    expect(chat()).toBeVisible();
+    expect(server.actions()).toEqual([{ type: "endTurn" }, { type: "guess", character: others[0]!.id }]);
+  });
+
+  it("says over the board why an action was refused, because the chat is closed", async () => {
+    const { user, server } = await openGame(started(), { small: true });
+    await user.click(button("End turn"));
+    await server.reply(refused("server_error"));
+    const text = "The server has a problem. Try again in a moment.";
+    expect(document.getElementById(NOTICE_ID)).toHaveTextContent(text);
+    expect(within(screen.getByRole("region", { name: "Board" })).getByText(text)).toBeInTheDocument();
+    await openChat(user);
+    expect(document.getElementById(NOTICE_ID)).toBeEmptyDOMElement();
+    expect(screen.getByRole("alert")).toHaveTextContent(text);
   });
 
   it("only closes the dialog with Escape when one is open over the chat", async () => {
-    const { user } = await openGame({ small: true });
+    const { user } = await openGame(started(), { small: true });
     await openChat(user);
     await user.click(within(screen.getByRole("region", { name: "Chat" })).getByRole("button", { name: "Make a guess" }));
     await user.keyboard("{Escape}");
@@ -75,7 +104,7 @@ describe("on a small screen", () => {
   it("keeps the chat inside the part of the screen the keyboard leaves free", async () => {
     const viewport = Object.assign(new EventTarget(), { height: 800, offsetTop: 0, scale: 1 });
     vi.stubGlobal("visualViewport", viewport);
-    const { user } = await openGame({ small: true });
+    const { user } = await openGame(started(), { small: true });
     await openChat(user);
     const panel = screen.getByRole("region", { name: "Chat" });
     Object.assign(viewport, { height: 420, offsetTop: 12 });

@@ -2,6 +2,9 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
+/** `npm run dev:server` uses 3000. The browser tests have their own server in another port. */
+const SERVER = `http://127.0.0.1:${process.env.SERVER_PORT ?? 3000}`;
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss()],
@@ -10,8 +13,8 @@ export default defineConfig({
   // these, with only a text, would change the `Host` and break that.
   server: {
     proxy: {
-      "/api": { target: "http://127.0.0.1:3000" },
-      "/socket.io": { target: "http://127.0.0.1:3000", ws: true },
+      "/api": { target: SERVER },
+      "/socket.io": { target: SERVER, ws: true },
     },
   },
   test: {

@@ -1,5 +1,5 @@
-import type { GameView, QuestionEntry } from "@whox-that/core/game";
-import type { SessionSnapshot } from "../session";
+import type { QuestionEntry } from "@whox-that/core/game";
+import type { GameMessage } from "@whox-that/core/protocol";
 
 export type Step =
   | "ask"
@@ -16,8 +16,9 @@ export type Step =
   | "failed";
 
 /** What the game is waiting for, from the player's side. */
-export function stepOf(view: GameView, error: SessionSnapshot["error"]): Step {
-  if (error) return "failed";
+export function stepOf({ view, rival, rivalTyping }: Pick<GameMessage, "view" | "rival" | "rivalTyping">): Step {
+  // The server has given up asking the simple rival. This is the only sign.
+  if (rival.type === "simple" && view.toAct === "rival" && !rivalTyping) return "failed";
   const last = view.history.at(-1);
   const question: QuestionEntry | null = last?.type === "question" ? last : null;
   const isRetry = (question?.requests.length ?? 0) > 0;

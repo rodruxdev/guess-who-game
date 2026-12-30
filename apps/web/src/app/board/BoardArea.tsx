@@ -1,6 +1,8 @@
 import { Component, lazy, type ReactNode, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { ErrorKey } from "../refusals";
 import { Button } from "../ui/Button";
+import { Notice } from "../ui/Notice";
 import { BoardLoading } from "./BoardLoading";
 import type { GameBoardProps } from "./GameBoard";
 
@@ -42,10 +44,12 @@ interface Props extends GameBoardProps {
   className: string;
   /** By the chat, on a small screen. */
   isCovered: boolean;
+  /** A line over the board. */
+  notice: ErrorKey | null;
 }
 
 /** One board for every screen, so the camera travels instead of starting again. */
-export function BoardArea({ className, isCovered, ...props }: Props) {
+export function BoardArea({ className, isCovered, notice, ...props }: Props) {
   const { t } = useTranslation();
   const [isReady, setReady] = useState(false);
   const [hasFailed, setFailed] = useState(false);
@@ -64,6 +68,7 @@ export function BoardArea({ className, isCovered, ...props }: Props) {
         </Suspense>
         {!isReady && <BoardLoading />}
       </BoardBoundary>
+      {notice && <Notice text={notice} className="absolute inset-x-3 top-3 mx-auto w-fit" />}
     </section>
   );
 }

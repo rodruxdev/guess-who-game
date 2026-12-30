@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useId, useLayoutEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
 
 interface Props {
   title: string;
@@ -7,10 +8,13 @@ interface Props {
   /** Buttons, with the safe one first: it gets the focus unless something comes before. */
   actions: ReactNode;
   wide?: boolean;
+  /** For the ones that send something. They cover the line of the page that says that there is no connection. */
+  isLost?: boolean;
 }
 
 /** A native modal dialog: the browser keeps the focus inside and gives it back. */
-export function Dialog({ title, onClose, children, actions, wide = false }: Props) {
+export function Dialog({ title, onClose, children, actions, wide = false, isLost = false }: Props) {
+  const { t } = useTranslation();
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const close = useRef(onClose);
@@ -50,6 +54,9 @@ export function Dialog({ title, onClose, children, actions, wide = false }: Prop
           {title}
         </h2>
         {children}
+        <p aria-live="polite" className="font-semibold text-error empty:hidden">
+          {isLost && t("connection.lost")}
+        </p>
       </div>
       <div className="flex flex-none flex-wrap justify-end gap-3 px-5 pt-1 pb-5 sm:px-7">{actions}</div>
     </dialog>

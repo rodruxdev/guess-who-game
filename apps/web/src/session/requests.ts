@@ -23,6 +23,9 @@ export type Answer<Value> =
   | { readonly ok: true; readonly value: Value }
   | { readonly ok: false; readonly code: RequestFailure };
 
+/** The answer of `GET /api/me`. */
+export type Me = z.infer<typeof meSchema>;
+
 export type Fetch = (path: string, options: RequestInit) => Promise<Response>;
 
 /** Everything that the browser asks with HTTP. No function here ever fails: it gives a code. */

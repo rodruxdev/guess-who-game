@@ -4,6 +4,7 @@ import type { Character } from "@whox-that/core/characters";
 import { Button } from "./ui/Button";
 import { Dialog } from "./ui/Dialog";
 import { Portrait } from "./ui/Portrait";
+import { SendButton } from "./ui/SendButton";
 
 interface Props {
   /** With one, it only asks to confirm. */
@@ -11,11 +12,14 @@ interface Props {
   downIds: ReadonlySet<string>;
   /** The player named them in a question instead of asking to guess. */
   fromQuestion: boolean;
+  isBlocked: boolean;
+  isLost: boolean;
   onGuess: (id: string) => void;
   onClose: () => void;
 }
 
-export function GuessDialog({ options, downIds, fromQuestion, onGuess, onClose }: Props) {
+export function GuessDialog(props: Props) {
+  const { options, downIds, fromQuestion, isBlocked, isLost, onGuess, onClose } = props;
   const { t } = useTranslation();
   const only = options.length === 1 ? options[0] : undefined;
   const [pickedId, setPickedId] = useState<string | null>(null);
@@ -25,21 +29,23 @@ export function GuessDialog({ options, downIds, fromQuestion, onGuess, onClose }
     <Dialog
       wide={!only}
       title={only ? t("guess.confirmTitle", { name: only.name }) : t("guess.title")}
+      isLost={isLost}
       onClose={onClose}
       actions={
         <>
           <Button look="outline" onClick={onClose}>
             {t(fromQuestion ? "guess.keepAsking" : "action.cancel")}
           </Button>
-          <Button
+          <SendButton
             look="primary"
+            isBlocked={isBlocked}
             className="max-w-full wrap-anywhere"
             disabled={!picked}
             aria-describedby={picked ? undefined : "guess-help"}
             onClick={() => picked && onGuess(picked.id)}
           >
             {picked ? t("action.guessName", { name: picked.name }) : t("action.guess")}
-          </Button>
+          </SendButton>
         </>
       }
     >

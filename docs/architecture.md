@@ -1,11 +1,11 @@
 # Architecture
 
-How the game is built and which patterns it uses. The web app plays alone in the browser, against a scripted rival. The [server](#server) can already run the same games, the ones against the AI and the ones between two friends, but the web app doesn't use it yet.
+How the game is built and which patterns it uses. The [server](#server) runs every game, and the web app shows it. Today the screens only have the games against the simple rival. The server can already do more: games against the AI and between two friends.
 
 ## The main idea
 
-The rules of the game don't know that a screen exists. The screen doesn't decide the rules, and it never receives the rival's character before the end.
-A layer in between, the **session**, connects them.
+The rules of the game don't know that a screen exists, and only the server applies them. The browser sends what the person does, and draws the game that comes back. It never receives the rival's character before the end.
+In the browser, a layer called the **session** talks with the server, and the screens only talk with the session.
 
 ## Packages
 
@@ -13,9 +13,9 @@ One repository with three private npm packages. `npm ci` links them to each othe
 
 | Package | What it has |
 |---|---|
-| `packages/core` | The rules, the characters, the rival and the messages between the browser and the server. It works without a browser, so a server can use it too. |
+| `packages/core` | The rules, the characters, the simple rival and the messages between the browser and the server. The server uses all of it, and the browser only some parts. |
 | `apps/web` | The web app: screens, board, texts and session, with its browser tests |
-| `apps/server` | The server. It runs games against the AI, against the scripted rival and between friends, and saves them in Redis. What must last goes to SQLite. |
+| `apps/server` | The server. It runs games against the AI, against the simple rival and between friends, and saves them in Redis. What must last goes to SQLite. |
 
 The apps import the core by its name, such as `@whox-that/core/game`, and never import each other. The list `exports` in `packages/core/package.json` has everything that others can import.
 
@@ -23,7 +23,7 @@ The core has no build of its own. Vite, Vitest and TypeScript read its source fi
 
 ## Modules
 
-An arrow means "imports from". Two things are left out to keep it readable: `app` also uses types from `characters`, and every folder except `scene` can import `shared`.
+An arrow means "imports from". Two things are left out to keep it readable: `app` and `session` also use types from other folders of the core, and every folder except `scene` can import `shared`.
 
 ```mermaid
 graph TD
@@ -32,26 +32,28 @@ graph TD
     app["app<br/>screens and chat"]
     scene["scene<br/>3D board"]
     i18n["i18n<br/>ES, PT, EN"]
-    session["session<br/>runs one game"]
+    session["session<br/>talks with the server"]
   end
   subgraph core["packages/core"]
     protocol["protocol<br/>messages with the server"]
-    rival["rival<br/>the opponent"]
+    rival["rival<br/>the simple rival"]
     characters["characters<br/>who is on the cards"]
     game["game<br/>rules"]
   end
+  server["apps/server"]
 
   main --> app
   main --> session
-  main --> rival
   main --> characters
   main --> i18n
   app --> scene
   app --> i18n
   app -. "types only" .-> session
-  session --> game
-  session --> rival
+  session --> protocol
   session --> characters
+  server --> protocol
+  server --> rival
+  server --> game
   rival --> game
   rival --> characters
   protocol --> game
@@ -65,15 +67,15 @@ In `packages/core/src`:
 |---|---|---|
 | `game` | Rules: turns, answers, guesses, endings. Plain TypeScript; its only package is zod. | `applyAction.ts` |
 | `characters` | One common character format, the draw of 24, and the adapter for the current API. | `character.ts`, `adapter.ts` |
-| `rival` | What any opponent must do (`Rival`), and the scripted one. | `rival.ts` |
-| `protocol` | Every message between the browser and the server. The screens don't use it yet. | `sockets.ts`, `http.ts` |
+| `rival` | What any opponent must do (`Rival`), and the simple one, which follows a script. Only the server uses it. | `rival.ts` |
+| `protocol` | Every message between the browser and the server. | `sockets.ts`, `http.ts` |
 | `shared` | What several folders use: the list of languages and how to compare words. | `index.ts` |
 
 In `apps/web/src`:
 
 | Folder | What it does | Start reading at |
 |---|---|---|
-| `session` | Runs a game: draws cards, calls the rival, keeps the chat, saves and resumes. | `gameSession.ts` |
+| `session` | Talks with the server, and keeps the last that arrived. | `gameSession.ts` |
 | `app` | React screens. It only draws what the session gives it. | `GameApp.tsx` |
 | `scene` | The 3D board and the flat one for devices without 3D. Knows cards and positions, not rules. | `BoardScene.tsx` |
 | `i18n` | Texts and language detection. | `index.ts` |
@@ -85,7 +87,8 @@ There are no circular imports. `scene` doesn't import any other folder, and `gam
 - A folder imports one it shouldn't, or reaches inside another folder instead of using its `index.ts`.
 - The core imports from an app, or an app imports the other one.
 - An app imports the core with a path instead of its name.
-- The core or `session` uses the browser. The only exception is where the session saves the game.
+- The core or `session` uses the browser. `session` can only use `fetch`, and tests give it another one.
+- The web app imports the rival. Only its tests can, to have characters.
 - In the server, a folder that isn't `data` imports `redis`, `drizzle-orm` or `@libsql/client`, one that isn't `sockets` imports `socket.io`, or one that isn't `players` imports `better-auth` or `nodemailer`. `data` can import only the adapter of Better Auth for Drizzle.
 - In the web app, a folder that isn't `session` imports `socket.io-client`.
 - `records`, `games` or `rooms` of the server import more than the core and parts of Node. `records` can also use zod, `games` can import `records`, and `rooms` can import the other two.
@@ -106,17 +109,68 @@ Inside `session` and `app`, these files hold the main jobs:
 
 | File | Its job |
 |---|---|
-| `session/gameSession.ts` | The life of a game: start, resume, save and leave |
-| `session/rivalTurn.ts` | Everything the rival does, including trying again |
-| `session/nextCards.ts` | Draws the next cards, with their pictures |
-| `session/requests.ts` | Every HTTP request to the server. Not used by the screens yet. |
-| `session/connection.ts` | The socket: watches a game or a room, and sends the actions. Not used by the screens yet. |
-| `app/GameScreen.tsx` | Connects the session with the screen |
+| `session/gameSession.ts` | Puts the next three together, and gives the screens one snapshot |
+| `session/requests.ts` | Every HTTP request to the server |
+| `session/connection.ts` | The socket: watches a game or a room, and sends the actions |
+| `session/homeCards.ts` | The 24 cards that decorate the home screen, with their pictures |
+| `app/GameApp.tsx` | Decides which screen to show |
+| `app/GameScreen.tsx` | The chat and the buttons of a game |
+| `app/useActions.ts` | Sends what the person does, and keeps why the last action was refused |
+| `app/refusals.ts` | The text of each refusal |
 | `app/stepActions.ts` | Which buttons each step offers, for every screen size |
 | `app/useGameFocus.ts` | Where the keyboard focus goes |
 | `app/OneTab.tsx` | Lets only one tab of the browser play |
 
-`requests.ts` and `connection.ts` check everything that arrives, and never throw an error: they give a code. `unreachable` is the only code that the server doesn't have, for when nobody answers. `connection.ts` is the only file that knows Socket.IO. It asks for the place again after each new connection, ignores old messages and the ones of another place, and works out the time of the server for the countdowns.
+## The web app and the server
+
+The snapshot of the session is all that the screens know. `place`, `connection`, `room`, `game` and `closed` are what the socket said last, and the rest is for the home screen:
+
+| Field | What it is |
+|---|---|
+| `place` | The game that is on the screen. Null on the home screen. |
+| `connection` | If something can be sent now: only when it is `connected` |
+| `game`, `room` | The last messages that arrived, complete. The screens don't have games with friends yet, so `room` is always null. |
+| `clock` | What the session needs to know the time of the server, for the countdowns |
+| `closed` | Why the game can't go on here |
+| `me` | The answer of `GET /api/me`, such as the unfinished game to go back to. The session asks again each time that the person goes home. |
+| `entering` | If a new game is on its way, or why the server refused it |
+| `homeCards` | Only decoration. The server draws other cards for the game. |
+
+**The browser decides nothing about the game.** It doesn't have the rules or the rival, it saves nothing, and it doesn't end a step. To know which buttons to show, `app/step.ts` reads the fields that the server has already worked out, such as `view.phase` and `view.toAct`.
+
+**A card moves when the server says it**, and not at the click. Each click is sent at once, so many cards can be on their way at the same time. The other buttons wait for the reply before they can send something else. Two quick clicks on the same card send the same action twice, and the refusal of the second one says nothing.
+
+**Nothing that the person wrote is lost.** The field is only emptied when the server accepts the text, and if it still has the same one.
+
+**Leaving only closes the connection.** The message `leave` would lose the game. So "Leave" and closing the page send nothing, and the game waits in the server.
+
+**A failure never throws an error.** `requests.ts` and `connection.ts` check everything that arrives, and give a code. `unreachable` is the only one that the server doesn't have. It means that nobody answered, so the server may have done it or not. Then the session asks again for what there is, and the next `game` shows it.
+
+### When the connection is lost
+
+```mermaid
+stateDiagram-v2
+  [*] --> connecting: watch a game
+  connecting --> connected: the server accepts it
+  connected --> lost: the socket closes, or nobody replies
+  connecting --> lost
+  lost --> connected: it opens again, and the server accepts the game
+  connected --> closed: the server says why
+```
+
+While it is `lost`, Socket.IO tries again by itself. After each new connection, `connection.ts` asks for the same game, and a complete one arrives. It ignores a message that is older or of another game.
+
+The screen keeps the board and the chat, and a line says that there is no connection. The buttons that send something do nothing meanwhile, but they keep the keyboard focus (`app/ui/SendButton.tsx`). A screen reader hears the line once, from one hidden place in `GameApp.tsx`.
+
+When it is `closed`, a page explains it (`app/ClosedPage.tsx`):
+
+| `closed` | What the page offers |
+|---|---|
+| `opened_elsewhere` | "Play here". It never connects by itself, or both places would take the game from each other forever. |
+| `lost`, `game_not_found` | "Home". The server no longer has the game. |
+| `new_version` | "Reload the page". Something that arrived doesn't fit its schema, so the page and the server have different versions. |
+
+The final screen stays in all these cases, because it needs nothing else from the server.
 
 ## What happens when you ask a question
 
@@ -125,25 +179,28 @@ sequenceDiagram
   actor You
   participant Screen as app (GameScreen)
   participant Session as session
-  participant Rules as game (applyAction)
+  participant Server as server
   participant Rival as rival
 
   You->>Screen: "Do they have a beard?"
   Screen->>Session: act(ask)
-  Session->>Rules: is this allowed now?
-  Rules-->>Session: yes, or a rejection with a reason
-  Session-->>Screen: new snapshot: message shown, rival typing
-  Session->>Rival: answer(only what the rival may see)
-  Rival-->>Session: an answer, checked before it is used
-  Session->>Rules: apply the question and the answer
-  Session-->>Screen: new snapshot: answer shown
+  Session->>Server: act
+  Note over Server: the rules accept it
+  Server-->>Session: game: your question, and the rival is typing
+  Session-->>Screen: new snapshot
+  Server-->>Session: the reply: ok
+  Note over Screen: only now the field is empty
+  Server->>Rival: answer(only what the rival may see)
+  Rival-->>Server: an answer, checked before it is used
+  Server-->>Session: game: the answer
+  Session-->>Screen: new snapshot
 ```
 
-Every change follows the same path: **action, rules, new state, new snapshot, new screen**. Nothing changes the state in any other way.
+The reply and the `game` can arrive in any order. Every change follows the same path: **action, server, new `game`, new snapshot, new screen**. Nothing changes the game in any other way.
 
 ## Server
 
-`apps/server` is a Node process with Fastify and Socket.IO. It runs complete games against the AI or the scripted rival, and rooms where two friends play, with the rules of the core. When the text says the simple rival, it is the scripted one. The web app doesn't use it yet.
+`apps/server` is a Node process with Fastify and Socket.IO. It runs complete games against the AI or the simple rival, and rooms where two friends play, with the rules of the core. The simple rival is the one that follows a script.
 
 Three ideas help to read the rest:
 
@@ -205,7 +262,7 @@ All of this is the same for a room, except the rival's turn.
 
 **Announcements.** After each save, Redis tells every server which game or room changed. Each server loads it and sends the complete view to its own connections that watch it. It is a few KB, and whoever comes back after losing the connection receives the same message. Redis doesn't repeat an announcement, so a server that loses Redis sends everything again when it comes back.
 
-**The rival's turn.** The server that saves your action also starts the rival. What you write waits with the game until the rival says if it is a valid message, as in the browser. You can move cards meanwhile. The rival's reply is applied to the newest version of the game, and only if the game still waits for that reply. If the rival fails, the server asks it again after 1 second and after 3 more. Then it leaves the game as it was, and tries again when you act or watch. The AI [does something else](#games-against-the-ai).
+**The rival's turn.** The server that saves your action also starts the rival. What you write waits with the game until the rival says if it is a valid message. You can move cards meanwhile. The rival's reply is applied to the newest version of the game, and only if the game still waits for that reply. If the rival fails, the server asks it again after 1 second and after 3 more. Then it leaves the game as it was, and tries again when you act or watch. The AI [does something else](#games-against-the-ai).
 
 **Pending work** is what a server has to do later, such as the rival's turn or the end of the 24 hours. It is a list in Redis: what to do, in which game and when. Every second, each server takes what is due, and nobody else gets that work for 25 seconds. The rival has 20 seconds at most, so this is enough. If the server dies, another one takes the work afterwards. When two servers do the same work anyway, the check of the version drops the second result. Rooms have a list of their own, with 10 seconds, because nothing there waits for a rival.
 
@@ -610,7 +667,7 @@ The server replies to each socket message: it went well, or the code of an error
 
 The connection stays open between games: after `POST /api/games`, the browser sends `watch` with the new game. A rematch with a friend is a socket message, because the friend has to see it and agree.
 
-**A client for the terminal.** `npm run play` is in `apps/server/play`, to try the server before the screens use it. It does the same as a browser: the requests and messages of `protocol`, and a cookie. So it can't import anything from `apps/server/src`, and lint enforces it. Vite builds it as it builds the evals. `commands.ts` turns what a person types into messages, and `news.ts` compares the last two messages of the server and writes only what changed. Both are plain functions with their tests. `main.ts` has the terminal, HTTP and the socket.
+**A client for the terminal.** `npm run play` is in `apps/server/play`, to try the parts of the server that have no screens yet. It does the same as a browser: the requests and messages of `protocol`, and a cookie. So it can't import anything from `apps/server/src`, and lint enforces it. Vite builds it as it builds the evals. `commands.ts` turns what a person types into messages, and `news.ts` compares the last two messages of the server and writes only what changed. Both are plain functions with their tests. `main.ts` has the terminal, HTTP and the socket.
 
 ### Monitoring
 
@@ -732,59 +789,62 @@ It exits with 1 only if something fails or takes more than 10 seconds.
 **Evals.** `npm run evals` is in `apps/server/evals`. Vite builds it as it builds the server, in a file of its own. It measures two things:
 
 - **Questions.** Each one is the first of a game, and has the answer we expect. The model also returns if it means yes, no or something else, and the evals compare that value.
-- **Games.** The scripted rival plays your side and answers from our facts. The evals count who wins, the cards lowered by mistake and the failures. The characters are the same in every run.
+- **Games.** The simple rival plays your side and answers from our facts. The evals count who wins, the cards lowered by mistake and the failures. The characters are the same in every run.
 
 Before each request, the evals check that the limit has room for the most it can cost, together with the ones that are still running. So they can stop a little early, but they don't go over it. `npm test` runs all of this with a fake OpenAI.
 
 ## Patterns
 
 **One source for the numbers** (`game/limits.ts`).
-The rules, the saved game, the rival and the texts all take the limits of the game from there.
+The rules, the rival, the server and the texts all take the limits of the game from there.
 
 **State machine with a reducer** (`game/applyAction.ts`).
 The game is always in one phase: choosing, asking, answering, reviewing, lowering or ended. Call mode has no turns, so a single phase, calling, replaces the four in the middle. An AI game starts by itself once both sides have chosen. A game between people waits for the action `start`. `applyAction` receives the state and an action, and returns either a new state or a rejection. It is like a `useReducer`, but outside React, so it can be tested without a screen.
 
 **View projection** (`game/view.ts`).
-The full state includes both hidden characters. Nobody receives it. `viewFor(state, side)` builds what one side may see, field by field. Tests search the views for leaks. In a game between people, the second person is `rival` in the state but `player` on their own screen, so `game/sides.ts` turns their view and their summary around. The saved game of the web app is the exception: it stays in the browser with the whole state, so a curious player could find the character there. The server keeps the state for itself.
+The full state includes both hidden characters. Nobody receives it. `viewFor(state, side)` builds what one side may see, field by field. Tests search the views for leaks. In a game between people, the second person is `rival` in the state but `player` on their own screen, so `game/sides.ts` turns their view and their summary around. The server keeps the state for itself.
 
 **Ports and adapters** (`characters/adapter.ts`, `rival/rival.ts`).
-The game depends on an interface, not on a specific API or AI. A series of characters is a `CharacterSetAdapter`, and an opponent is a `Rival`. The web app has one of each, and the server has two rivals.
+The game depends on an interface, not on a specific API or AI. A series of characters is a `CharacterSetAdapter`, and an opponent is a `Rival`. The server has one series and two rivals.
 
 **External store** (`session/gameSession.ts`).
 The session keeps the state outside React and exposes `subscribe` and `getSnapshot`. React reads it with `useSyncExternalStore`, so no state library is needed.
 
 **Validation at the borders** (zod).
-Data from outside is checked before use: the API, the rival's replies, the saved game and what the player sends. Player actions are checked inside the rules (`applyPlayerAction`).
+Data from outside is checked before use: the API, the rival's replies, the saved games and every message, on both sides. Player actions are checked inside the rules (`applyPlayerAction`).
 
 **One description of every message** (`protocol`).
 There are two ways to talk. With HTTP, the browser asks for something and gets one reply. With a socket, the server can also send a message when nobody asked, such as when the rival moves a card.
-Each message has a zod schema, and its TypeScript type comes from it, so both sides use the same one. A message with an unknown field is refused. So is a game that shows the rival's character before the end. The server checks everything it receives, and its tests check everything it sends.
+Each message has a zod schema, and its TypeScript type comes from it, so both sides use the same one. A message with an unknown field is refused. So is a game that shows the rival's character before the end. Each side checks everything it receives, and the tests of the server check everything it sends.
 
 **Safe failures** (`session/types.ts`).
-Every failure becomes a short code, such as `rival_timeout`. The code goes to one reporter in `App.tsx`, and never includes names, messages or the hidden character. If the rival takes more than 20 seconds, the player gets a retry button. If the app crashes, they get a page with a reload button.
+Every failure becomes a short code, such as `server_error`. The ones that are a mistake of ours, such as `message_not_read`, also go to one reporter in `App.tsx`, and never include names or messages. The person gets a text and a way to go on. If the rival stops, that is a button to try again. If the app crashes, it is a page with a button to reload.
 
 **One tab at a time** (`app/useOnlyTab.ts`).
-All tabs share one saved game, so only one can play. The browser gives a lock to one tab (Web Locks), and the others show a message with a "Play here" button. When a tab loses the lock, its session closes and the game stays saved. When the playing tab closes, a waiting one goes on. Without https, browsers don't offer locks, and then every tab can play.
+All tabs are the same person, and the server only talks with the last connection of each person. So only one tab plays. The browser gives a lock to one tab (Web Locks), and the others show a message with a "Play here" button before they take the game. When a tab loses the lock, its session closes the connection and the game waits in the server. When the playing tab closes, a waiting one goes on. Without https, browsers don't offer locks, and then every tab can play.
 
 **Dependency injection.**
-Time, randomness, storage and the rival are passed in. Tests can replay the same game with a fixed seed. Only `App.tsx`, and `main.ts` in the server, pick the real pieces.
+Time, randomness, storage, the rival, `fetch` and the socket are passed in. Tests can replay the same game with a fixed seed. Only `App.tsx`, and `main.ts` in the server, pick the real pieces.
 
 **Declarative shell, imperative core** (`scene`).
 `BoardScene` is a normal React component with props. Inside, a class (`engine/stage.ts`) moves the cards directly, because updating React on every frame would be too slow.
+
+**Nobody changes in front of the person** (`scene/useDealtCards.ts`).
+The home screen has other cards than the game. So when other people come to the board, all the cards fall first, they change while they lie down, and then the new ones rise. With reduced motion they only change.
 
 **Loading and fallback.**
 The 3D code loads after the first screen. Without WebGL, the same props go to a flat board.
 
 ## Tests
 
-`npm test` runs the tests of the three packages. `npm run test:server` and `npm run test:e2e` run the ones that need Docker or a browser.
+`npm test` runs the tests of the three packages. `npm run test:server` and `npm run test:e2e` run the ones that need Docker or a browser. Both get a Redis and a SQLite of their own from `scripts/stores.js`, in free ports, which are removed at the end.
 
 | Where | What it checks |
 |---|---|
-| `packages/core/src` | The rules, the characters, the rival and the messages. They run in Node, without a browser. |
-| `apps/web/src/session` | How a game runs, is saved and is resumed. Also the HTTP requests and the socket, without a network. They run in Node. |
+| `packages/core/src` | The rules, the characters, the rival and the messages. Also 200 complete games of the simple rival, to know that a person can beat it but not always. They run in Node, without a browser. |
+| `apps/web/src/session` | The requests, the connection and the snapshot, without a network: the test is the server. They run in Node. |
 | `apps/web/src` | The texts and the calculations of the board, in a simulated browser. |
-| `apps/web/src/app/*.test.tsx` | The screens and dialogs, with the flat board. |
+| `apps/web/src/app/*.test.tsx` | The screens and dialogs, with the flat board. The test gives the messages of the server, and checks what each button sends. |
 | `apps/server/src` | How the server runs a game and a room, with a store in memory and a clock that the test moves. Also the routes, the sockets, the cookies, the accounts with fake emails and a fake GitHub, the logs, the records, the monitoring and stopping. Without Redis, but with a real SQLite in a temporary folder. |
 | `apps/server/reports` | What `npm run reports` shows. |
 | `apps/server/test/store.test.ts` | What is saved in a real Redis, two servers that change the same game or room, and the limits and the budget of the AI that they share. |
@@ -794,6 +854,6 @@ The 3D code loads after the first screen. Without WebGL, the same props go to a 
 | `apps/server/test/accounts.test.ts` | With a small email server on the same computer: a guest starts a game, signs in with the link that arrives, and goes on in another browser and another server. A guest who opens the link of somebody else keeps the game. |
 | `apps/server/test/monitoring.test.ts` | Everything that a server sends to Grafana during complete games, and that nothing in it is private. Also a server that can't send it. |
 | `apps/server/test/server.test.ts` | How the process starts and ends, and a Redis that stops, hangs and returns. |
-| `apps/web/e2e` | Three tests in a real browser, with the built game, the 3D board and the real rival: a turn with the mouse, a phone with reload and a second tab, and a whole game with the keyboard. They also check accessibility. |
+| `apps/web/e2e` | Three tests in a real browser, with the built web app and server, a real Redis, the 3D board and the simple rival: a turn with the mouse, a phone with reload and a second tab, and a whole game with the keyboard. They also check accessibility. |
 
 The games, the rooms and the accounts in `apps/server/test` have a last check that is the same for all their tests. Everything that a person received must follow the schemas and, before the end, not have the character of the other side. The logs of every server, also of one that died, must not have a text, a name, a room code, a cookie, an email, the token of a link or the address of a person.

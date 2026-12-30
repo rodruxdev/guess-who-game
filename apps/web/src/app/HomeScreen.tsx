@@ -3,27 +3,41 @@ import { useTranslation } from "react-i18next";
 import { TRANSLATIONS } from "../i18n";
 import { SYMBOL_AUTHOR, usesSymbolFiles } from "../scene/light";
 import { type Language, LANGUAGES } from "@whox-that/core/shared";
+import type { SessionSnapshot } from "../session";
+import { type ErrorKey, refusalKey } from "./refusals";
 import { APP_TITLE } from "./title";
 import { Button } from "./ui/Button";
 import { Dialog } from "./ui/Dialog";
+import { SendButton } from "./ui/SendButton";
 
 interface Props {
   language: Language;
-  canResume: boolean;
+  me: SessionSnapshot["me"];
+  /** The game is on its way. */
+  isEntering: boolean;
+  /** Why the last game couldn't start. */
+  error: ErrorKey | null;
   onLanguage: (language: Language) => void;
-  onStart: () => void;
+  onNewGame: () => void;
   onResume: () => void;
+  /** After `me` has failed. */
+  onAskAgain: () => void;
 }
 
 type Open = "friend" | "code" | "signIn" | "replace" | null;
 
-export function HomeScreen({ language, canResume, onLanguage, onStart, onResume }: Props) {
+export function HomeScreen(props: Props) {
+  const { language, me, isEntering, error, onLanguage, onNewGame, onResume, onAskAgain } = props;
   const { t } = useTranslation();
   const [open, setOpen] = useState<Open>(null);
   const [code, setCode] = useState("");
   const noteId = useId();
   const continueId = useId();
   const codeId = useId();
+  const canResume = me?.ok === true && me.value.returnTo !== null;
+  // Without knowing if there is an unfinished game, a new one could lose it without a warning.
+  const hasFailed = me?.ok === false;
+  const isBlocked = me === null || isEntering;
   const close = () => setOpen(null);
   const join = (event: FormEvent) => {
     event.preventDefault();
@@ -68,25 +82,40 @@ export function HomeScreen({ language, canResume, onLanguage, onStart, onResume 
         <div className="grid gap-3">
           {canResume && (
             <div className="grid gap-1.5">
-              <Button look="primary" className="min-h-14 text-xl" aria-describedby={continueId} onClick={onResume}>
+              <SendButton
+                look="primary"
+                isBlocked={isBlocked}
+                className="min-h-14 text-xl"
+                aria-describedby={continueId}
+                onClick={onResume}
+              >
                 {t("home.continue")}
-              </Button>
+              </SendButton>
               <p id={continueId} className="text-[15px] text-muted">
                 {t("home.continueNote")}
               </p>
             </div>
           )}
-          <Button
-            // A new game replaces the unfinished one, so continuing it is the main action.
+          <p role="alert" className="text-error empty:hidden">
+            {hasFailed ? t(refusalKey(me) ?? "error.server") : error && t(error)}
+          </p>
+          {/* The same button for both, so it keeps the focus. */}
+          <SendButton
+            // A new game loses the unfinished one, so continuing it is the main action.
             look={canResume ? "outline" : "primary"}
+            isBlocked={isBlocked}
             className={canResume ? "min-h-12 text-lg" : "min-h-14 text-xl"}
             aria-describedby={noteId}
-            onClick={() => (canResume ? setOpen("replace") : onStart())}
+            onClick={hasFailed ? onAskAgain : canResume ? () => setOpen("replace") : onNewGame}
           >
-            {t("home.playAi")}
-          </Button>
-          <p id={noteId} className="mb-2 text-[15px] text-muted">
-            {t("home.playAiNote")}
+            {t(hasFailed ? "action.retry" : "home.playSimple")}
+          </SendButton>
+          <p id={noteId} className="mb-2 text-[15px] text-muted empty:hidden">
+            {isEntering
+              ? t("home.entering")
+              : me === null
+                ? t("home.asking")
+                : !hasFailed && t("home.playSimpleNote")}
           </p>
           <Button look="outline" className="min-h-12 text-lg" onClick={() => setOpen("friend")}>
             {t("home.friend")}
@@ -136,7 +165,13 @@ export function HomeScreen({ language, canResume, onLanguage, onStart, onResume 
               <Button look="primary" onClick={close}>
                 {t("action.cancel")}
               </Button>
-              <Button look="outline" onClick={onStart}>
+              <Button
+                look="outline"
+                onClick={() => {
+                  close();
+                  onNewGame();
+                }}
+              >
                 {t("replace.confirm")}
               </Button>
             </>

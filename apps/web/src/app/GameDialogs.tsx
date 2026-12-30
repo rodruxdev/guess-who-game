@@ -5,6 +5,7 @@ import { type GameView, RESUME_HOURS } from "@whox-that/core/game";
 import { GuessDialog } from "./GuessDialog";
 import { Button } from "./ui/Button";
 import { Dialog } from "./ui/Dialog";
+import { SendButton } from "./ui/SendButton";
 
 export type OpenDialog =
   | { type: "leave" | "surrender" }
@@ -14,6 +15,9 @@ interface Props {
   open: OpenDialog;
   view: GameView;
   characters: readonly Character[];
+  /** Nothing can be sent now. */
+  isBlocked: boolean;
+  isLost: boolean;
   onGuess: (id: string) => void;
   onLeave: () => void;
   onSurrender: () => void;
@@ -21,7 +25,8 @@ interface Props {
 }
 
 /** The dialogs of a game, one at a time. */
-export function GameDialogs({ open, view, characters, onGuess, onLeave, onSurrender, onClose }: Props) {
+export function GameDialogs(props: Props) {
+  const { open, view, characters, isBlocked, isLost, onGuess, onLeave, onSurrender, onClose } = props;
   const { t } = useTranslation();
   switch (open.type) {
     case "guess":
@@ -30,6 +35,8 @@ export function GameDialogs({ open, view, characters, onGuess, onLeave, onSurren
           options={open.ids.flatMap((id) => characters.find((character) => character.id === id) ?? [])}
           downIds={new Set(view.own.cards.filter(({ down }) => down).map(({ character }) => character))}
           fromQuestion={open.fromQuestion}
+          isBlocked={isBlocked}
+          isLost={isLost}
           onGuess={onGuess}
           onClose={onClose}
         />
@@ -45,6 +52,8 @@ export function GameDialogs({ open, view, characters, onGuess, onLeave, onSurren
         <ConfirmDialog
           title={t("surrender.title")}
           confirm={t("surrender.confirm")}
+          isBlocked={isBlocked}
+          isLost={isLost}
           onConfirm={onSurrender}
           onClose={onClose}
         >
@@ -57,26 +66,31 @@ export function GameDialogs({ open, view, characters, onGuess, onLeave, onSurren
 interface ConfirmDialogProps {
   title: string;
   confirm: string;
+  /** Only if it sends something. */
+  isBlocked?: boolean;
+  isLost?: boolean;
   onConfirm: () => void;
   onClose: () => void;
   children: ReactNode;
 }
 
 /** Going on with the game is the main choice. */
-function ConfirmDialog({ title, confirm, onConfirm, onClose, children }: ConfirmDialogProps) {
+function ConfirmDialog(props: ConfirmDialogProps) {
+  const { title, confirm, isBlocked = false, isLost, onConfirm, onClose, children } = props;
   const { t } = useTranslation();
   return (
     <Dialog
       title={title}
+      isLost={isLost}
       onClose={onClose}
       actions={
         <>
           <Button look="primary" onClick={onClose}>
             {t("leave.stay")}
           </Button>
-          <Button look="outline" onClick={onConfirm}>
+          <SendButton look="outline" isBlocked={isBlocked} onClick={onConfirm}>
             {confirm}
-          </Button>
+          </SendButton>
         </>
       }
     >

@@ -6,8 +6,8 @@ The board is a 3D scene drawn for this game. It works on desktop and phones, in 
 
 ## What works
 
-- A full game against a **scripted rival**: questions, answers, guesses, surrender, draws and rematches. The rival follows a script in your browser. It is not a real AI yet, so it only understands questions about looks, home, abilities and similar facts.
-- An unfinished game stays in your browser. You can continue it within 24 hours.
+- A full game against the **simple rival**: questions, answers, guesses, surrender, draws and rematches. It follows a script and isn't an AI, so it only understands questions about looks, home, abilities and similar facts.
+- The server runs the game, so nobody can find the rival's character in the browser. An unfinished game waits there for 24 hours, and a lost connection comes back by itself.
 - Without WebGL, a flat board replaces the 3D scene. Without pictures, the cards show names.
 
 ## Coming soon
@@ -17,22 +17,22 @@ These buttons only explain that they are not ready:
 - Playing with a friend, and room codes
 - Signing in
 
-A real AI rival needs a server. See the [brief](docs/release-1-brief.md) and the [backend design](docs/backend-design.md).
-
-The server can already run a complete game against the AI, against the scripted rival or between two friends, and people can sign in, but the web app doesn't use it yet. Until then, the rival's character is saved in your browser with the game, so anyone who opens the browser's tools can find it.
-
-[`docs/frontend-integration.md`](docs/frontend-integration.md) has the steps to connect them, and the screens that are missing.
+The server can already do both, and play as a real AI, but the web app has no screens for them yet. [`docs/frontend-integration.md`](docs/frontend-integration.md) has the steps that are missing. See also the [brief](docs/release-1-brief.md) and the [backend design](docs/backend-design.md).
 
 ## Run it
 
-You need Node.js 22.22.2 or later in the 22 line, 24.15 or later in the 24 line, or 26 or later.
+You need Docker, and Node.js 22.22.2 or later in the 22 line, 24.15 or later in the 24 line, or 26 or later.
+
+The game has three parts: the web app, the server and Redis, where the server keeps the games in progress. Install the packages once, and use one terminal for each of the other commands:
 
 ```sh
 npm ci --ignore-scripts
+docker compose up redis
+npm run dev:server
 npm run dev
 ```
 
-Open the address that Vite prints. It ends in `/guess-who-game/`. The names are in this repository, but the pictures need an internet connection.
+Open the address that the last one prints. It ends in `/guess-who-game/`. The names are in this repository, but the pictures need an internet connection.
 
 ### Everything with Docker
 
@@ -40,7 +40,7 @@ Open the address that Vite prints. It ends in `/guess-who-game/`. The names are 
 docker compose up --build
 ```
 
-This starts the web app at <http://localhost:8080/guess-who-game/>, the server at <http://localhost:3000/health>, and Redis. The web app can reach the server, but its screens don't use it yet. Ctrl+C stops them, and `docker compose down` removes them. Redis keeps nothing on the disk, so stopping it loses the games in progress.
+This starts the web app at <http://localhost:8080/guess-who-game/>, the server at <http://localhost:3000/health>, and Redis. It doesn't need Node.js. Ctrl+C stops them, and `docker compose down` removes them. Redis keeps nothing on the disk, so stopping it loses the games in progress.
 
 The finished games and the reports are in SQLite, in a volume that stays after `docker compose down`. To delete it too, use `docker compose down --volumes`.
 
@@ -48,17 +48,9 @@ If a port is busy, choose another one with `WEB_PORT`, `SERVER_PORT` or `REDIS_P
 
 Each container has a limit of memory and of processor. The memory limit always works. The processor limit only works where Docker is allowed to control the processor. Without that, as in some rootless installations, Docker shows a warning and ignores the limit.
 
-### The server without Docker
+### The server
 
-For daily work, only Redis needs Docker. Use one terminal for each command:
-
-```sh
-docker compose up redis
-npm run dev:server
-npm run dev
-```
-
-The last one is the web app. It passes to the server what the browser sends to `/api` and `/socket.io`, because the server only accepts a page of its own address. In Docker, nginx does the same.
+The server only accepts a page of its own address. So the web app of `npm run dev` passes to the server what the browser sends to `/api` and `/socket.io`. In Docker, nginx does the same. If your server isn't in the port 3000, say it to the web app: `SERVER_PORT=3005 npm run dev`.
 
 The server reads these variables, and the ones to [let people sign in](#let-people-sign-in). The last two have no default, and without them it doesn't start. For work on your computer, the commands of this page already give them: a file `apps/server/whox-that.db`, which Git ignores, and a key that isn't secret.
 
@@ -113,14 +105,14 @@ Without these variables, everyone plays as a guest. Each way to sign in needs it
 
 ### Play in a terminal
 
-The screens don't use the server yet, so there is a small client to try it. It is only a tool for development. With the server running, use one terminal for each person:
+Some parts of the server have no screens yet, so there is a small client to try them. It is only a tool for development. With the server running, use one terminal for each person:
 
 ```sh
 npm run play
 npm run play -- --as friend
 ```
 
-You can play against the scripted rival or the AI, create a room, or join one with its code. The AI needs a server with `OPENAI_API_KEY`. What you write is a question or an answer, and commands start with `/`. `/help` shows the ones that you can use at that moment:
+You can play against the simple rival or the AI, create a room, or join one with its code. The AI needs a server with `OPENAI_API_KEY`. What you write is a question or an answer, and commands start with `/`. `/help` shows the ones that you can use at that moment:
 
 | Command | What it does |
 |---|---|
@@ -134,7 +126,7 @@ You can play against the scripted rival or the AI, create a room, or join one wi
 | `/cards` | Shows your cards |
 | `/claim` | Wins, when your friend doesn't play for a while |
 | `/report`, `/giveup` | Ends the game, without a winner or with a loss. Against the AI, `/report` reports its last answer, and the game goes on. |
-| `/tryagain`, `/simple` | When the AI has stopped: asks it again, or goes on with the scripted rival |
+| `/tryagain`, `/simple` | When the AI has stopped: asks it again, or goes on with the simple rival |
 | `/anyway` | Sends a message that may be offensive, with a mark |
 | `/rematch`, `/leave` | Plays again, or goes back to the menu |
 | `/quit` | Closes the client. The next time, it offers to go on. |
@@ -147,26 +139,26 @@ Enter without a text shows what the game waits for, and how long is left.
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | Starts the web app for development |
+| `npm run dev` | Starts the web app for development. It needs the server. |
 | `npm run dev:server` | Starts the server, and starts it again after each change in its code or in the core |
 | `npm run play` | Plays in the terminal against the server, which must be running |
 | `npm run build` | Checks types and builds into `apps/web/dist` and `apps/server/dist` |
-| `npm run preview` | Serves the built version locally |
+| `npm run preview` | Serves the built version locally. It needs the server too. |
 | `npm run lint` | Runs ESLint; warnings fail, and so does an import that crosses the borders between packages or folders |
 | `npm run typecheck` | Checks types only |
 | `npm test` | Runs the tests once |
 | `npm run test:watch` | Runs the tests on every change |
 | `npm run coverage` | Runs the tests with a coverage report |
 | `npm run test:server` | Builds the server and tests it with a real Redis and a new SQLite. It needs Docker. |
-| `npm run test:e2e` | Builds the game and plays it in a real browser, with limits so the computer stays usable |
+| `npm run test:e2e` | Builds the web app and the server and plays in a real browser, with a real Redis and with limits so the computer stays usable. It needs Docker. |
 | `npm run test:e2e:ci` | The same without limits; it only runs in CI |
 | `npm run evals` | Measures how well the AI plays, with the real OpenAI. It costs money, so only the owner runs it. |
 | `npm run tables` | After a change in `tables.ts` or `accountTables.ts` of `apps/server/src/data`, writes the SQL that changes the real tables. Commit it too. |
 | `npm run reports` | Shows what people reported, already decrypted |
 | `npm run grafana` | Sends the charts and the alerts to [Grafana Cloud](#in-grafana-cloud) |
-| `npm run deploy` | Publishes `apps/web/dist` to GitHub Pages; build first |
+| `npm run deploy` | Publishes `apps/web/dist` to GitHub Pages; build first. **Don't use it now:** there is no server there, so nobody could start a game. |
 
-The browser tests in `apps/web/e2e` play on the real 3D board against the real rival, and check accessibility. Before the first run, install their browser. The variable keeps the browsers that other projects use:
+The browser tests in `apps/web/e2e` play on the real 3D board against the simple rival of the built server, and check accessibility. They use their own ports and remove their Redis at the end. Before the first run, install their browser. The variable keeps the browsers that other projects use:
 
 ```sh
 PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright install --only-shell chromium
@@ -179,7 +171,7 @@ New commits and merges don't start them. To run one again, remove its label and 
 
 ### Measure the AI
 
-`npm run evals` asks the AI the questions of `apps/server/evals/questions.json` and plays some games against the scripted rival. It needs an OpenAI key in a file `.env` at the root, which Git ignores:
+`npm run evals` asks the AI the questions of `apps/server/evals/questions.json` and plays some games against the simple rival. It needs an OpenAI key in a file `.env` at the root, which Git ignores:
 
 ```sh
 OPENAI_API_KEY=sk-...
@@ -246,25 +238,24 @@ If step 4 comes before the server sends anything, the alert "The server is down"
 - **Characters:** a character set is an adapter that turns any source into one common format.
   1. Write an adapter that implements `CharacterSetAdapter`. `packages/core/src/characters/testing/inventedAdapter.ts` is a small example.
   2. Give it at least 24 characters.
-  3. Use it in `apps/web/src/App.tsx` instead of `createAvatarAdapter()`.
+  3. Use it in `apps/server/src/main.ts` instead of `createAvatarAdapter()`. Also in `apps/web/src/App.tsx`, for the cards that decorate the home screen.
 
   [`packages/core/src/characters/README.md`](packages/core/src/characters/README.md) explains how to review the characters and what to do when a picture is broken.
-- **Rival:** another rival implements `Rival` in `packages/core/src/rival/rival.ts` and also goes in `apps/web/src/App.tsx`.
-- **Server:** it picks its own character set and rivals, in `apps/server/src/main.ts`.
+- **Rival:** another rival implements `Rival` in `packages/core/src/rival/rival.ts` and also goes in `apps/server/src/main.ts`.
 
 [`docs/architecture.md`](docs/architecture.md) explains how these folders work together. There are three npm packages: `packages/core` has the rules, `apps/web` is the web app and `apps/server` is the server.
 
 | Folder | What it has |
 |---|---|
 | `packages/core/src/game` | The rules, without any interface |
-| `packages/core/src/rival` | The scripted rival |
+| `packages/core/src/rival` | The simple rival, which follows a script |
 | `packages/core/src/characters` | The common format and the character set |
 | `packages/core/src/shared` | What several folders use: the languages and how to compare words |
-| `apps/web/src/session` | A game in progress: rival, chat and saving |
+| `apps/web/src/session` | All that the screens know of the server: the requests, the connection and the last game that arrived |
 | `apps/web/src/i18n` | The texts in the three languages |
 | `apps/web/src/scene` | The 3D board and the flat one |
 | `apps/web/src/app` | Screens, chat and dialogs |
-| `apps/server/src` | The server. It runs games against the AI or the scripted rival, and rooms for two friends. |
+| `apps/server/src` | The server. It runs games against the AI or the simple rival, and rooms for two friends. |
 | `apps/server/migrations` | The SQL that creates and changes the tables. `npm run tables` writes it. |
 | `monitoring` | The charts and the alerts of Grafana |
 

@@ -1,45 +1,47 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { GameView, PlayerAction, RejectionCode } from "@whox-that/core/game";
-import type { GameSession, SessionSnapshot } from "../session";
+import type { PlayerAction } from "@whox-that/core/game";
+import type { GameMessage } from "@whox-that/core/protocol";
+import type { SendReply } from "../session";
 import { Composer } from "./chat/Composer";
 import { MessageList } from "./chat/MessageList";
 import { messageText } from "./chat/messageText";
 import { GameDialogs, type OpenDialog } from "./GameDialogs";
 import { BoardHeader, ChatHeader, GameMenu } from "./GameHeader";
 import { useBackToClose, useEscape, useVisibleArea } from "./hooks";
+import type { ErrorKey } from "./refusals";
 import { stepOf, writingAt } from "./step";
 import { actionsOf } from "./stepActions";
 import { BoardButtons, ChatButtons } from "./StepButtons";
+import { Notice } from "./ui/Notice";
 import { useGameFocus } from "./useGameFocus";
 
 interface Props {
-  session: GameSession;
-  snapshot: SessionSnapshot;
-  view: GameView;
+  game: GameMessage;
   isSmall: boolean;
   isChatOpen: boolean;
+  /** Nothing can be sent now. */
+  isBlocked: boolean;
+  /** Because there is no connection. */
+  isLost: boolean;
+  /** Why the last action was refused. */
+  error: ErrorKey | null;
+  onAct: (action: PlayerAction) => Promise<SendReply>;
+  onForgetError: () => void;
   onChatOpen: (isOpen: boolean) => void;
+  onTryAgain: () => void;
+  onLeave: () => void;
 }
 
-type ErrorKey = "error.namesOwn" | "error.guessNeeded" | "error.tooLong" | "error.refused";
-
-/** What the player can fix in the text. Anything else is "error.refused". */
-const ERRORS: Partial<Record<RejectionCode, ErrorKey>> = {
-  names_secret: "error.namesOwn",
-  guess_needs_confirmation: "error.guessNeeded",
-  message_too_long: "error.tooLong",
-};
-
-/** Connects the session with the screen. On a small one, the chat opens over the board. */
-export function GameScreen({ session, snapshot, view, isSmall, isChatOpen, onChatOpen }: Props) {
-  const { t } = useTranslation();
-  const { characters, messages, rivalTyping } = snapshot;
-  const step = stepOf(view, snapshot.error);
+/** The chat and the buttons of a game. On a small screen, the chat opens over the board. */
+export function GameScreen(props: Props) {
+  const { game, isSmall, isChatOpen, isBlocked, isLost, error, onAct, onForgetError, onChatOpen, onTryAgain, onLeave } = props;
+  const { t, i18n } = useTranslation();
+  const { view, characters, messages } = game;
+  const step = stepOf(game);
   const writing = writingAt(step);
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const [drafts, setDrafts] = useState({ question: "", answer: "" });
-  const [error, setError] = useState<ErrorKey | null>(null);
   const [seenCount, setSeenCount] = useState(messages.length);
   const isChatShown = !isSmall || isChatOpen;
   const isCovering = isSmall && isChatOpen;
@@ -54,39 +56,43 @@ export function GameScreen({ session, snapshot, view, isSmall, isChatOpen, onCha
   useEscape(isCovering && !dialog, closeChat);
   useVisibleArea(chat, isCovering);
 
-  const act = (action: PlayerAction): boolean => {
-    const result = session.act(action);
-    if (!result.ok) {
-      const { code, characters: named } = result.rejection;
-      setError(ERRORS[code] ?? "error.refused");
+  /** Whether the server has accepted it. */
+  const act = async (action: PlayerAction): Promise<boolean> => {
+    const reply = await onAct(action);
+    if (!reply.ok) {
+      const named = reply.error.code === "rejected" && reply.error.rejection.characters;
       if (named) setDialog({ type: "guess", ids: named, fromQuestion: true });
       return false;
     }
-    setError(null);
     // After accepting, the cards are next. The result of a guess is told in the chat.
     if (isSmall && action.type === "accept") closeChat();
     if (isSmall && action.type === "guess") onChatOpen(true);
     return true;
   };
-  const sendDraft = () => {
+  /** Only what was sent. The person may have gone on writing. */
+  const forgetDraft = (kind: "question" | "answer", sent: string) =>
+    setDrafts((now) => (now[kind] === sent ? { ...now, [kind]: "" } : now));
+  const sendDraft = async () => {
     if (!writing) return;
-    const text = drafts[writing].trim();
-    const isSent = act(writing === "question" ? { type: "ask", text } : { type: "answer", text });
-    if (isSent) setDrafts({ ...drafts, [writing]: "" });
+    const draft = drafts[writing];
+    const text = draft.trim();
+    const isSent = await act(writing === "question" ? { type: "ask", text } : { type: "answer", text });
+    if (isSent) forgetDraft(writing, draft);
   };
-  const guess = (character: string) => {
-    if (dialog?.type === "guess" && dialog.fromQuestion) setDrafts({ ...drafts, question: "" });
+  const guess = async (character: string) => {
+    const isInstead = dialog?.type === "guess" && dialog.fromQuestion;
     closeDialog();
-    act({ type: "guess", character });
+    if ((await act({ type: "guess", character })) && isInstead) forgetDraft("question", drafts.question);
   };
 
   const actions = actionsOf(step, {
     t,
+    tChat: i18n.getFixedT(game.language),
     view,
     characters,
-    onAct: act,
+    onAct: (action) => void act(action),
     onGuess: (ids) => setDialog({ type: "guess", ids, fromQuestion: false }),
-    onRetry: session.retry,
+    onTryAgain,
   });
   const mine = characters.find(({ id }) => id === view.own.secret);
   const unread = isChatShown
@@ -97,7 +103,7 @@ export function GameScreen({ session, snapshot, view, isSmall, isChatOpen, onCha
   return (
     <main className="contents">
       <h1 tabIndex={-1} className="sr-only">
-        {t("game.title")}
+        {t(`game.title.${game.rival.type}`)}
       </h1>
 
       {isSmall && (
@@ -107,6 +113,7 @@ export function GameScreen({ session, snapshot, view, isSmall, isChatOpen, onCha
             ref={boardButtons}
             step={step}
             actions={actions}
+            isBlocked={isBlocked}
             unread={unread}
             isCovered={isCovering}
             onOpenChat={() => onChatOpen(true)}
@@ -138,19 +145,27 @@ export function GameScreen({ session, snapshot, view, isSmall, isChatOpen, onCha
           onSurrender={() => setDialog({ type: "surrender" })}
           onLeave={() => setDialog({ type: "leave" })}
         />
-        <MessageList messages={messages} isTyping={rivalTyping} />
+        {isLost && isSmall && <Notice text="connection.lost" className="mx-4 mt-2" />}
+        <MessageList messages={messages} isTyping={game.rivalTyping} />
         <div className="flex-none px-5 pt-1 pb-4 small:px-4 small:pb-[max(10px,env(safe-area-inset-bottom))]">
-          <ChatButtons step={step} view={view} actions={actions} onToBoard={isSmall ? closeChat : null} />
+          <ChatButtons
+            step={step}
+            view={view}
+            actions={actions}
+            isBlocked={isBlocked}
+            onToBoard={isSmall ? closeChat : null}
+          />
           <Composer
             step={step}
             draft={writing ? drafts[writing] : ""}
-            error={error && t(error)}
+            error={error}
+            isBlocked={isBlocked}
             onDraft={(text) => {
               if (!writing) return;
               setDrafts({ ...drafts, [writing]: text });
-              setError(null);
+              onForgetError();
             }}
-            onSend={sendDraft}
+            onSend={() => void sendDraft()}
           />
         </div>
       </section>
@@ -160,9 +175,14 @@ export function GameScreen({ session, snapshot, view, isSmall, isChatOpen, onCha
           open={dialog}
           view={view}
           characters={characters}
-          onGuess={guess}
-          onLeave={session.leave}
-          onSurrender={() => act({ type: "surrender" })}
+          isBlocked={isBlocked}
+          isLost={isLost}
+          onGuess={(character) => void guess(character)}
+          onLeave={onLeave}
+          onSurrender={() => {
+            closeDialog();
+            void act({ type: "surrender" });
+          }}
           onClose={closeDialog}
         />
       )}

@@ -1,289 +1,289 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MAX_MESSAGE_LENGTH } from "@whox-that/core/game";
-import type { RivalContext } from "@whox-that/core/rival";
-import { CAST } from "@whox-that/core/rival/testing";
-import { adapterFor } from "../session/testing";
-import { button, card, hiddenIn, MINE, openGame, plainRival, send, someoneElse } from "./testing";
+import { type GameState, MAX_MESSAGE_LENGTH } from "@whox-that/core/game";
+import { CAST, play } from "@whox-that/core/rival/testing";
+import {
+  button,
+  card,
+  choosing,
+  HIDDEN,
+  isBlocked,
+  MINE,
+  openGame,
+  others,
+  positionOf,
+  refused,
+  rejected,
+  said,
+  send,
+  started,
+} from "./testing";
 
 afterEach(() => vi.unstubAllGlobals());
 
 const status = () => screen.getByRole("status");
 const chat = () => screen.getByRole("log");
+const QUESTION = "Is it female?";
+const [OTHER] = others;
 
-describe("a full turn", () => {
-  it("goes from the question to the rival's turn and back", async () => {
-    const { user } = await openGame();
-    expect(status()).toHaveTextContent("Your turn");
-    await send(user, "Your question", "Is it female?");
-    expect(within(chat()).getByText("Is it female?")).toBeVisible();
-    expect(await within(chat()).findByText("Yes, that fits.")).toBeVisible();
-    expect(status()).toHaveTextContent("Read the answer");
+/* The states of a game, in the order of a turn. */
+const MY_TURN = started();
+const ASKED = play(MY_TURN, ["player", { type: "ask", text: QUESTION }]);
+const ANSWERED = play(ASKED, ["rival", { type: "answer", text: "Yes, that fits." }]);
+const LOWERING = play(ANSWERED, ["player", { type: "accept" }]);
+const THEIR_TURN = started("rival");
+const THEY_ASK = play(THEIR_TURN, ["rival", { type: "ask", text: "Is your character bald?" }]);
+const unknown = (times: number) =>
+  Array.from({ length: times }).reduce<GameState>(
+    (state) => play(state, ["player", { type: "dontKnow" }], ["rival", { type: "ask", text: "Is your character tall?" }]),
+    THEY_ASK,
+  );
+const lastCard = play(
+  LOWERING,
+  ...LOWERING.sides.player.positions.flatMap((id, position) =>
+    id === OTHER!.id ? [] : [["player", { type: "setCard", position, down: true }] as const],
+  ),
+);
 
-    await user.click(button("Accept answer"));
-    expect(status()).toHaveTextContent("Lower the cards that don't fit");
-    await user.click(await card("ExtraC"));
-    expect(await card("ExtraC")).toHaveAccessibleName("ExtraC, down");
-    await user.click(await card("ExtraC"));
-    expect(await card("ExtraC")).toHaveAccessibleName("ExtraC, up");
-    await user.click(button("End turn"));
-
-    expect(await within(chat()).findByText("Is your character bald?")).toBeVisible();
-    expect(status()).toHaveTextContent("Rival's turn");
-    await send(user, "Your answer", "Yes, completely");
-    expect(await within(chat()).findByText("The rival lowered 1 card. It has 23 cards up.")).toBeVisible();
-    await waitFor(() => expect(status()).toHaveTextContent("Your turn"));
+describe("each step", () => {
+  it.each<[string, GameState, string]>([
+    ["my question", MY_TURN, "Ask about the rival's character, or make a guess."],
+    ["the answer of the rival", ASKED, "The rival is reading your question."],
+    ["my review", ANSWERED, "Read the answer. Is it clear enough?"],
+    ["my cards", LOWERING, "Lower the cards that don't fit."],
+    ["my last card", lastCard, "Only one card is up. Guess it, or end your turn."],
+    ["the question of the rival", THEIR_TURN, "The rival is choosing what to do."],
+    ["my answer", THEY_ASK, "Answer about your character."],
+  ])("says what the game waits for: %s", async (_, state, text) => {
+    await openGame(state);
+    expect(status()).toHaveTextContent(state === THEIR_TURN || state === THEY_ASK ? "Rival's turn" : "Your turn");
+    expect(status()).toHaveTextContent(text);
   });
 
-  it("can end the turn without writing in the chat", async () => {
-    const { user } = await openGame();
-    await user.click(button("End turn"));
-    expect(await within(chat()).findByText("Is your character bald?")).toBeVisible();
-    expect(status()).toHaveTextContent("Rival's turn");
+  it.each<[string, GameState, object]>([
+    ["End turn", MY_TURN, { type: "endTurn" }],
+    ["Accept answer", ANSWERED, { type: "accept" }],
+    ["Ask for a better answer (2 left)", ANSWERED, { type: "requestBetter" }],
+    ["End turn", ANSWERED, { type: "endTurn" }],
+    ["End turn", LOWERING, { type: "endTurn" }],
+    ["Yes", THEY_ASK, { type: "answer", text: "Yes" }],
+    ["No", THEY_ASK, { type: "answer", text: "No" }],
+    ["I don't know", THEY_ASK, { type: "dontKnow" }],
+    ["Ask for a clearer question (2 left)", THEY_ASK, { type: "askToClarify" }],
+  ])("sends once with %s, and waits for the reply", async (name, state, action) => {
+    const { user, server } = await openGame(state);
+    await user.click(button(name));
+    await user.click(button(name));
+    expect(server.actions()).toEqual([action]);
+    expect(isBlocked(button(name))).toBe(true);
+    expect(button(name)).toHaveFocus();
+    await server.reply(refused("server_error"));
+    expect(isBlocked(button(name))).toBe(false);
+    expect(button(name)).toHaveFocus();
+    expect(screen.getByRole("alert")).toHaveTextContent("The server has a problem. Try again in a moment.");
   });
 
-  it("can end the turn instead of accepting the answer", async () => {
-    const { user } = await openGame();
-    await send(user, "Your question", "Is it female?");
-    await screen.findByRole("button", { name: "Accept answer" });
-    await user.click(button("End turn"));
-    expect(await within(chat()).findByText("Is your character bald?")).toBeVisible();
+  it("says yes and no in the language of the chat", async () => {
+    const { user, server } = await openGame(THEY_ASK, { language: "pt" });
+    await user.click(button("Yes"));
+    await server.reply();
+    await user.click(button("No"));
+    expect(server.actions()).toEqual([{ type: "answer", text: "Sim" }, { type: "answer", text: "Não" }]);
   });
 
-  it.each(["before", "after"])("can guess %s accepting the answer, and a wrong guess ends the turn", async (when) => {
-    const { user, storage } = await openGame();
-    await send(user, "Your question", "Is it female?");
-    const accept = await screen.findByRole("button", { name: "Accept answer" });
-    if (when === "after") await user.click(accept);
-    await user.click(button("Make a guess"));
-    const wrong = someoneElse(storage).name;
-    await user.click(screen.getByRole("radio", { name: new RegExp(`^${wrong}`) }));
-    await user.click(button(`Guess ${wrong}`));
-    expect(await within(chat()).findByText("Is your character bald?")).toBeVisible();
-    expect(status()).toHaveTextContent("Rival's turn");
-  });
-
-  it("shows that the rival is typing and closes the field meanwhile", async () => {
-    const { user } = await openGame({ rival: plainRival({ answer: () => new Promise(() => {}) }) });
-    await send(user, "Your question", "Is it female?");
-    expect(screen.getByText("The rival is typing")).toBeInTheDocument();
-    expect(status()).toHaveTextContent("The rival is reading your question.");
-    expect(screen.getByRole("textbox")).toHaveAttribute("readonly");
-    expect(screen.getByRole("textbox")).toHaveAttribute("placeholder", "Wait for the answer");
-  });
-
-  it("keeps the focus in the chat while the rival thinks", async () => {
-    const playTurn = () => new Promise(() => {});
-    const { user } = await openGame({ rival: plainRival({ playTurn }) });
-    await send(user, "Your question", "Is it female?");
-    await user.click(await screen.findByRole("button", { name: "Accept answer" }));
-    await user.click(button("End turn"));
-    expect(status()).toHaveTextContent("The rival is choosing what to do.");
-    expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
-  });
-
-  it("asks for a better answer twice, with the count, and then moves on", async () => {
-    const { user } = await openGame();
-    await send(user, "Your question", "Is it female?");
-    await user.click(await screen.findByRole("button", { name: "Ask for a better answer (2 left)" }));
-    await user.click(await screen.findByRole("button", { name: "Ask for a better answer (1 left)" }));
-    expect(await screen.findByRole("button", { name: "End turn" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Accept answer" })).toBeNull();
-  });
-
-  it("adds a line with Shift+Enter and ignores empty messages", async () => {
-    const { user, session } = await openGame();
-    const field = screen.getByRole("textbox", { name: "Your question" });
-    await user.type(field, "  {Enter}");
-    expect(session.getSnapshot().view?.history).toEqual([]);
-    await user.clear(field);
-    await user.type(field, "One{Shift>}{Enter}{/Shift}two");
-    expect(field).toHaveValue("One\ntwo");
-  });
-
-  it("stops the typing at the limit of the rules", async () => {
-    const { user } = await openGame();
-    const field = screen.getByRole("textbox", { name: "Your question" });
-    await user.click(field);
-    await user.paste("a".repeat(MAX_MESSAGE_LENGTH + 5));
-    expect(field).toHaveValue("a".repeat(MAX_MESSAGE_LENGTH));
-  });
-
-  it("says when a message is too long, and keeps it to edit", async () => {
-    const { user } = await openGame();
-    const field = screen.getByRole("textbox", { name: "Your question" });
-    const text = "a".repeat(MAX_MESSAGE_LENGTH + 1);
-    // Some keyboards on phones go past the limit of the field.
-    fireEvent.change(field, { target: { value: text } });
-    await user.type(field, "{Enter}");
-    expect(field).toHaveAccessibleDescription("That message is too long. Make it shorter.");
-    expect(field).toHaveValue(text);
+  it("offers fewer requests as they are used", async () => {
+    const again = play(ANSWERED, ["player", { type: "requestBetter" }], ["rival", { type: "answer", text: "Yes." }]);
+    const { server } = await openGame(again);
+    expect(button("Ask for a better answer (1 left)")).toBeVisible();
+    await server.show(play(THEY_ASK, ["player", { type: "askToClarify" }], ["rival", { type: "ask", text: "Old?" }]));
+    expect(button("Ask for a clearer question (1 left)")).toBeVisible();
   });
 });
 
-describe("answering", () => {
-  it("offers yes, no, I don't know and a clearer question", async () => {
-    const { user, session } = await openGame({ first: "rival" });
-    await screen.findByText("Is your character bald?");
-    await user.click(button("Ask for a clearer question (2 left)"));
-    await user.click(await screen.findByRole("button", { name: "Ask for a clearer question (1 left)" }));
-    await waitFor(() => expect(button("I don't know")).toBeVisible());
-    await user.click(button("I don't know"));
-    await waitFor(() => expect(session.getSnapshot().view?.own.unknownCount).toBe(1));
-    await user.click(await screen.findByRole("button", { name: "No" }));
-    expect(session.getSnapshot().view?.history.at(-1)).toMatchObject({ answers: ["No"] });
+describe("the cards", () => {
+  it("send each click at once, and move when the server says it", async () => {
+    const { user, server } = await openGame(LOWERING);
+    const [one, two] = [others[0]!, others[1]!].map(({ id, name }) => ({ name, position: positionOf(LOWERING, id) }));
+    await user.click(await card(one!.name));
+    await user.click(await card(two!.name));
+    await user.click(button("End turn"));
+    const lower = ({ position }: { position: number }) => ({ type: "setCard", position, down: true }) as const;
+    expect(server.actions()).toEqual([lower(one!), lower(two!), { type: "endTurn" }]);
+    expect(await card(one!.name)).toHaveAccessibleName(`${one!.name}, up`);
+    await server.show(play(LOWERING, ["player", lower(one!)]));
+    expect(await card(one!.name)).toHaveAccessibleName(`${one!.name}, down`);
+    await user.click(await card(one!.name));
+    expect(server.actions().at(-1)).toEqual({ ...lower(one!), down: false });
   });
 
-  it("doesn't send an answer that names the own character, and keeps it to edit", async () => {
-    const { user } = await openGame({ first: "rival" });
-    await screen.findByText("Is your character bald?");
+  it("say nothing after two quick clicks on the same one", async () => {
+    const { user, server } = await openGame(LOWERING);
+    await user.dblClick(await card(OTHER!.name));
+    expect(server.actions()).toHaveLength(2);
+    await server.reply(rejected("card_unchanged"));
+    expect(screen.getByRole("alert")).toBeEmptyDOMElement();
+  });
+});
+
+describe("writing", () => {
+  const field = (name = "Your question") => screen.getByRole("textbox", { name });
+
+  it("shows what arrives, and closes the field while the rival thinks", async () => {
+    const { user, server } = await openGame();
+    await send(user, "Your question", QUESTION);
+    expect(server.actions()).toEqual([{ type: "ask", text: QUESTION }]);
+    await server.show(ASKED, { messages: [said("player", QUESTION)] });
+    await server.reply();
+    expect(within(chat()).getByText(QUESTION)).toBeVisible();
+    expect(screen.getByText("The rival is typing")).toBeInTheDocument();
+    expect(field("Message")).toHaveAttribute("readonly");
+    expect(field("Message")).toHaveAttribute("placeholder", "Wait for the answer");
+    await server.show(ANSWERED, { messages: [said("player", QUESTION), said("rival", "Yes, that fits.")] });
+    expect(within(chat()).getByText("Yes, that fits.")).toBeVisible();
+    expect(screen.queryByText("The rival is typing")).toBeNull();
+  });
+
+  it("keeps the text until the server accepts it, and what was written meanwhile", async () => {
+    const { user, server } = await openGame();
+    await send(user, "Your question", QUESTION);
+    await user.type(field(), "{Enter}");
+    expect(server.actions()).toHaveLength(1);
+    expect(field()).toHaveValue(QUESTION);
+    await server.reply(refused("too_many_messages"));
+    expect(field()).toHaveValue(QUESTION);
+    expect(field()).toHaveAccessibleDescription("You are going too fast. Wait a moment.");
+    await user.type(field(), "{Enter}");
+    await user.type(field(), " Or male?");
+    await server.reply();
+    expect(field()).toHaveValue(`${QUESTION} Or male?`);
+    await user.type(field(), "{Enter}");
+    await server.reply();
+    expect(field()).toHaveValue("");
+  });
+
+  it("adds a line with Shift+Enter, and doesn't send an empty message", async () => {
+    const { user, server } = await openGame();
+    await user.type(field(), "  {Enter}");
+    await user.clear(field());
+    await user.type(field(), "One{Shift>}{Enter}{/Shift}two");
+    expect(field()).toHaveValue("One\ntwo");
+    expect(server.actions()).toEqual([]);
+  });
+
+  it("stops at the limit of the rules, also with a keyboard that goes past it", async () => {
+    const { user, server } = await openGame();
+    await user.click(field());
+    await user.paste("a".repeat(MAX_MESSAGE_LENGTH + 5));
+    expect(field()).toHaveValue("a".repeat(MAX_MESSAGE_LENGTH));
+    const text = "a".repeat(MAX_MESSAGE_LENGTH + 1);
+    fireEvent.change(field(), { target: { value: text } });
+    await user.type(field(), "{Enter}");
+    expect(field()).toHaveAccessibleDescription("That message is too long. Make it shorter.");
+    expect(field()).toHaveValue(text);
+    expect(server.actions()).toEqual([]);
+  });
+
+  it.each([
+    [rejected("names_secret"), "Don't name your character. Describe it another way."],
+    [rejected("not_your_turn"), "The game has already moved on."],
+    [rejected("clarify_not_available"), "That isn't possible now."],
+    [refused("invalid_request"), "Something went wrong. Reload the page and try again."],
+  ])("says why an answer was refused, until it is changed: %j", async (reply, text) => {
+    const { user, server } = await openGame(THEY_ASK);
     await send(user, "Your answer", "I am Mira");
-    const field = screen.getByRole("textbox", { name: "Your answer" });
-    expect(field).toHaveAccessibleDescription("Don't name your character. Describe it another way.");
-    expect(field).toBeInvalid();
-    expect(field).toHaveValue("I am Mira");
-  });
-
-  it("says when the rival wants a clearer answer", async () => {
-    const playTurn = vi.fn((context: RivalContext) => plainRival().playTurn(context));
-    const { user } = await openGame({ first: "rival", rival: plainRival({ playTurn }) });
-    await screen.findByText("Is your character bald?");
-    playTurn.mockResolvedValueOnce({ type: "requestBetter", text: "Yes or no?" });
-    await send(user, "Your answer", "Maybe");
-    expect(await screen.findByText("Yes or no?")).toBeVisible();
-    expect(status()).toHaveTextContent("The rival wants a clearer answer.");
+    await server.reply(reply);
+    expect(field("Your answer")).toHaveAccessibleDescription(text);
+    expect(field("Your answer")).toBeInvalid();
+    expect(field("Your answer")).toHaveValue("I am Mira");
+    await user.type(field("Your answer"), "!");
+    expect(field("Your answer")).toBeValid();
   });
 });
 
 describe("guessing", () => {
+  const named = `Is it ${OTHER!.name}?`;
+  const field = () => screen.getByRole("textbox", { name: "Your question" });
+
   it("asks to confirm when a question names a character, and keeps the text if not", async () => {
-    const { user, storage, session } = await openGame();
-    const other = someoneElse(storage);
-    await send(user, "Your question", `Is it ${other.name}?`);
-    await user.click(
-      within(screen.getByRole("dialog", { name: `Is it ${other.name}?` })).getByRole("button", { name: "Keep asking" }),
-    );
-    const field = screen.getByRole("textbox", { name: "Your question" });
-    expect(field).toHaveValue(`Is it ${other.name}?`);
-    expect(session.getSnapshot().view?.history).toEqual([]);
-    await user.type(field, "{Enter}");
-    await user.click(button(`Guess ${other.name}`));
-    expect(within(chat()).getByText(`You guessed ${other.name}. It's someone else.`)).toBeVisible();
-    expect(await screen.findByText("Is your character bald?")).toBeVisible();
+    const { user, server } = await openGame();
+    await send(user, "Your question", named);
+    await server.reply(rejected("guess_needs_confirmation", [OTHER!.id]));
+    await user.click(within(screen.getByRole("dialog", { name: named })).getByRole("button", { name: "Keep asking" }));
+    expect(field()).toHaveValue(named);
+    await user.type(field(), "{Enter}");
+    await server.reply(rejected("guess_needs_confirmation", [OTHER!.id]));
+    await user.click(button(`Guess ${OTHER!.name}`));
+    expect(server.actions().at(-1)).toEqual({ type: "guess", character: OTHER!.id });
+    expect(field()).toHaveValue(named);
+    await server.reply();
+    expect(field()).toHaveValue("");
   });
 
   it("chooses between several named characters", async () => {
-    const { user } = await openGame();
-    await send(user, "Your question", "Is it ExtraC or ExtraD?");
-    const dialog = screen.getByRole("dialog", { name: "Make a guess" });
-    expect(within(dialog).getAllByRole("radio")).toHaveLength(2);
-    expect(within(dialog).getByRole("button", { name: "Make a guess" })).toBeDisabled();
+    const { user, server } = await openGame();
+    await send(user, "Your question", "Is it one of them?");
+    await server.reply(rejected("guess_needs_confirmation", [others[0]!.id, others[1]!.id]));
+    const dialog = within(screen.getByRole("dialog", { name: "Make a guess" }));
+    expect(dialog.getAllByRole("radio")).toHaveLength(2);
+    expect(dialog.getByRole("button", { name: "Make a guess" })).toBeDisabled();
   });
 
-  it("wins with the right character and shows both and the history", async () => {
-    const { user, storage } = await openGame();
-    const hidden = hiddenIn(storage);
-    await send(user, "Your question", "Is it female?");
-    await user.click(await screen.findByRole("button", { name: "Accept answer" }));
-    await user.click(button("End turn"));
-    await screen.findByText("Is your character bald?");
-    await user.click(button("Yes"));
-    await user.click(await screen.findByRole("button", { name: "Make a guess" }));
-    const dialog = screen.getByRole("dialog", { name: "Make a guess" });
-    await user.click(within(dialog).getByRole("radio", { name: new RegExp(`^${hidden.name}`) }));
-    await user.click(within(dialog).getByRole("button", { name: `Guess ${hidden.name}` }));
+  it.each([["asking", MY_TURN], ["reading the answer", ANSWERED], ["lowering cards", LOWERING]])(
+    "is possible while %s, with any character",
+    async (_, state) => {
+      const { user, server } = await openGame(state);
+      await user.click(button("Make a guess"));
+      expect(screen.getAllByRole("radio")).toHaveLength(24);
+      await user.click(screen.getByRole("radio", { name: new RegExp(`^${OTHER!.name}`) }));
+      await user.click(button(`Guess ${OTHER!.name}`));
+      expect(server.actions()).toEqual([{ type: "guess", character: OTHER!.id }]);
+    },
+  );
 
-    const heading = await screen.findByRole("heading", { name: "You win" });
-    await waitFor(() => expect(heading).toHaveFocus());
-    expect(screen.getByRole("figure", { name: "The rival's character" })).toHaveTextContent(hidden.name);
+  it("offers the last card up", async () => {
+    const { user } = await openGame(lastCard);
+    await user.click(button(`Guess ${OTHER!.name}`));
+    expect(screen.getByRole("dialog", { name: `Is it ${OTHER!.name}?` })).toBeVisible();
+  });
+});
+
+describe("the end", () => {
+  const ENDED = play(ANSWERED, ["player", { type: "guess", character: HIDDEN.id }]);
+
+  it("shows both characters and the history, and the answers that didn't match when they arrive", async () => {
+    const answered = play(THEY_ASK, ["player", { type: "answer", text: "Yes" }], ["rival", { type: "guess", character: MINE.id }]);
+    const { server } = await openGame(THEY_ASK);
+    await server.show(answered);
+    await waitFor(() => expect(screen.getByRole("heading", { name: "You lose" })).toHaveFocus());
+    expect(screen.getByRole("figure", { name: "The rival's character" })).toHaveTextContent(HIDDEN.name);
     expect(screen.getByRole("figure", { name: "Your character" })).toHaveTextContent(MINE.name);
-    const history = screen.getByRole("list", { name: "Questions and guesses" });
-    expect(history).toHaveTextContent("Is it female?");
-    // Mira has hair, so "Yes" was wrong.
-    expect(await within(history).findByText("This answer didn't match your character")).toBeVisible();
+    const mismatch = "This answer didn't match your character";
+    expect(screen.queryByText(mismatch)).toBeNull();
+    await server.show(answered, { mismatches: [1] });
+    expect(screen.getByText(mismatch)).toBeVisible();
+  });
 
+  it("plays again with the same connection, and stays there until the next game arrives", async () => {
+    const { user, server } = await openGame(ENDED);
+    expect(screen.getByRole("heading", { name: "You win" })).toBeVisible();
     await user.click(button("Play again"));
-    expect(await screen.findByRole("heading", { name: "Choose your character" })).toBeVisible();
+    const body = { opponent: "simple", language: "en", previousGameId: "game-1" };
+    expect(server.asked().at(-1)).toEqual(["/api/games", body]);
+    await server.answer({ error: { code: "server_full" } }, 503);
+    expect(screen.getByRole("alert")).toHaveTextContent("There are too many games now. Wait some minutes.");
+    await user.click(button("Play again"));
+    await server.answer({ gameId: "game-2" });
+    expect(isBlocked(button("Play again"))).toBe(true);
+    await server.show(choosing(), { id: "game-2" });
+    expect(screen.getByRole("heading", { name: "Choose your character" })).toHaveFocus();
     expect(button("Play with this character")).toBeDisabled();
+    expect(server.socket.attempts).toBe(1);
   });
 
-  it("loses when the rival guesses right", async () => {
-    const playTurn = () => Promise.resolve({ type: "guess", character: MINE.id });
-    const { user } = await openGame({ first: "rival", rival: plainRival({ playTurn }) });
-    expect(await screen.findByRole("heading", { name: "You lose" })).toBeVisible();
-    expect(screen.getByText("The rival found your character first.")).toBeVisible();
-    await user.click(button("Home"));
-    expect(button(/Play against the AI/)).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Continue game" })).toBeNull();
-  });
-
-  it("offers the last card up as the guess", async () => {
-    const { user, session } = await openGame();
-    await send(user, "Your question", "Is it female?");
-    await user.click(await screen.findByRole("button", { name: "Accept answer" }));
-    for (const { name } of CAST.slice(1)) await user.click(await card(name));
-    expect(session.getSnapshot().view?.own.upCount).toBe(1);
-    await user.click(button(`Guess ${MINE.name}`));
-    expect(screen.getByRole("dialog", { name: `Is it ${MINE.name}?` })).toBeVisible();
-  });
-});
-
-describe("not knowing", () => {
-  const answerUnknown = async (user: Awaited<ReturnType<typeof openGame>>["user"], times: number) => {
-    for (let i = 0; i < times; i++) {
-      await waitFor(() => expect(button("I don't know")).toBeVisible());
-      await user.click(button("I don't know"));
-    }
-  };
-
-  it("offers to surrender after 5, asks first and gives the win to the rival", async () => {
-    const { user } = await openGame({ first: "rival" });
-    await answerUnknown(user, 4);
-    expect(screen.queryByRole("button", { name: "Surrender" })).toBeNull();
-    await answerUnknown(user, 1);
-    await user.click(await screen.findByRole("button", { name: "Surrender" }));
-    await user.click(button("Yes, surrender"));
-    expect(await screen.findByRole("heading", { name: "You lose" })).toBeVisible();
-    expect(screen.getByText("You surrendered.")).toBeVisible();
-  });
-
-  it("ends in a draw after 10", async () => {
-    const { user } = await openGame({ first: "rival" });
-    await answerUnknown(user, 10);
-    expect(await screen.findByRole("heading", { name: "It's a draw" })).toBeVisible();
-    expect(screen.getByText('You answered "I don\'t know" 10 times.')).toBeVisible();
-  });
-});
-
-describe("when something fails", () => {
-  it("lets the player retry the rival without losing the question", async () => {
-    const answer = vi
-      .fn(() => Promise.resolve({ type: "answer", text: "Yes, that fits." }))
-      .mockRejectedValueOnce(new Error("503"));
-    const { user } = await openGame({ rival: plainRival({ answer }) });
-    await send(user, "Your question", "Is it female?");
-    const retry = await screen.findByRole("button", { name: "Try again" });
-    expect(status()).toHaveTextContent("The rival didn't respond. Nothing was lost.");
-    await user.click(retry);
-    expect(await within(chat()).findByText("Yes, that fits.")).toBeVisible();
-    expect(within(chat()).getAllByText("Is it female?")).toHaveLength(1);
-  });
-
-  it("offers the same retry when the rival takes too long", async () => {
-    const answer = vi
-      .fn<() => Promise<unknown>>(() => Promise.resolve({ type: "answer", text: "Yes, that fits." }))
-      .mockReturnValueOnce(new Promise(() => {}));
-    const { user } = await openGame({ rival: plainRival({ answer }), rivalTimeLimitMs: 30 });
-    await send(user, "Your question", "Is it female?");
-    await user.click(await screen.findByRole("button", { name: "Try again" }));
-    expect(await within(chat()).findByText("Yes, that fits.")).toBeVisible();
-  });
-
-  it("plays with name cards when no picture arrives", async () => {
-    const adapter = adapterFor(CAST, { resolvePictures: () => Promise.reject(new Error("offline")) });
-    await openGame({ adapter });
-    expect(await card("ExtraC")).toHaveTextContent("ExtraC");
-    expect(document.querySelector("img")).toBeNull();
+  it("stays when the person opens the game in another place", async () => {
+    const { server } = await openGame(ENDED);
+    await server.close("opened_elsewhere");
+    expect(screen.getByRole("heading", { name: "You win" })).toBeVisible();
   });
 });
 
@@ -296,58 +296,53 @@ describe("dialogs that can lose something", () => {
     expect(dialog.getByRole("button", { name: risky })).not.toHaveClass("bg-orange");
   };
 
-  it("make the safe choice the main one", async () => {
-    const { user } = await openGame({ first: "rival" });
-    for (let i = 0; i < 5; i++) {
-      await waitFor(() => expect(button("I don't know")).toBeVisible());
-      await user.click(button("I don't know"));
-    }
-    await user.click(await screen.findByRole("button", { name: "Surrender" }));
+  it("offer to surrender after 5 unknown answers, and ask first", async () => {
+    const { user, server } = await openGame(unknown(4));
+    expect(screen.queryByRole("button", { name: "Surrender" })).toBeNull();
+    await server.show(unknown(5));
+    await user.click(button("Surrender"));
     expectSafe("Keep playing", "Yes, surrender");
-    await user.click(button("Keep playing"));
+    await user.click(button("Yes, surrender"));
+    expect(server.actions()).toEqual([{ type: "surrender" }]);
+  });
+
+  it("leave the game without losing it, and offer to go on", async () => {
+    const { user, server } = await openGame();
     await user.click(button("Leave"));
     expectSafe("Keep playing", "Leave");
-    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Leave" }));
-    await user.click(button(/Play against the AI/));
-    expectSafe("Cancel", "Delete it and start");
-  });
-});
-
-describe("leaving", () => {
-  it("asks first, then offers to continue", async () => {
-    const { user } = await openGame();
-    await user.click(button("Leave"));
     await user.click(button("Keep playing"));
     expect(status()).toHaveTextContent("Your turn");
     await user.click(button("Leave"));
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Leave" }));
-    await user.click(button("Continue game"));
-    expect(status()).toHaveTextContent("Your turn");
+    // The message `leave` would be a loss.
+    expect(server.names()).toEqual(["watch"]);
+    expect(server.socket.active).toBe(false);
+    expect(server.asked()).toEqual(["/api/me", "/api/me"]);
   });
 });
 
-describe("the rival's hidden character", () => {
-  it("can't be told from the page before the end", async () => {
-    const { user, storage } = await openGame();
-    const hidden = hiddenIn(storage);
-    const expectNoTrace = () => {
-      const page = document.documentElement.outerHTML;
-      const uses = (name: string) => page.split(name).length;
-      const others = CAST.filter(({ id }) => id !== hidden.id && id !== MINE.id);
-      const counts = others.map(({ name }) => [name, uses(name)]);
-      expect(counts).toEqual(others.map(({ name }) => [name, uses(hidden.name)]));
-      expect(page).not.toContain(hidden.id);
-    };
-    expectNoTrace();
-    await send(user, "Your question", "Is it female?");
-    await screen.findByRole("button", { name: "Accept answer" });
-    expectNoTrace();
-    await user.click(button("Accept answer"));
-    await user.click(button("End turn"));
-    await screen.findByText("Is your character bald?");
-    expectNoTrace();
-    await user.click(button("Yes"));
-    await user.click(await screen.findByRole("button", { name: "Make a guess" }));
-    expectNoTrace();
+describe("a simple rival that has stopped", () => {
+  it("can be asked again, without losing what was written", async () => {
+    const { user, server } = await openGame(ASKED, { rivalTyping: false });
+    expect(status()).toHaveTextContent("The rival didn't respond. Nothing was lost.");
+    await user.click(button("Try again"));
+    expect(server.names()).toEqual(["watch", "watch"]);
+    expect(isBlocked(button("Try again"))).toBe(true);
+    await server.show(ASKED);
+    await server.reply();
+    expect(status()).toHaveTextContent("The rival is reading your question.");
   });
+});
+
+it("stops when another tab plays, without losing the game", async () => {
+  const { server, unmount } = await openGame();
+  act(() => unmount());
+  expect(server.names()).toEqual(["watch"]);
+  expect(server.socket.active).toBe(false);
+});
+
+it("has a name for each card without a picture", async () => {
+  await openGame();
+  for (const { name } of CAST) expect(await card(name)).toHaveTextContent(name);
+  expect(document.querySelector("img")).toBeNull();
 });

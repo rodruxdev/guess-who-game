@@ -4,23 +4,27 @@ import {
   type GameSummary,
   type GameView,
   IDLE_AI_TURNS_DRAW,
-  RESUME_HOURS,
   type SummaryEntry,
   UNKNOWN_DRAW,
 } from "@whox-that/core/game";
+import type { GameMessage } from "@whox-that/core/protocol";
+import type { ErrorKey } from "./refusals";
 import { Button } from "./ui/Button";
 import { Portrait } from "./ui/Portrait";
+import { SendButton } from "./ui/SendButton";
 
 interface Props {
+  game: Pick<GameMessage, "view" | "characters">;
   summary: GameSummary;
-  view: GameView;
-  characters: readonly Character[];
+  /** The next game is on its way. */
+  isEntering: boolean;
+  error: ErrorKey | null;
   onAgain: () => void;
   onHome: () => void;
 }
 
 /** For the reasons that tell a number of the rules. */
-const LIMITS = { times: UNKNOWN_DRAW, turns: IDLE_AI_TURNS_DRAW, hours: RESUME_HOURS };
+const LIMITS = { times: UNKNOWN_DRAW, turns: IDLE_AI_TURNS_DRAW };
 
 function reasonKey({ result: { winner, reason } }: GameSummary, view: GameView) {
   switch (reason) {
@@ -42,8 +46,9 @@ function reasonKey({ result: { winner, reason } }: GameSummary, view: GameView) 
   }
 }
 
-export function EndingScreen({ summary, view, characters, onAgain, onHome }: Props) {
+export function EndingScreen({ game, summary, isEntering, error, onAgain, onHome }: Props) {
   const { t } = useTranslation();
+  const { view, characters } = game;
   const { winner } = summary.result;
   const find = (id: string | null) => characters.find((character) => character.id === id);
   const mismatches = summary.history.filter(
@@ -80,9 +85,14 @@ export function EndingScreen({ summary, view, characters, onAgain, onHome }: Pro
         )}
       </div>
       <div className="flex flex-none flex-wrap gap-3 border-t border-line bg-paper px-8 py-4 max-[1000px]:px-6 small:sticky small:bottom-0 small:justify-center small:px-5 small:pb-[max(16px,env(safe-area-inset-bottom))]">
-        <Button look="primary" className="min-h-12 flex-1 text-lg small:max-w-80" onClick={onAgain}>
+        {error && (
+          <p role="alert" className="basis-full text-error small:text-center">
+            {t(error)}
+          </p>
+        )}
+        <SendButton look="primary" isBlocked={isEntering} className="min-h-12 flex-1 text-lg small:max-w-80" onClick={onAgain}>
           {t("action.playAgain")}
-        </Button>
+        </SendButton>
         <Button look="outline" className="min-h-12" onClick={onHome}>
           {t("action.home")}
         </Button>

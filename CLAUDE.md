@@ -5,12 +5,14 @@ For people and agents. [README.md](README.md) has the commands and how to change
 ## Check a change
 
 1. Always: `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`.
-2. If it touches the board, a turn, the saved game or a dependency: `npm run test:e2e`.
-3. If it touches `apps/server`, `compose.yaml` or a dependency of the server: `npm run test:server`. It needs Docker, and removes its own Redis at the end.
+2. If it touches the board, a turn, the connection with the server or a dependency: `npm run test:e2e`.
+3. If it touches `apps/server`, `compose.yaml` or a dependency of the server: `npm run test:server`.
+
+The last two need Docker. Each one starts a Redis of its own, and removes it at the end.
 
 ## Browser tests
 
-They live in `apps/web/e2e/`. They are few and real: the production build, the real 3D board, the real rival and the real character API. They act like a person who reads the screen and uses a mouse, a finger or a keyboard.
+They live in `apps/web/e2e/`. They are few and real: the production build of the page and of the server, a real Redis, the real 3D board, the simple rival and the real character API. They act like a person who reads the screen and uses a mouse, a finger or a keyboard.
 
 - Nothing inside the app is mocked, seeded or reached through test hooks, and the app has no code for these tests.
 - Write a component test first. A browser test is only for what that can't show, such as the 3D board, touch or a reload, and only if breaking it would spoil the game. Before adding one, see if an existing one can cover it.

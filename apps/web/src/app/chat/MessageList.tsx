@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import type { ChatMessage } from "../../session";
+import type { ChatMessage } from "@whox-that/core/protocol";
 import { FallingTile } from "../ui/icons";
 import { messageText } from "./messageText";
 

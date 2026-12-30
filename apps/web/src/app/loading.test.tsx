@@ -8,7 +8,7 @@ afterEach(() => vi.unstubAllGlobals());
 it("shows a drawing with a short text until the board is there, and never blocks the menu", async () => {
   await openApp();
   expect(screen.getByText("Setting up the board…")).toBeVisible();
-  expect(button(/Play against the AI/)).toBeEnabled();
+  expect(button("Play against the simple rival")).toBeEnabled();
   await waitFor(() => expect(screen.queryByText("Setting up the board…")).toBeNull());
   expect(document.querySelector(".gw-fallback")).not.toBeNull();
 });

@@ -2,21 +2,21 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { I18nextProvider } from "react-i18next";
 import { describe, expect, it, vi } from "vitest";
-import type { GameResult, GameView } from "@whox-that/core/game";
+import { type GameResult, SURRENDER_FROM, viewFor } from "@whox-that/core/game";
 import { createI18n, TRANSLATIONS } from "../i18n";
-import { BRAM, CAST, MIRA } from "@whox-that/core/rival/testing";
-import { startedSession } from "../session/testing";
+import { BRAM, MIRA, play } from "@whox-that/core/rival/testing";
+import { gameMessage } from "../session/testing";
 import type { Language } from "@whox-that/core/shared";
 import { messageText } from "./chat/messageText";
 import { EndingScreen } from "./EndingScreen";
 import { GameScreen } from "./GameScreen";
+import { started } from "./testing";
 
 interface Sentences {
   unknownYou: string;
   unknownRival: string;
   noCards: string;
   messages: string;
-  left: string;
   leave: string;
   surrender: string;
   invalid: string;
@@ -29,8 +29,7 @@ const SENTENCES: Record<Language, Sentences> = {
     unknownRival: 'The rival answered "I don\'t know" 10 times.',
     noCards: "The rival didn't lower any cards for 3 of its turns in a row.",
     messages: "The chat reached its limit of 100 messages.",
-    left: "The game waited for more than 24 hours, so it counts as a loss.",
-    leave: "You can continue it in this browser within 24 hours. After that, it counts as a loss.",
+    leave: "You can continue it within 24 hours. After that, it counts as a loss.",
     surrender:
       'You have answered "I don\'t know" 5 times. At 10, the game ends in a draw. You can also surrender.',
     invalid:
@@ -41,8 +40,7 @@ const SENTENCES: Record<Language, Sentences> = {
     unknownRival: "El rival respondió «No lo sé» 10 veces.",
     noCards: "El rival no bajó ninguna carta en 3 de sus turnos seguidos.",
     messages: "El chat llegó a su límite de 100 mensajes.",
-    left: "La partida esperó más de 24 horas, así que cuenta como derrota.",
-    leave: "Puedes continuarla en este navegador durante 24 horas. Después cuenta como derrota.",
+    leave: "Puedes continuarla durante 24 horas. Después cuenta como derrota.",
     surrender:
       "Respondiste «No lo sé» 5 veces. A las 10, la partida termina en empate. También puedes rendirte.",
     invalid:
@@ -53,8 +51,7 @@ const SENTENCES: Record<Language, Sentences> = {
     unknownRival: "O rival respondeu «Não sei» 10 vezes.",
     noCards: "O rival não abaixou nenhuma carta em 3 das suas vezes seguidas.",
     messages: "O chat chegou ao limite de 100 mensagens.",
-    left: "O jogo esperou mais de 24 horas, então conta como derrota.",
-    leave: "Você pode continuar neste navegador por 24 horas. Depois disso, conta como derrota.",
+    leave: "Você pode continuar por 24 horas. Depois disso, conta como derrota.",
     surrender:
       "Você respondeu «Não sei» 5 vezes. Na 10ª, o jogo termina em empate. Você também pode desistir.",
     invalid:
@@ -66,14 +63,14 @@ describe.each(["en", "es", "pt"] as const)("the numbers of the rules in %s", (la
   const sentences = SENTENCES[language];
   const i18n = createI18n(language);
 
-  it("explain the end of the game", async () => {
-    const { view, characters } = (await startedSession("player")).getSnapshot();
+  it("explain the end of the game", () => {
+    const { view, characters } = gameMessage();
     const read = (result: GameResult, unknownCount = 0) => {
-      const ended: GameView = { ...view!, own: { ...view!.own, unknownCount } };
+      const game = { characters, view: { ...view, own: { ...view.own, unknownCount } } };
       const summary = { result, secrets: { player: MIRA.id, rival: BRAM.id }, history: [] };
       render(
         <I18nextProvider i18n={i18n}>
-          <EndingScreen summary={summary} view={ended} characters={characters} onAgain={vi.fn()} onHome={vi.fn()} />
+          <EndingScreen game={game} summary={summary} isEntering={false} error={null} onAgain={vi.fn()} onHome={vi.fn()} />
         </I18nextProvider>,
       );
       const text = screen.getByRole("heading", { level: 1 }).nextElementSibling?.textContent;
@@ -84,25 +81,34 @@ describe.each(["en", "es", "pt"] as const)("the numbers of the rules in %s", (la
     expect(read({ winner: null, reason: "unknown_answers" }, 9)).toBe(sentences.unknownRival);
     expect(read({ winner: null, reason: "no_discards" })).toBe(sentences.noCards);
     expect(read({ winner: null, reason: "message_limit" })).toBe(sentences.messages);
-    expect(read({ winner: "rival", reason: "abandoned" })).toBe(sentences.left);
   });
 
   it("tell what happens after leaving or not knowing", async () => {
-    const session = await startedSession("rival");
-    const snapshot = session.getSnapshot();
-    const view = {
-      ...snapshot.view!,
-      own: { ...snapshot.view!.own, unknownCount: 5, canSurrender: true },
-    };
+    const view = viewFor(
+      play(
+        started("rival"),
+        ...Array.from({ length: SURRENDER_FROM }).flatMap(() => [
+          ["rival", { type: "ask", text: "Is it tall?" }] as const,
+          ["player", { type: "dontKnow" }] as const,
+        ]),
+        ["rival", { type: "ask", text: "Is it old?" }],
+      ),
+      "player",
+    );
     render(
       <I18nextProvider i18n={i18n}>
         <GameScreen
-          session={session}
-          snapshot={{ ...snapshot, characters: CAST }}
-          view={view}
+          game={gameMessage({ view })}
           isSmall={false}
           isChatOpen={false}
+          isBlocked={false}
+          isLost={false}
+          error={null}
+          onAct={vi.fn()}
+          onForgetError={vi.fn()}
           onChatOpen={vi.fn()}
+          onTryAgain={vi.fn()}
+          onLeave={vi.fn()}
         />
       </I18nextProvider>,
     );

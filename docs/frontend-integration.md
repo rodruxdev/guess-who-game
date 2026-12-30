@@ -1,226 +1,66 @@
 # Connect the web app with the server
 
-The server already runs every game: against the AI, against the simple rival and between friends. The web app still plays alone in the browser. This document has everything that is missing to connect them: the steps, the screens and the errors.
+The server already runs every game: against the AI, against the simple rival and between friends. The web app plays with it against the simple rival, and [architecture.md](architecture.md#the-web-app-and-the-server) explains how. This document has everything that is missing: the steps, the screens and the errors.
 
 It is for the owner, and for the agent that builds the screens. When something is built, move what is still useful to [architecture.md](architecture.md) and delete it here. This file disappears at the end.
 
-The simple rival is the scripted one. Paths that start with `app/`, `session/` or `i18n/`, and `App.tsx`, are in `apps/web/src`.
+The simple rival is the one that follows a script. Paths that start with `app/`, `session/` or `i18n/`, and `App.tsx`, are in `apps/web/src`.
 
-## 1. The idea in one minute
+## 1. What is already there
 
-```mermaid
-graph LR
-  subgraph today["Today: all in the browser"]
-    screens1["app<br/>screens"] --> session1["session<br/>rules, simple rival, saved game"]
-  end
-  subgraph after["After: the server decides"]
-    screens2["app<br/>screens"] --> session2["session<br/>asks, and keeps the last message"]
-    session2 -- "HTTP: enter a game or a room" --> server["server<br/>rules, rivals, both characters"]
-    session2 <-- "socket: actions, and the complete game" --> server
-  end
-```
+Use these for the next steps:
 
-`app` still talks only to `session`. What changes is the inside of `session`: today it decides, and then it asks the server and shows what arrives.
-
-| | What |
+| What you need | Where it is |
 |---|---|
-| **Disappears from the browser** | The simple rival, the rules applied to a game, the character of the rival, and the game saved in `localStorage` |
-| **Stays** | The screens, the 3D board, the texts, the language of the person, the rule of one tab, and the 24 cards that decorate the home screen |
-| **Is new** | A client for HTTP, a client for the socket, and the screens of [section 4](#4-the-screens-that-are-missing) |
+| Create or join a room | `newRoom` and `joinRoom` of `session/requests.ts`. The session doesn't use them yet. |
+| Watch a room | `watch({ roomCode })` of `session/connection.ts`. The snapshot already has `room`, and it forgets the `game` when the room changes to another one. |
+| Send any message | `send` of the same file. The session only gives `act` to the screens. |
+| Send an action and show why it was refused | `app/useActions.ts` |
+| The text of a refusal | `app/refusals.ts`. Each code of [section 5](#5-the-error-codes-that-are-missing) is already there, with a general text. |
+| A button that waits while nothing can be sent | `app/ui/SendButton.tsx` |
+| A page for a game that can't go on | `app/ClosedPage.tsx` |
 
-What the browser must never do again:
+What the browser must never do:
 
 - **Choose or know the character of the rival.** It arrives in `view.other.secret` when the game has ended, and it is null before.
 - **Apply the rules.** It doesn't call `applyAction` or `applyPlayerAction`. It sends the action, and draws the next `game` message. To know which buttons to show, it reads fields that the server has already worked out, such as `view.toAct`, `view.canGuess`, `view.requestsLeft` and `view.own.canSurrender`.
 - **Use its own clock for a deadline.** The clock of a computer can be wrong. [Section 2](#the-clock) explains how to count.
 - **End a step because its time is over.** The countdown stops at zero, and the server says what happens next.
 
-## 2. A socket in five minutes
+## 2. What the messages say
 
-With HTTP, the browser asks and gets one answer. The server can't say anything by itself. A **socket** is a connection that stays open, so the server can also speak first: "your friend lowered a card". We use the library Socket.IO, which also connects again by itself.
+The exact fields are in [`packages/core/src/protocol`](../packages/core/src/protocol/index.ts), and `apps/server/play` is a complete client of all of them for the terminal, in few lines.
 
-We use both. HTTP is for entering a game or a room, because it gives the cookie that says who you are. The socket is for everything after that.
-
-### One question, message by message
-
-| | Who | Message | What it has |
-|---|---|---|---|
-| 1 | Browser, HTTP | `POST /api/games` | `{ opponent: "simple", language: "en" }` |
-| 2 | Server | the answer | `{ gameId: "1b9d" }`, and the cookie `guest` |
-| 3 | Browser | opens the socket | Nothing. The cookie goes by itself. |
-| 4 | Browser | `watch` | `{ gameId: "1b9d" }` |
-| 5 | Server | `game` | Version 1: the 24 cards, and `view.phase` is `choosing` |
-| 6 | Server | the reply to `watch` | `{ ok: true }` |
-| 7 | Browser | `act` | `{ action: { type: "choose", character: "5cf5" } }` |
-| 8 | Server | the reply, and `game` | Version 2: `view.phase` is `asking`, and `view.toAct` is `player` |
-| 9 | Browser | `act` | `{ action: { type: "ask", text: "Do they have a beard?" } }` |
-| 10 | Server | the reply, and `game` | Version 3: your question is in `messages`, and `rivalTyping` is true |
-| | | *the connection drops, and Socket.IO connects again* | |
-| 11 | Browser | `watch` | `{ gameId: "1b9d" }`, the same as in 4 |
-| 12 | Server | `game` | Version 4: complete, with the answer that arrived meanwhile |
-
-### The rules of this conversation
-
-- **`watch` goes first**, after each new connection. It says which game or room you look at. The other messages don't say it. Before `watch`, they get the error `not_watching`.
-- **Each message to the server has a reply:** `{ ok: true }`, or `{ ok: false, error: { code } }`. The reply only says if it was accepted. What changed comes in `game` and `room`. For the same action, the reply and the `game` can arrive in any order.
-- **There is no list of missed messages**, because nobody needs it. Each `game` and each `room` is complete. After a lost connection, `watch` gives everything again.
-- **`version` grows with each change.** If a message about the same game or room has a lower version than the one on the screen, ignore it. An equal one is fine. Another game against a rival starts again at 1, so only compare messages of the same place.
 - **In a room, `room` and `game` have the same version**, and `room` arrives first.
-
-### The three reasons of `closed`
-
-`closed` is the last message about what you were watching.
-
-| Reason | When | The connection | What the browser does |
-|---|---|---|---|
-| `opened_elsewhere` | The same person connected from another tab, or from another device with the same account | The server cuts it, and Socket.IO doesn't try again | Shows [a page](#the-connection) with "Play here". It must not connect by itself, or both browsers would take the game from each other forever. |
-| `room_closed` | The game ended 30 minutes ago without a rematch. A room also closes 30 minutes after the last person goes away, but then nobody is there to receive this. | Stays open for the next game | Shows [a message](#the-connection) |
-| `lost` | The server lost the game or the room because of a failure | Stays open for the next game | The same |
+- **`room_closed`** is the reason of `closed` when the game ended 30 minutes ago without a rematch. The connection stays open for the next game. A room also closes 30 minutes after the last person goes away, but then nobody is there to receive this.
 
 ### The clock
 
-Every time from the server (`view.deadline`, `view.claimWinAt`, `room.adminChangeAt`, `room.closesAt`) uses the clock of the server, in milliseconds. Each message also has `sentAt`, the time of the server when it was sent. So the time of the server now is:
+Every time from the server (`view.deadline`, `view.claimWinAt`, `room.adminChangeAt`, `room.closesAt`) uses the clock of the server, in milliseconds. `serverNow()` of `session/connection.ts` says what time it is there now. The session doesn't give it to the screens yet.
 
-```ts
-sentAt + (performance.now() - receivedAt) // receivedAt is performance.now() when the message arrived
-```
-
-`performance.now()` only counts how long the page has been open, so it doesn't matter if the clock of the computer is wrong.
-
-`apps/server/play` is a complete client of these messages for the terminal, in few lines. Read `main.ts` for the connection and `situation.ts` for the versions before you write the ones of the browser. The exact fields are in [`packages/core/src/protocol`](../packages/core/src/protocol/index.ts).
+It counts from the last message with `performance.now()`, which only knows how long the page has been open. So it doesn't matter if the clock of the computer is wrong.
 
 ## 3. The steps
 
-Each step can be a pull request of its own, and the app works after each one. Until step 3, nothing changes for who plays. From step 3 on, the game needs the server. So don't run `npm run deploy` after it: GitHub Pages only has files, and there the game couldn't start.
+Each step can be a pull request of its own, and the app works after each one. The first three are built. The game needs the server now, so don't run `npm run deploy`: GitHub Pages only has files, and there the game couldn't start.
 
 Every step also has the checks of [`CLAUDE.md`](../CLAUDE.md), and updates `docs/architecture.md` and the README if they say something else.
 
 | Step | What works after it |
 |---|---|
-| [1. The same address](#step-1-the-same-address) | The page can reach the server |
-| [2. The two clients](#step-2-the-two-clients) | The code to talk to the server, with its tests. No screen uses it yet. |
-| [3. The simple rival](#step-3-the-simple-rival-on-the-server) | Today's game, run by the server |
 | [4. The AI](#step-4-the-ai) | Games against the real AI |
 | [5. Friend rooms](#step-5-friend-rooms) | A complete game between friends, with turns and without a timer |
 | [6. Timer and call mode](#step-6-timer-and-call-mode) | The two settings of a room that are left |
 | [7. Offensive messages and reports](#step-7-offensive-messages-and-reports) | The warning, the alert, and leaving with a report |
 | [8. Accounts](#step-8-accounts) | Signing in, and the totals |
 
-### Step 1: the same address
-
-The server refuses a `POST` or a socket that comes from a page of another address (`apps/server/src/http/origin.ts`), and it has no CORS. So the browser must see only one address. A **proxy** does it: it receives everything, and passes `/api` and `/socket.io` to the server.
-
-| File | Change |
-|---|---|
-| `apps/web/vite.config.ts` | `server.proxy`, for development. `npm run preview` uses the same one. |
-| `apps/web/nginx.conf` | Two `location` blocks, for Docker and for the hosting |
-| `compose.yaml` | In `server`, `PROXIES: "1"`. In `web`, `depends_on` the server with `condition: service_healthy`. |
-| `README.md` | To work on the web app: `docker compose up redis`, `npm run dev:server` and `npm run dev` |
-
-```ts
-server: {
-  proxy: {
-    "/api": { target: "http://127.0.0.1:3000" },
-    "/socket.io": { target: "http://127.0.0.1:3000", ws: true },
-  },
-},
-```
-
-```nginx
-location /api/ {
-  proxy_pass http://server:3000;
-  proxy_set_header Host $http_host;
-  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-}
-location /socket.io/ {
-  proxy_pass http://server:3000;
-  proxy_http_version 1.1;
-  proxy_set_header Upgrade $http_upgrade;
-  proxy_set_header Connection "upgrade";
-  proxy_set_header Host $http_host;
-  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-}
-```
-
-**Easy to get wrong:**
-
-- The server compares `Origin` with `Host`, so the proxy must keep the `Host` of the browser, with its port. In Vite, don't write the short form `"/api": "http://127.0.0.1:3000"`: it changes the `Host`. In nginx, `$host` loses the port. In both cases `GET` works, every `POST` answers `invalid_request`, and the socket never connects.
-- `PROXIES` is how many proxies are in front of the server. The hosting may add one more.
-- Don't set `X-Forwarded-Proto` in nginx. The hosting sends it, nginx passes it, and the server uses it to mark the cookie as `Secure`.
-- nginx looks for the address of `server` only when it starts. After creating that container again, restart `web` too.
-
-**The hosting** isn't chosen yet. Either it can send `/api` and `/socket.io` of one domain to the server, or only the nginx container is public and the server is private behind it.
-
-**It is finished when** this answers a `gameId` in the console of the browser, at the address of Vite and at the one of Docker, and the cookie `guest` is there afterwards:
-
-```js
-await (await fetch("/api/games", { method: "POST", headers: { "content-type": "application/json" }, body: '{"opponent":"simple","language":"en"}' })).json();
-```
-
-### Step 2: the two clients
-
-Both go in `session`, so the borders between folders stay as they are. There, lint allows `fetch`, and not `window` or `document`.
-
-| File | What it has |
-|---|---|
-| `apps/web/package.json` | `socket.io-client`, in the version that `apps/server` already uses |
-| `eslint.config.js` | Only `session` can import `socket.io-client`, as only `sockets` can import `socket.io` in the server |
-| `session/requests.ts` (new) | `getMe()`, `newGame(...)`, `newRoom(...)` and `joinRoom(code, ...)`. Each one gives the data, or a code. |
-| `session/connection.ts` (new) | Connects, watches a place, sends a message and waits for its reply, and gives the messages that arrive |
-| `session/types.ts` | A new code for `ErrorReport`: `message_not_read` |
-
-**HTTP.** Check the answers with `meSchema`, `gamePlaceSchema`, `roomPlaceSchema` and `errorBodySchema`. If nothing answers, or something else does (the proxy answers 502 while the server is down), use a code of our own, `unreachable`.
-
-**The socket:**
-
-1. `io({ transports: ["websocket"], autoConnect: false })`, without an address. The server only accepts WebSocket.
-2. Connect only after a `POST` that worked, or if `returnTo` of `GET /api/me` isn't null. Without the cookie, the server refuses the connection, and Socket.IO would try forever.
-3. On each `connect`, send `watch`. The first one and the ones after a lost connection are the same.
-4. If `socket.connected` is false, send nothing and say so. Otherwise Socket.IO keeps the message and sends it before `watch`, and the server answers `not_watching`.
-5. Wait for a reply for 10 seconds at most: `socket.timeout(10_000).emitWithAck(name, data)`. OpenAI's check of a text can take 2 seconds. Without a reply, nobody knows if the server did it. Send `watch` again, and look at the game that arrives.
-6. Check each message with `toBrowserSchemas`, and each reply with `replySchema`. If one doesn't fit, this page and the server have different versions: show [the page to reload](#the-connection).
-7. Ignore a message about another place, and one with a lower version. After a `POST`, the last messages of the former place can still arrive.
-8. If `watch` answers `server_error`, try again after 3 seconds. With `game_not_found` or `room_not_found`, go to the home screen.
-9. After `opened_elsewhere`, only "Play here" connects again.
-
-**Test** in Node, with a fake socket: `watch` after each connection, nothing sent without one, an old version, a message of another place, no reply, a message that doesn't fit, and each reason of `closed`.
-
-**It is finished when** those tests pass and nothing changes on the screens.
-
-### Step 3: the simple rival on the server
-
-`GameApp` keeps reading one snapshot of `session`. Most fields of today's snapshot have the same name in the `game` message: `characters`, `view`, `messages`, `rivalTyping` and `summary`. So the screens of a game change little.
-
-| File | Change |
-|---|---|
-| `session/gameSession.ts` | Written again. It keeps `me`, the place, the last `game`, the state of the connection and `closed`, and publishes them with `publisher.ts`. |
-| `session/draft.ts`, `rivalTurn.ts`, `savedGame.ts` | **Deleted**, with their tests: `actions.test.ts`, `errors.test.ts`, `lateCards.test.ts` and most of `session.test.ts` |
-| `session/nextCards.ts`, `pictures.ts` | Stay, only for the cards that decorate the home screen |
-| `session/types.ts` | `ChatMessage` comes from the protocol. `act` returns a promise with the reply. |
-| `App.tsx`, `app/ErrorBoundary.tsx`, `app/ErrorScreen.tsx` | Without `createScriptedRival` and without `hasUnfinishedGame`: the saved game is on the server |
-| `app/GameApp.tsx`, `app/HomeScreen.tsx` | "Continue" comes from `returnTo`. Ask for `GET /api/me` at the start and each time that the home screen appears. |
-| `app/GameScreen.tsx` | `act` waits for the reply. The draft is deleted only after `ok: true`. |
-| `app/step.ts` | `failed` has [another condition](#the-rival-has-stopped) |
-| `i18n/*.ts` | The texts that say "in this browser" and "scripted" ([section 6](#6-what-would-look-wrong-with-todays-screens)) |
-| `session/testing.ts`, `app/testing.tsx` | A fake connection. The test gives the `game` messages, and checks what each button sends. The tests of `app` use it. |
-| `apps/web/playwright.config.ts`, `scripts/e2e.js`, `.github/workflows/e2e.yml` | The browser tests also need the server and Redis. `scripts/test-server.js` already starts a Redis of its own and removes it. |
-
-Also build all that is in [The connection](#the-connection), except what is about rooms.
-
-**Easy to get wrong:**
-
-- **The message `leave` loses the game.** Today `session.leave` only closes the screen, and `app/GameApp.tsx:56` calls it when the component goes away, also when another tab plays. In development, React does it once by itself at the start. There, and in "Leave", only disconnect the socket. The game waits 24 hours on the server, or 30 minutes if the person hasn't chosen a character.
-- **A new game ends the former one as a loss**, also when a person joins a room. The dialog "Start a new game?" must say it.
-- **"Play again"** is `POST /api/games` with `previousGameId`, so the other side starts. Then `watch` the new game with the same connection.
-- **Two quick clicks on a card** send the same action twice. The second one gets `card_unchanged`: ignore it.
-- **The language of a game doesn't change** when the person changes the one of the screens. It is `game.language`.
-
-**It is finished when** a whole game works, a reload goes on with it, `localStorage` has no game, and no message in the browser's tools has the character of the rival before the end. The browser tests are the same three as today.
+**The hosting** isn't chosen yet. Either it can send `/api` and `/socket.io` of one domain to the server, or only the nginx container is public and the server is private behind it. nginx already passes both, and it looks for the address of `server` only when it starts. So after creating that container again, restart `web` too. `PROXIES` is how many proxies are in front of the server, and the hosting may add one more.
 
 ### Step 4: the AI
 
 | File | Change |
 |---|---|
+| `session/gameSession.ts` | `newGame` receives the rival, and a new function sends `rivalChoice` and `report` |
 | `app/HomeScreen.tsx` | [Two rivals to choose](#home) and the games left |
 | `app/GameHeader.tsx` | Which rival is playing, from `game.rival.type` |
 | `app/chat/MessageList.tsx` | [Report an answer](#report-an-answer-of-the-ai) |
@@ -244,7 +84,7 @@ Also build all that is in [The connection](#the-connection), except what is abou
 
 **Easy to get wrong:**
 
-- When `room.gameId` changes or is null, forget the `game` of before. If the friend leaves while choosing, only a `room` arrives, and nobody says that the game is gone.
+- When `room.gameId` changes or is null, `connection.ts` forgets the `game` of before. If the friend leaves while choosing, only a `room` arrives, and nobody says that the game is gone. But `last` in `app/GameApp.tsx` keeps the former game on the screen until the next one arrives, for "Play again". In a room, look at `room.state` first.
 - To give up, send `act` with `{ type: "surrender" }`, not `leave`. While playing, `leave` only gives up. But if the game has just ended, the same `leave` takes the person out of the room.
 - After their own `leave`, a person gets no `closed`. The reply is enough to go home.
 - "Home" on the final screen must send `leave`. If it only disconnects, the friend sees "away" and waits.
@@ -272,7 +112,7 @@ A choice in [create a room](#create-a-room), a countdown in `app/GameHeader.tsx`
 
 ### Step 8: accounts
 
-Everything about accounts is here, except their lines in [section 5](#5-every-error-code).
+Everything about accounts is here, except their lines in [section 5](#5-the-error-codes-that-are-missing).
 
 - **Files:** `session/requests.ts`, `app/HomeScreen.tsx`, a new `app/AccountDialog.tsx`, and `i18n`, where `soon` disappears.
 - **Use plain requests**, as for the games, and only in `session`. The server uses Better Auth, but it refuses most of its requests, so the client that Better Auth has for the browser doesn't work here. These are all:
@@ -309,22 +149,23 @@ How to read them:
 
 - `room.` and `game.` are the fields of the last message of that name, and `view.` is `game.view`. In them, `player` is always the person who looks at the screen.
 - **The friend** is `room.rival.name`, or the text "Guest" if it is null. Here the friend is called Ana.
-- **Every button that sends something** stays disabled until the reply, so nobody sends it twice.
-- **Errors** only names the special ones. Any request can also fail with `too_many_requests`, `server_error` or `unreachable`, a new game or room with `server_full`, and any socket message with `too_many_messages`, `server_error` or no reply. [Section 5](#5-every-error-code) has their texts.
+- **Every button that sends something** stays blocked until the reply, so nobody sends it twice.
+- **Errors** only names the special ones. Any request can also fail with `too_many_requests`, `server_error` or `unreachable`, a new game or room with `server_full`, and any socket message with `too_many_messages`, `server_error` or no reply. Those already have their texts in `app/refusals.ts`.
 - Texts in quotes are proposals in English. `design/system.md` has the rules of the design: when a button can lose something, the safe one is orange and goes first.
 
 ### Home
 
-- **When:** there is no place to show. Ask for `GET /api/me` each time.
-- **Shows:** how many games against the AI are left (`aiGamesLeft`), and the way back if `returnTo` isn't null: "Continue game" with a `gameId`, "Go back to the room" with a `roomCode`.
-- **Buttons:** "Play against the AI" and "Play against the simple rival" send `POST /api/games` with `opponent: "ai"` or `"simple"`. "Play with a friend" opens [Create a room](#create-a-room). "Join" opens [Join a room](#join-a-room). "Continue" sends `watch`.
-- **First a dialog**, if `returnTo` isn't null and the person starts or joins something else. "You have an unfinished game. If you start another one, you lose it." For a room: "You are in a room. If you go on, you leave it. If you are playing, you lose."
-- **Errors:** the ones of [No AI today](#no-ai-today). If `GET /api/me` fails: "The server doesn't answer", with "Try again".
+It already has the simple rival, "Continue game", the dialog before a new game, and what to do when `GET /api/me` fails. What is missing:
+
+- **Shows:** how many games against the AI are left (`aiGamesLeft`), and "Go back to the room" if `returnTo` has a `roomCode`.
+- **Buttons:** "Play against the AI" sends `POST /api/games` with `opponent: "ai"`. "Play with a friend" opens [Create a room](#create-a-room). "Join" opens [Join a room](#join-a-room).
+- **In the dialog**, if `returnTo` is a room: "You are in a room. If you go on, you leave it. If you are playing, you lose." It also comes before joining a room.
+- **Errors:** the ones of [No AI today](#no-ai-today).
 
 ### No AI today
 
 - **When:** `POST /api/games` with `opponent: "ai"` gets `no_ai_games_left`, `ai_budget_spent` or `not_available`. Also after "Play again".
-- **Shows:** a dialog with the text of the error in [section 5](#5-every-error-code). For a guest with `no_ai_games_left`, also "Sign in to play more".
+- **Shows:** a dialog with the text of the error in [section 5](#5-the-error-codes-that-are-missing). For a guest with `no_ai_games_left`, also "Sign in to play more".
 - **Buttons:** "Play against the simple rival" sends the same request with `opponent: "simple"`. "Cancel".
 
 ### Create a room
@@ -416,12 +257,12 @@ Both are in the menu while `room.state` is `playing`. There is no "Leave" as tod
 
 ### The rival has stopped
 
-| | The AI | The simple rival |
-|---|---|---|
-| **When** | `game.rival.type` is `ai` and `hasStopped` is true: three failed tries, or it can't play today (`isResting`) | `game.rival.type` is `simple`, `view.toAct` is `rival` and `rivalTyping` is false. It is the only sign, and it is rare. |
-| **Shows** | "The AI isn't answering. Nothing was lost. You can also come back within 24 hours." If `isResting`: "The AI is resting until tomorrow. Go on with the simple rival, or come back tomorrow, within 24 hours." | Today's "The rival didn't respond. Nothing was lost." |
-| **Buttons** | "Try again" sends `rivalChoice` with `tryAgain`. "Go on with the simple rival" sends it with `simple`: the same character and cards, until the end. | "Try again" sends `watch` again |
-| **Errors** | `not_available`: it has already changed in another place | |
+It is built for the simple rival (`failed` in `app/step.ts`). For the AI:
+
+- **When:** `game.rival.type` is `ai` and `hasStopped` is true: three failed tries, or it can't play today (`isResting`).
+- **Shows:** "The AI isn't answering. Nothing was lost. You can also come back within 24 hours." If `isResting`: "The AI is resting until tomorrow. Go on with the simple rival, or come back tomorrow, within 24 hours."
+- **Buttons:** "Try again" sends `rivalChoice` with `tryAgain`. "Go on with the simple rival" sends it with `simple`: the same character and cards, until the end.
+- **Errors:** `not_available`: it has already changed in another place.
 
 The person can still move cards. While `isResting` is true, "Try again" would stop at once again. So show the simple rival as the main button.
 
@@ -433,18 +274,13 @@ The person can still move cards. While `isResting` is true, "Try again" would st
 - **Errors:** `not_available`: that message isn't an answer. `game_not_found`: the game was already deleted.
 - **On the final screen** there is no chat, and the entries of `summary.history` don't have the id of the message. Go through `game.messages` and the history in order, as `apps/server/src/games/answers.ts` does.
 
-### The connection
+### The room closed
 
-| Situation | When | Shows | Buttons |
-|---|---|---|---|
-| **It is lost** | The socket closes, or can't open | A line over the game: "There is no connection. Trying again…". The board and the chat stay, but nothing can be sent. | None. Socket.IO tries again by itself, every 5 seconds at most. |
-| **It comes back** | The reply to `watch` is `ok: true` | The line goes away. The draft that wasn't sent is still there. | |
-| **Opened in another place** | `closed` with `opened_elsewhere` | A page as the one of `app/OneTab.tsx`: "You opened the game in another place" | "Play here" connects again and sends `watch` |
-| **The room closed** | `closed` with `room_closed`, or `watch` gets `room_not_found` | "The room has closed." If the final screen is there, only this line on it. | "Home" |
-| **The game was lost** | `closed` with `lost`, or `watch` gets `game_not_found` | "The server lost this game because of a failure. We are sorry." | "Home" |
-| **A new version** | A message doesn't fit its schema | "There is a new version of the game. Your game is kept." If it happens again after reloading: "Try again in some minutes." | "Reload the page" |
+The other problems of the connection [are built](architecture.md#when-the-connection-is-lost). `app/ClosedPage.tsx` still shows this one as a lost game.
 
-`app/OneTab.tsx` stays: it asks before a second tab takes the game.
+- **When:** `closed` is `room_closed` or `room_not_found`.
+- **Shows:** "The room has closed." If the final screen is there, only this line on it.
+- **Buttons:** "Home".
 
 ### What happens with what you write
 
@@ -453,68 +289,39 @@ The brief asks to tell it, and no screen does. A link on the home screen and in 
 - OpenAI receives the messages of the games against the AI, and checks the messages and nicknames between friends. It can keep them for up to 30 days.
 - The chat is deleted with the game or the room. We can only read what somebody reports, and we delete it after 30 days.
 
-## 5. Every error code
+## 5. The error codes that are missing
 
-The texts go in `i18n`, one for each language, with the same keys. The type check fails if one is missing, and a test fails if a text has a number in digits: numbers come as parameters.
+The others [are built](architecture.md#the-web-app-and-the-server). These have the text "That isn't possible now." in `app/refusals.ts` until their step. The texts go in `i18n`, one for each language, with the same keys. The type check fails if one is missing, and a test fails if a text has a number in digits: numbers come as parameters.
 
 | Code | When | Text | What the page does |
 |---|---|---|---|
-| `invalid_request` | The data doesn't fit its schema, or the address of the page isn't the one of the server | "Something went wrong. Reload the page and try again." | It is a mistake of ours: report it |
-| `game_not_found` | The game was deleted, or it is of another person | "This game no longer exists." | Goes home |
 | `room_not_found` | No open room has this code, or the person isn't in it | "There is no open room with this code. Check it with your friend." | Stays in the form, or goes home after `watch` |
 | `room_full` | The room already has two people | "This room is full." | Stays in the form |
 | `offensive_nickname` | The nickname may be offensive, or has a link | "Choose another nickname. This one may be offensive or has a link." | Next to the nickname |
 | `no_ai_games_left` | An account has used its games of today. A guest has used theirs. Or the guests or the accounts of their network have used all of today. | "You have no games left against the AI today. The simple rival has no limit." For a guest: "Sign in to play more games against the AI. The simple rival has no limit." | [No AI today](#no-ai-today) |
 | `ai_budget_spent` | The app has spent the money of the day, in UTC | "The AI is resting until tomorrow. The simple rival still plays." | The same |
 | `not_available` | It depends on the message. In `POST /api/games`: this server has no AI. In the others: too early or too late. | "The AI isn't available now." In the others: "That isn't possible now." | Shows what the last message says |
-| `too_many_requests` | More than 30 new games, rooms and joins in 10 minutes, or 20 joins. A whole network has its own limit. | "Too many tries. Wait some minutes." | Keeps the form |
-| `server_full` | `POST /api/games` and `POST /api/rooms`, while Redis is almost full. The open games and rooms go on, and a friend can still join. | "There are too many games now. Wait some minutes." | Keeps the form |
-| `server_error` | Something broke in the server, such as Redis | "The server has a problem. Try again in a moment." | Keeps what was written |
-| `rejected` | The rules refuse the action | The table below | |
 | `may_be_offensive` | OpenAI says that the text may be offensive | [The warning](#the-warning-and-the-alert) | |
 | `link_not_allowed` | The text has a link | "Messages can't have links." | Keeps the text |
-| `too_many_messages` | More than 10 texts in 10 seconds, or 3 guesses in 30 seconds in call mode. Also too many messages of any kind. | "You are going too fast. Wait a moment." | Keeps the text |
-| `not_watching` | Something was sent before `watch` | None | Sends `watch`. It is a mistake of ours. |
 | `not_admin` | Somebody who isn't the admin sent `start` | "Only the person who runs the room can start the game." | Nothing else |
-| `unreachable` (ours) | Nobody answers, also a socket message without a reply | "The server doesn't answer. Check your connection." | "Try again" |
-
-With `rejected`, the `rejection` has another code. The type check should ask for all of them, as `apps/server/play/refusals.ts` does with the errors.
-
-| Rejection | When it can still happen | Text |
-|---|---|---|
-| `guess_needs_confirmation` | A question names a character. `characters` has which ones. | Today's dialog |
-| `names_secret` | An answer names your own character | Today's `error.namesOwn` |
-| `empty_message` | A text with only spaces | None: the button is disabled |
-| `game_ended`, `wrong_phase`, `not_your_turn`, `not_ready` | The time was over, or the friend did something at the same moment | "The game has already moved on." Keep the text. |
-| `already_chosen`, `card_unchanged` | Two quick clicks | None |
-| `claim_not_available` | The friend has come back | "Your friend is back." |
-| `clarify_not_available`, `surrender_not_offered` | Only a button that shouldn't be there | "That isn't possible now." |
-| `unknown_character`, `invalid_position`, `ai_games_only`, `human_games_only`, `unknown_action`, `malformed_action`, `message_too_long`, `connection_unchanged`, `not_due` | Never, with a page that works. A text that is too long gets `invalid_request`, so the field must keep its limit. | "That isn't possible now." |
+| `rejected`, with `claim_not_available` | The friend has come back | "Your friend is back." | Nothing else |
 
 ## 6. What would look wrong with today's screens
 
 | Today | Where | What to do | Step |
 |---|---|---|---|
-| Closing the screen calls `leave`, which would lose the game | `app/GameApp.tsx:56` | Only disconnect | 3 |
-| The draft is deleted at once, because `act` answers at once | `app/GameScreen.tsx:71` | Wait for `ok: true` | 3 |
-| Texts say that the game is in this browser, or that a new game deletes the other one | `i18n/en.ts:15`, `:23`, `:38`, `:42`, `:148`, `:169` | The game is on the server, and the other one is a loss | 3 |
-| Texts say that the rival is scripted | `i18n/en.ts:21`, `:58` | Take the name of the rival from `game.rival.type` | 3 |
-| "The game waited for more than 24 hours" for every game that was left or claimed | `app/EndingScreen.tsx:31`, `i18n/en.ts:221` | One text for `abandoned`, "The game was left, so it counts as a loss", and another one for `claimed`, "You were away, and Ana claimed the win" | 3, 5 |
-| A person who comes back after 24 hours sees the loss. With the server, they only see the home screen without "Continue". | `apps/server/src/games/games.ts:224` | Nothing for now | 3 |
-| The board of the home screen has the cards of the next game. With the server, the game has other ones, so all of them change at the start. | `app/GameApp.tsx:101` | Change them while the camera moves | 3 |
-| A card without a picture gets it with the next message of the game, not by itself | `apps/server/src/games/cards.ts:45` | Nothing. The card shows the name. | 3 |
-| "Yes" and "No" are sent in the language of the screens | `app/stepActions.ts:91` | Use the language of the chat | 3 |
-| After choosing, the screen still offers to choose, because the game waits for the friend | `app/GameApp.tsx:43` | The table of [Choose and start](#choose-and-start) | 5 |
-| The code has 6 letters or numbers. The example has 4, and the field takes 8. | `i18n/en.ts:26`, `app/HomeScreen.tsx:104` | `ROOM_CODE_LENGTH`, and an example such as 7KD2MX | 5 |
-| "The rival" for a friend with a name | `i18n/en.ts:175` and the ones below, `:216` | The name as a parameter | 5 |
+| After choosing, the screen still offers to choose, because the game waits for the friend | `screen` in `app/GameApp.tsx` | The table of [Choose and start](#choose-and-start) | 5 |
+| The code has 6 letters or numbers. The example has 4, and the field takes 8. | `home.codePlaceholder`, and the field in `app/HomeScreen.tsx` | `ROOM_CODE_LENGTH`, and an example such as 7KD2MX | 5 |
+| "The rival" for a friend with a name | `chat`, `end` and `surrender` in `i18n` | The name as a parameter | 5 |
+| "The game was left, so it counts as a loss" also when Ana claimed the win | `reasonKey` in `app/EndingScreen.tsx` | Another text for `claimed`: "You were away, and Ana claimed the win" | 5 |
 | When a friend leaves after the end, their name is gone from the final screen | `apps/server/src/rooms/messages.ts:54` | Keep the last name that arrived for this game | 5 |
 | Nothing in the chat says that Ana moved cards. Only the games against a rival have that line. | `apps/server/src/games/sides.ts:46` | The board shows it. For a screen reader, compare `view.other.down` with the last message. | 5 |
 | There is never "Ana is typing" | `apps/server/src/rooms/messages.ts:55` | Nothing. It was decided. | 5 |
 | Nothing says that the time of a step is over. The turn only changes. | `apps/server/src/games/match.ts:59` | If `missedTurns` grows in `view.own` or `view.other`: "Your time is over" or "Ana's time is over" | 6 |
-| In call mode, the page would show "Lower the cards" or "Rival's turn", and the cloth of the turn on the board | `app/step.ts:31`, `app/GameHeader.tsx:22`, `app/board/GameBoard.tsx:79` | A step of its own, and `turn: null` for the board | 6 |
-| "If you're wrong, your turn ends" is false in call mode, and the first line of the chat too | `i18n/en.ts:154`, `:158`, `:159`, `:71` | Other texts when `view.callMode` | 6 |
-| After a report, the title says "It's a draw" | `app/EndingScreen.tsx:57` | "The game is over" when `reason` is `reported` | 7 |
-| The mark of an offensive message isn't drawn | `app/chat/MessageList.tsx:61` | [The alert](#the-warning-and-the-alert) | 7 |
+| In call mode, the page would show "Lower the cards" or "Rival's turn", and the cloth of the turn on the board | `stepOf` in `app/step.ts`, `TURNS` in `app/GameHeader.tsx`, `turn` in `app/board/GameBoard.tsx` | A step of its own, and `turn: null` for the board | 6 |
+| "If you're wrong, your turn ends" is false in call mode, and the first line of the chat too | `guess` and `game.intro` in `i18n` | Other texts when `view.callMode` | 6 |
+| After a report, the title says "It's a draw" | The title in `app/EndingScreen.tsx` | "The game is over" when `reason` is `reported` | 7 |
+| The mark of an offensive message isn't drawn | `app/chat/MessageList.tsx` | [The alert](#the-warning-and-the-alert) | 7 |
 | The history of the final screen has the same text without the mark | `packages/core/src/protocol/view.ts:23` | Nothing. The person has already seen it. | 7 |
 
 ## 7. What to check at the end
