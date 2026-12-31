@@ -249,8 +249,7 @@ describe("reading, each person in their language", () => {
 
   it.each(["en", "es", "pt"] as const)("has the chat, the question to answer and the end in %s", async (language) => {
     const text = texts[language];
-    // The friend created the room in another one.
-    const game = { language: language === "en" ? "pt" : "en", messages: chat } as const;
+    const game = { messages: chat };
     const state = play(answered(ASKED, "yes"), ["player", { type: "endTurn" }], ["rival", askReady("facialHair:yes")]);
     const { server } = await open(state, { language, game });
     for (const line of [text.question, `${text.yes}.`, `${text.no}.`, `${text.dontKnow}.`, text.asks]) {

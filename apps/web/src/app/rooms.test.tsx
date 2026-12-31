@@ -15,7 +15,7 @@ const failure = (code: string) => ({ error: { code } });
 const field = (name: string) => screen.getByRole("textbox", { name });
 const nickname = () => screen.getByRole("combobox", { name: "Your nickname (optional)" });
 const dialog = (name: string) => within(screen.getByRole("dialog", { name }));
-const NEW = { language: "en", timerMinutes: null, callMode: false, nickname: null };
+const NEW = { timerMinutes: null, callMode: false, nickname: null };
 /** As when a link is opened in this tab. */
 const openLink = (hash: string) =>
   act(async () => {
@@ -221,7 +221,7 @@ it.each([
   expect(form().getByText(text)).toBeVisible();
   expect(form().queryByText(/English|Español|Português/)).toBeNull();
   await user.click(form().getByRole("button", { name: /^(Create|Crear|Criar)/ }));
-  expect(server.asked().at(-1)).toEqual(["/api/rooms", { ...NEW, language, callMode: true }]);
+  expect(server.asked().at(-1)).toEqual(["/api/rooms", { ...NEW, callMode: true }]);
   await user.click(form().getByRole("button", { name: /^Cancel/ }));
   await openLink("room=AB2XYZ");
   expect(form().getByText(text)).toBeVisible();
@@ -281,12 +281,11 @@ describe("the waiting room", () => {
   const waiting = () => screen.getByRole("heading", { name: "Waiting for a friend" });
 
   it("shows the code and the settings, and copies the link", async () => {
-    const { user } = await openRoom({ ...WAITING, settings: { language: "es", timerMinutes: null, callMode: false } });
+    const { user } = await openRoom(WAITING);
     expect(screen.getByText("AB2XYZ")).toBeVisible();
     // A screen reader says each letter.
     expect(screen.getByText("A B 2 X Y Z")).toBeInTheDocument();
     expect(screen.getByRole("main")).toHaveTextContent("Time for each step: No limit");
-    expect(screen.getByRole("main")).not.toHaveTextContent(/language|Español/i);
     await user.click(button("Copy the link"));
     expect(await navigator.clipboard.readText()).toBe(LINK);
     expect(screen.getAllByRole("status").at(-1)).toHaveTextContent("The link was copied.");
@@ -297,7 +296,7 @@ describe("the waiting room", () => {
     ["a timer", { timerMinutes: 1, callMode: false }, "Time for each step: 1 minute", "You talk on a call."],
     ["a call", { timerMinutes: null, callMode: true }, "You talk on a call. No chat, turns or timer.", "Time for each step"],
   ] as const)("shows the settings of a room with %s", async (_, settings, text, other) => {
-    await openRoom({ ...WAITING, settings: { language: "en", ...settings } });
+    await openRoom({ ...WAITING, settings });
     expect(screen.getByRole("main")).toHaveTextContent(text);
     expect(screen.getByRole("main")).not.toHaveTextContent(other);
   });

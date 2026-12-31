@@ -1,6 +1,7 @@
 import { CAST } from "@whox-that/core/rival/testing";
 import { describe, expect, it, vi } from "vitest";
 import { newGames } from "../games/testing";
+import { ASK, YES } from "../rooms/testing";
 import { personOfAccount } from "../records";
 import {
   announcedRooms,
@@ -14,7 +15,7 @@ import {
   refused,
 } from "./testing";
 
-const NEW_ROOM = { language: "en", timerMinutes: null, callMode: false } as const;
+const NEW_ROOM = { timerMinutes: null, callMode: false } as const;
 const NOT_AVAILABLE = refused("not_available");
 const CHOOSE = { action: { type: "choose", character: CAST[0]!.id } };
 
@@ -22,13 +23,12 @@ interface Options {
   readonly callMode?: boolean;
   /** Of the limits. */
   readonly now?: () => number;
-  readonly mayBeOffensive?: (text: string) => Promise<boolean>;
 }
 
 /** Two servers, and a room that Ana has created. She watches it in the first one. */
-async function anasRoom({ callMode = false, now, ...options }: Options = {}) {
+async function anasRoom({ callMode = false, now }: Options = {}) {
   const redis = newRedis();
-  const { store, rooms } = announcedRooms(redis, options);
+  const { store, rooms } = announcedRooms(redis);
   const { games } = newGames();
   const one = await newServer({ redis, rooms, games, now });
   const two = await newServer({ redis, rooms, games, now });
@@ -58,8 +58,8 @@ async function playing(options?: Options) {
 }
 
 /** Both browsers, first the one of the person who asks. */
-async function inTurn({ anas, bens }: { anas: Browser; bens: Browser }): Promise<[Browser, Browser]> {
-  await vi.waitFor(() => expect([anas, bens].map(({ games }) => games.at(-1)?.view.phase)).toEqual(["asking", "asking"]));
+async function inTurn({ anas, bens }: { anas: Browser; bens: Browser }, phase = "asking"): Promise<[Browser, Browser]> {
+  await vi.waitFor(() => expect([anas, bens].map(({ games }) => games.at(-1)?.view.phase)).toEqual([phase, phase]));
   return anas.games.at(-1)?.view.turn === "player" ? [anas, bens] : [bens, anas];
 }
 
@@ -138,34 +138,56 @@ describe("leaving a room", () => {
   });
 });
 
-describe("a text", () => {
-  it("that may be offensive comes back with a warning, and is delivered with a mark if it is sent anyway", async () => {
-    const mayBeOffensive = (text: string) => Promise.resolve(text.includes("rude"));
-    const [asker, other] = await inTurn(await playing({ mayBeOffensive }));
-    const text = "Is it a rude word?";
+describe("a browser that somebody has changed", () => {
+  const text = "Where do you live?";
+  const WRITTEN = ["ask", "answer", "requestBetter", "askToClarify"].map((type) => ({ action: { type, text } }));
+  /** Every other place where a text could go. */
+  const HIDDEN: [string, object][] = [
+    ["act", { ...WRITTEN[0], text }],
+    ["act", { action: { ...ASK, text } }],
+    ["act", { action: { ...ASK, question: text } }],
+    ["act", { action: { ...YES, text } }],
+    ["act", { action: { ...YES, answer: text } }],
+    ["act", { action: { type: "dontKnow", text } }],
+    ["act", { action: { type: "guess", character: text } }],
+    ["report", { reason: text }],
+    ["report", { messageId: text }],
+    [text, { text }],
+  ];
 
-    expect(await asker.send("act", { action: { type: "ask", text } })).toEqual(refused("may_be_offensive"));
-    expect(await asker.send("act", { action: { type: "ask", text }, sendAnyway: true })).toEqual(OK);
+  it.each([false, true])("can't send a text to the friend at any step, on a call: %s", async (callMode) => {
+    let time = 0;
+    const friends = await twoFriends({ callMode, now: () => time });
+    const { store, code, anas, bens } = friends;
+    const send = async (from: Browser, name: string, data?: object) => expect(await from.send(name, data)).toEqual(OK);
+    const steps = [
+      async () => {
+        for (const each of [anas, bens]) await send(each, "act", CHOOSE);
+        await send(anas, "start");
+      },
+      async () => send((await inTurn(friends))[0], "act", { action: ASK }),
+      async () => send((await inTurn(friends, "answering"))[1], "act", { action: YES }),
+    ];
 
-    const marked = { role: "rival", text, status: "may_be_offensive" };
-    await vi.waitFor(() => expect(other.games.at(-1)?.messages.slice(1)).toMatchObject([marked]));
-  });
+    for (const goOn of [...(callMode ? steps.slice(0, 1) : steps), () => send(anas, "leave")]) {
+      const before = (await store.load(code))!;
+      await vi.waitFor(() => expect([anas, bens].map(({ games }) => games.at(-1)?.version)).toEqual([before.version, before.version]));
+      const received = [anas, bens].map(({ games, rooms }) => [games.length, rooms.length]);
+      for (const each of [anas, bens]) {
+        // The limit of the texts would refuse them first.
+        time += 10_000;
+        for (const data of WRITTEN) {
+          expect(await each.send("act", data)).toEqual({ ok: false, error: { code: "rejected", rejection: { code: "ai_games_only" } } });
+        }
+        for (const [name, data] of HIDDEN) expect(await each.send(name, data)).toMatchObject({ ok: false });
+      }
+      expect(await store.load(code)).toEqual(before);
+      expect([anas, bens].map(({ games, rooms }) => [games.length, rooms.length])).toEqual(received);
+      await goOn();
+    }
 
-  it("goes before what the person does next, and the friend doesn't wait for its check", async () => {
-    let answer: (isOffensive: boolean) => void = () => {};
-    const mayBeOffensive = vi.fn(() => new Promise<boolean>((resolve) => (answer = resolve)));
-    const [asker, other] = await inTurn(await playing({ mayBeOffensive }));
-
-    const replies = Promise.all([
-      asker.send("act", { action: { type: "ask", text: "Is it bald?" } }),
-      asker.send("act", { action: { type: "endTurn" } }),
-    ]);
-    await vi.waitFor(() => expect(mayBeOffensive).toHaveBeenCalledOnce());
-    expect(await other.send("act", { action: { type: "setCard", position: 0, down: true } })).toEqual(OK);
-    answer(false);
-
-    // Before the question, the turn could end.
-    expect(await replies).toEqual([OK, { ok: false, error: { code: "rejected", rejection: { code: "not_your_turn" } } }]);
+    await vi.waitFor(() => expect([anas, bens].map(({ games }) => games.at(-1)?.view.phase)).toEqual(["ended", "ended"]));
+    for (const { games, rooms } of [anas, bens]) expect(JSON.stringify([games, rooms])).not.toContain(text);
   });
 });
 

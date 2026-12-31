@@ -4,6 +4,7 @@ import {
   act,
   ANA,
   anasRoom,
+  ASK,
   BEN,
   connectionOf,
   enter,
@@ -185,7 +186,7 @@ describe("the timer", () => {
     expect(view.turnNumber).toBe(1);
     await pass(1);
 
-    expect(await rooms.act(late, code, { type: "ask", text: "Bald?" })).toEqual(rejected("not_your_turn"));
+    expect(await rooms.act(late, code, ASK)).toEqual(rejected("not_your_turn"));
 
     const after = await gameSeen(rooms, other, code);
     expect(after.version).toBe(version + 1);

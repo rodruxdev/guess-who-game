@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { summarize, UNKNOWN_DRAW, viewFor } from "./index";
-import { type Driver, NAMES, started } from "./testing";
+import { type Driver, NAMES, newGame, started } from "./testing";
 
 const ask = { type: "askReady", question: "hairColor:brown" } as const;
 const yes = { type: "answerReady", answer: "yes" } as const;
@@ -43,7 +43,7 @@ describe("a ready-made question", () => {
     ]);
   });
 
-  it("ends the game after too many that they don't know, as with a text", () => {
+  it("ends the game after too many that they don't know", () => {
     const game = started();
     for (let count = 0; count < UNKNOWN_DRAW; count++) game.do("player", ask).do("rival", dontKnow);
     expect(viewOf(game).result).toEqual({ winner: null, reason: "unknown_answers" });
@@ -70,10 +70,7 @@ describe("a ready-made question", () => {
   });
 
   it("is never a guess, whatever the names of the characters are", () => {
-    const names = { ...NAMES, "id-03": ["Brown"] };
-    started({ names })
-      .rejects("player", { type: "ask", text: "Brown hair?" }, { code: "guess_needs_confirmation", characters: ["id-03"] })
-      .do("player", ask);
+    started({ names: { ...NAMES, "id-03": ["Brown"] } }).do("player", ask);
   });
 
   it("is only for its step and its side", () => {
@@ -85,8 +82,7 @@ describe("a ready-made question", () => {
       .rejects("player", ask, "wrong_phase")
       .do("rival", yes)
       .rejects("rival", no, "wrong_phase")
-      .rejects("player", { type: "accept" }, "wrong_phase")
-      .rejects("player", { type: "requestBetter" }, "wrong_phase");
+      .rejects("player", { type: "accept" }, "wrong_phase");
   });
 
   it("is only between two people who use the chat", () => {
@@ -94,11 +90,32 @@ describe("a ready-made question", () => {
     started({ callMode: true }).rejects("player", ask, "wrong_phase").rejects("player", yes, "wrong_phase");
   });
 
-  it("isn't answered with a text, and a text isn't answered with a code", () => {
+});
+
+describe("between two people, a text", () => {
+  const steps: [string, () => Driver][] = [
+    ["choosing", () => newGame()],
+    ["asking", () => started()],
+    ["answering", () => started().do("player", ask)],
+    ["lowering", () => started().do("player", ask).do("rival", yes)],
+    ["calling", () => started({ callMode: true })],
+  ];
+
+  it.each(steps)("is refused while %s, whoever sends it and whatever it is", (phase, at) => {
+    const game = at();
+    expect(viewOf(game).phase).toBe(phase);
+    for (const type of ["ask", "answer", "requestBetter", "askToClarify"] as const) {
+      for (const side of ["player", "rival"] as const) {
+        for (const text of ["Hello", ""]) game.rejects(side, { type, text }, "ai_games_only");
+      }
+    }
+  });
+
+  it("isn't needed, and its steps without one don't exist either", () => {
     started()
       .do("player", ask)
-      .rejects("rival", { type: "answer", text: "Yes" }, "wrong_phase")
-      .rejects("rival", { type: "askToClarify" }, "clarify_not_available");
-    started().do("player", written).rejects("rival", yes, "wrong_phase").do("rival", { type: "answer", text: "Yes" });
+      .rejects("rival", { type: "askToClarify" }, "clarify_not_available")
+      .do("rival", yes)
+      .rejects("player", { type: "requestBetter" }, "wrong_phase");
   });
 });

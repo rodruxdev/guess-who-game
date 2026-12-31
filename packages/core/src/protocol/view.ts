@@ -31,7 +31,7 @@ const questionSchema = z.strictObject({
   text: z.string(),
   answers: z.array(z.string()).readonly(),
   requests: z.array(z.string()).readonly(),
-  outcome: z.enum(["open", "accepted", "unknown", "unanswered", "unclear"]),
+  outcome: z.enum(["open", "accepted", "unknown", "unclear"]),
   clarification: z.string().optional(),
 });
 

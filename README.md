@@ -60,7 +60,7 @@ The server reads these variables, and the ones to [let people sign in](#let-peop
 | `HOST` | The address where it listens | `127.0.0.1` |
 | `REDIS_URL` | Where Redis is. Give it a maximum of memory (`maxmemory`), as `compose.yaml` does: then the server stops new games [before it is full](docs/architecture.md#limits), and the open ones go on. | `redis://127.0.0.1:6379` |
 | `LOG_LEVEL` | How much it logs: `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent` | `info` |
-| `OPENAI_API_KEY` | A secret. With it, the AI can play, which costs money. OpenAI also checks if the texts between friends may be offensive, for free, but only `npm run play` can still write one. `docker compose up` also takes it from the file `.env`. | The AI doesn't play, and nobody checks the messages |
+| `OPENAI_API_KEY` | A secret. With it, the AI can play, which costs money. `docker compose up` also takes it from the file `.env`. | The AI doesn't play |
 | `AI_DAILY_USD` | How many dollars the AI can spend each day, in all the games together. After that, new games can't have it until the next day in UTC. The ones that have already started can go on until twice this amount. With `0`, the AI doesn't play. Each person also has [a limit of games](docs/architecture.md#ai-games-of-each-person). | `0.16`, about $5 per month |
 | `OPENAI_BASE_URL` | Where OpenAI is. The tests put a fake one there. | `https://api.openai.com/v1` |
 | `PROXIES` | How many proxies of ours are in front of the server, from 0 to 9. Some [limits](docs/architecture.md#limits) need the address of each person, and a proxy hides it. With a wrong number, everybody shares those limits, or anybody can avoid them. | `0` |
@@ -112,7 +112,7 @@ npm run play
 npm run play -- --as friend
 ```
 
-You can play against the simple rival or the AI, create a room, or join one with its code. The AI needs a server with `OPENAI_API_KEY`. What you write is a question or an answer, and commands start with `/`. `/help` shows the ones that you can use at that moment:
+You can play against the simple rival or the AI, create a room, or join one with its code. The AI needs a server with `OPENAI_API_KEY`. Against a rival, what you write is a question or an answer. With a friend, nobody writes. Commands start with `/`. `/help` shows the ones that you can use at that moment:
 
 | Command | What it does |
 |---|---|
@@ -120,16 +120,16 @@ You can play against the simple rival or the AI, create a room, or join one with
 | `/start` | The admin of a room starts the game |
 | `/guess 5` | Guesses your rival's character |
 | `/questions hair`, `/ask 12` | With a friend: shows the ready-made questions of a topic, and asks one of them by its number |
-| `/yes`, `/no` | Answers a ready-made question |
-| `/accept`, `/better` | Accepts the answer, or asks for a better one. You can add a text to `/better`. |
-| `/dontknow`, `/clarify` | Says that you don't know, or asks for a clearer question. You can add a text to `/clarify`. |
+| `/yes`, `/no` | With a friend: answers the question |
+| `/accept`, `/better` | Against a rival: accepts the answer, or asks for a better one. You can add a text to `/better`. |
+| `/dontknow` | Says that you don't know |
+| `/clarify` | Against a rival: asks for a clearer question. You can add a text. |
 | `/lower 3 12`, `/raise 3` | Lowers or raises cards |
 | `/end` | Ends your turn |
 | `/cards` | Shows your cards |
 | `/claim` | Wins, when your friend doesn't play for a while |
 | `/report`, `/giveup` | Ends the game, without a winner or with a loss. Against the AI, `/report` reports its last answer, and the game goes on. |
 | `/tryagain`, `/simple` | When the AI has stopped: asks it again, or goes on with the simple rival |
-| `/anyway` | Sends a message that may be offensive, with a mark |
 | `/rematch`, `/leave` | Plays again, or goes back to the menu |
 | `/quit` | Closes the client. The next time, it offers to go on. |
 
@@ -194,7 +194,7 @@ The summary goes to the screen, and everything else to a file in `apps/server/ev
 
 ### Read the reports
 
-`npm run reports` shows the reports of the last 30 days: the date, the reason, the language and what was reported. For a friend, that is their nickname, and what they wrote if they used `npm run play`. For an answer of the AI, it is the question, the answer and the character that the AI had. Without anything else, it reads the database of `npm run dev:server`. To read the real ones, put the `DATABASE_URL` and the `REPORTS_KEY` of that server in a file `.env` at the root, and remove them afterwards. The first line says which database it is reading. If no server has used that database yet, the answer is `no such table`.
+`npm run reports` shows the reports of the last 30 days: the date, the reason, the language and what was reported. For a friend, that is their nickname. For an answer of the AI, it is the question, the answer and the character that the AI had. Without anything else, it reads the database of `npm run dev:server`. To read the real ones, put the `DATABASE_URL` and the `REPORTS_KEY` of that server in a file `.env` at the root, and remove them afterwards. The first line says which database it is reading. If no server has used that database yet, the answer is `no such table`.
 
 ### See how the server works
 

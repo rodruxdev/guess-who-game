@@ -11,9 +11,9 @@ export const DEFAULT_MESSAGE_LIMIT = 100;
 /** AI games only. In one turn, by the side whose turn it is: the last one ends it. */
 export const MAX_INVALID_MESSAGES = 3;
 
-/** Requests for a better answer to one question. */
+/** AI games only. Requests for a better answer to one question. */
 export const MAX_REQUESTS = 2;
-/** Requests for a clearer question in one turn. */
+/** AI games only. Requests for a clearer question in one turn. */
 export const MAX_CLARIFICATIONS = 2;
 
 /** "I don't know" answers of one side in the whole game: in AI games, from here it may surrender... */

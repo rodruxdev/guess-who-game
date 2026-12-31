@@ -23,22 +23,17 @@ const CHOSEN = { player: "resident-1", rival: "resident-2" };
 const newGame = (setup: Partial<GameSetup> = {}): Driver =>
   started({ characters: characters.map(({ id }) => id), names: namesFor(characters), ...setup }, CHOSEN);
 
-/** With every kind of entry in its history. */
-const finished = (): GameState =>
-  newGame()
-    .round()
-    .do("player", { type: "guess", character: "resident-3" })
-    .do("rival", { type: "askReady", question: "traits:wings" })
-    .do("player", { type: "dontKnow" })
-    .do("rival", { type: "ask", text: "Tall?" })
-    .do("player", { type: "askToClarify", text: "How tall?" })
-    .do("rival", { type: "endTurn" })
-    .do("player", { type: "guess", character: CHOSEN.rival }).state;
+/** With every kind of entry in its history: written questions against the AI, and ready-made ones with a friend. */
+function finished(mode: "ai" | "human"): GameState {
+  const game = newGame({ mode }).round().do("player", { type: "guess", character: "resident-3" }).ask();
+  game.do("player", mode === "ai" ? { type: "askToClarify", text: "How long?" } : { type: "dontKnow" });
+  return game.do("rival", { type: "endTurn" }).do("player", { type: "guess", character: CHOSEN.rival }).state;
+}
 
 const CHAT: ChatMessage[] = [
   { id: "m1", role: "system", key: "event.turnStarted", params: { side: "player", turnNumber: 1 } },
   { id: "m2", role: "player", text: "Long hair?", status: "sent" },
-  { id: "m3", role: "rival", text: "Rude words", status: "may_be_offensive" },
+  { id: "m3", role: "rival", text: "Yes, very long", status: "sent" },
   { id: "m4", role: "player", text: "What's the name?", status: "invalid" },
   { id: "m5", role: "rival", key: "chat.invalidMessage", params: {} },
   { id: "m6", role: "player", key: "chat.dontKnow", params: {} },
@@ -57,7 +52,7 @@ const messageOf = (state: GameState, side: Side = "player"): GameMessage => ({
   id: "game-1",
   version: 1,
   sentAt: 1_800_000_000_000,
-  language: "es",
+  language: state.mode === "ai" ? "es" : null,
   characters,
   view: viewFor(state, side),
   messages: CHAT,
@@ -71,16 +66,14 @@ const accepts = (message: unknown) => gameSchema.safeParse(message).success;
 
 describe("the game", () => {
   it("arrives complete at every step and after the end", () => {
-    const game = newGame();
+    const game = newGame({ mode: "ai" });
     const states = [
       game.state,
-      game.do("player", { type: "ask", text: "Tall?" }).state,
-      game.do("rival", { type: "answer", text: "Yes" }).state,
+      game.ask().state,
+      game.answer().state,
       game.do("player", { type: "accept" }).state,
-      newGame()
-        .do("player", { type: "askReady", question: "kind:human" })
-        .do("rival", { type: "answerReady", answer: "yes" }).state,
-      finished(),
+      newGame().round().state,
+      finished("human"),
       newGame({ callMode: true }).state,
       newGame().do("player", { type: "report" }).state,
     ];
@@ -107,7 +100,7 @@ describe("the game", () => {
 
   it("never has the rival's character before the end", () => {
     const message = messageOf(newGame().state);
-    const { view, summary } = messageOf(finished());
+    const { view, summary } = messageOf(finished("human"));
     const other = { ...message.view.other, secret: view.other.secret };
     expect(other.secret).toBe(CHOSEN.rival);
     expect(accepts(message)).toBe(true);
@@ -117,7 +110,7 @@ describe("the game", () => {
 
   it("has a result and a summary exactly when it has ended", () => {
     const playing = messageOf(newGame().state);
-    const ended = messageOf(finished());
+    const ended = messageOf(finished("human"));
     const { result } = ended.view;
     expect(result).toEqual({ winner: "player", reason: "correct_guess" });
     expect(accepts({ ...playing, view: { ...playing.view, result } })).toBe(false);
@@ -131,11 +124,11 @@ describe("the game", () => {
       accepts({ ...message, view: { ...message.view, result }, summary: { ...message.summary, result } });
     expect(withResult(reported, { winner: null, reason: "reported", reportedBy: "rival" })).toBe(true);
     expect(withResult(reported, { winner: null, reason: "reported" })).toBe(false);
-    expect(withResult(messageOf(finished()), { winner: "player", reason: "surrender", reportedBy: "rival" })).toBe(false);
+    expect(withResult(messageOf(finished("human")), { winner: "player", reason: "surrender", reportedBy: "rival" })).toBe(false);
   });
 
   it("must be turned around for the second person", () => {
-    for (const state of [newGame().state, finished(), newGame().do("rival", { type: "report" }).state]) {
+    for (const state of [newGame().state, finished("human"), newGame().do("rival", { type: "report" }).state]) {
       const message = messageOf(state, "rival");
       const turned = {
         ...message,
@@ -148,9 +141,11 @@ describe("the game", () => {
   });
 
   it("has nothing unknown in any of its parts", () => {
-    const message = messageOf(finished());
-    expect(accepts(message)).toBe(true);
-    for (const changed of withUnknownField(message)) expect(accepts(changed)).toBe(false);
+    for (const mode of ["ai", "human"] as const) {
+      const message = messageOf(finished(mode));
+      expect(accepts(message)).toBe(true);
+      for (const changed of withUnknownField(message)) expect(accepts(changed)).toBe(false);
+    }
   });
 
   it("says who the rival is, and whether the AI stopped", () => {
@@ -197,7 +192,7 @@ describe("the room", () => {
     code: "AB2XYZ",
     version: 1,
     sentAt: 1_800_000_000_000,
-    settings: { language: "en", timerMinutes: null, callMode: true },
+    settings: { timerMinutes: null, callMode: true },
     state: "waiting",
     gameId: null,
     player: person,

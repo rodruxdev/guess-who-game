@@ -1,19 +1,11 @@
-import { otherSide, type Side } from "@whox-that/core/game";
-import type { ChatMessage } from "@whox-that/core/protocol";
+import type { Side } from "@whox-that/core/game";
 import type { Language } from "@whox-that/core/shared";
 import { z } from "zod";
 import { encrypt } from "./encryption";
 import type { Report, ReportReason } from "./entries";
 
-/** The last ones are enough to understand what happened. */
-const MAX_MESSAGES = 100;
-
-const friendSchema = z.strictObject({
-  /** The nickname of the reported person, or null. */
-  name: z.string().nullable(),
-  /** What they wrote, in order. */
-  messages: z.array(z.string()),
-});
+/** The nickname of the reported person, or null. */
+const friendSchema = z.strictObject({ name: z.string().nullable() });
 const answerSchema = z.strictObject({
   /** The name of the rival's character. Without it, nobody could say if the answer is wrong. */
   character: z.string(),
@@ -32,13 +24,11 @@ interface About {
   readonly at: number;
 }
 
-export interface NewReport extends About {
+export interface NewReport extends Omit<About, "language"> {
   /** Who reports. */
   readonly by: Side;
   /** The nickname of the other person. */
   readonly name: string | null;
-  /** The whole chat, where each `role` is a side. */
-  readonly messages: readonly ChatMessage[];
 }
 
 /** One answer in a game against the AI. It has the character, so it is never clear text outside its game. */
@@ -51,14 +41,11 @@ function write(key: Buffer, id: string, about: About, content: ReportContent): R
   return { type: "report", id, reportedAt: at, reason, language, text: encrypt(key, id, JSON.stringify(content)) };
 }
 
-/** Writes the reports of friends, already encrypted. They never have what the person who reports wrote. */
+/** Writes the reports of friends, already encrypted. A room has no language, but the column of the reports needs one. */
 export const createReporter =
   (key: Buffer) =>
-  ({ by, name, messages, ...about }: NewReport): Report => {
-    const reported = otherSide(by);
-    const texts = messages.flatMap((message) => (message.role === reported && "text" in message ? [message.text] : []));
-    return write(key, `${about.gameId}/${by}`, about, { name, messages: texts.slice(-MAX_MESSAGES) });
-  };
+  ({ by, name, ...about }: NewReport): Report =>
+    write(key, `${about.gameId}/${by}`, { ...about, language: "en" }, { name });
 
 /** Writes the reports of an answer, already encrypted. */
 export const createAnswerReporter =

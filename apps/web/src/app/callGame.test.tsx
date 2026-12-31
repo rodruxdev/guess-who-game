@@ -31,7 +31,7 @@ afterEach(() => vi.unstubAllGlobals());
 const CALL = { callMode: true };
 const PLAYING = {
   state: "playing",
-  settings: { language: "en", timerMinutes: null, callMode: true },
+  settings: { timerMinutes: null, callMode: true },
 } as const satisfies Partial<RoomMessage>;
 const START = friendStarted(CALL);
 const [WRONG, OTHER] = [others[0]!, others[1]!];
@@ -59,7 +59,7 @@ describe("a game on a call", () => {
     await user.click(button("Create the room"));
     expect(server.asked().at(-1)).toEqual([
       "/api/rooms",
-      { language: "en", timerMinutes: null, callMode: true, nickname: null },
+      { timerMinutes: null, callMode: true, nickname: null },
     ]);
     await server.answer(ROOM);
     await server.open();

@@ -15,7 +15,7 @@ const GAME: FinishedGame = {
   endedAt: Date.UTC(2026, 11, 29),
   rival: "friend",
   callMode: true,
-  language: "pt",
+  language: null,
   winner: null,
   reason: "reported",
   turns: 7,
@@ -98,7 +98,7 @@ describe("the archive", () => {
         ended_at: GAME.endedAt,
         rival: "friend",
         call_mode: 1,
-        language: "pt",
+        language: null,
         winner: null,
         reason: "reported",
         turns: 7,
@@ -111,11 +111,12 @@ describe("the archive", () => {
   it("keeps the numbers of the AI in their own columns", async () => {
     const archive = openArchive();
 
-    await archive.keep({ ...GAME, rival: "ai", ai: AI });
+    await archive.keep({ ...GAME, rival: "ai", language: "pt", ai: AI });
 
     expect(await rowsOf("finished_games")).toMatchObject([
       {
         rival: "ai",
+        language: "pt",
         ai_model: "gpt-6-luna",
         ai_prompt_version: "2",
         ai_calls: 40,
@@ -207,7 +208,7 @@ describe("the archive", () => {
     await Promise.all(archives.map((archive, index) => archive.keep({ ...GAME, id: `game-${index}` })));
 
     expect(await rowsOf("finished_games")).toHaveLength(2);
-    expect(await rowsOf("__drizzle_migrations")).toHaveLength(3);
+    expect(await rowsOf("__drizzle_migrations")).toHaveLength(4);
   });
 
   it("doesn't fail before the first query, and tries again with the next one", async () => {

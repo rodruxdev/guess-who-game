@@ -71,6 +71,9 @@ function checkInvariants(state: GameState): void {
     expect(mine.other.upCount).toBe(theirs.own.upCount);
     expect(mine.own.upCount).toBe(mine.own.cards.filter((card) => !card.down).length);
     expect(mine.own.cards.map((card) => card.character).sort().join()).toBe(IDS.join());
+    // Texts only against the AI, and codes only between people.
+    const never = mine.mode === "ai" ? "ready" : "question";
+    expect(mine.history.filter(({ type }) => type === never)).toEqual([]);
     if (mine.phase === "ended") {
       expect(mine.result).not.toBeNull();
       expect(mine.toAct).toBeNull();
@@ -86,10 +89,11 @@ function checkInvariants(state: GameState): void {
 
 /** A step that is always legal for the side to act, so no game can get stuck. */
 function expectNotStuck(state: GameState, now: number): void {
-  const { phase, toAct, history } = viewFor(state, "player");
+  const { mode, phase, toAct } = viewFor(state, "player");
+  const isAi = mode === "ai";
   const steps: Partial<Record<typeof phase, Action>> = {
-    asking: { type: "ask", text: "Tall?" },
-    answering: history.at(-1)?.type === "ready" ? { type: "answerReady", answer: "yes" } : { type: "answer", text: "Yes" },
+    asking: isAi ? { type: "ask", text: "Tall?" } : { type: "askReady", question: "kind:human" },
+    answering: isAi ? { type: "answer", text: "Yes" } : { type: "answerReady", answer: "yes" },
     reviewing: { type: "accept" },
     lowering: { type: "endTurn" },
   };
@@ -145,18 +149,18 @@ describe("seeded random games", () => {
 });
 
 describe("no leaks", () => {
-  it("shows the player exactly the same whatever the rival chose, holds or lowered", () => {
+  it.each(["ai", "human"] as const)("shows the player the same whatever the rival chose, holds or lowered: %s", (mode) => {
     for (let seed = 0; seed < 50; seed++) {
       // Same draws for the first turn and the player's board, different ones for the rival's.
       const twin = (rivalSeed: number, secret: string) => {
         const shared = seeded(seed);
         const own = seeded(rivalSeed);
         let draws = 0;
-        const game = newGame({ timerMinutes: 1 }, () => (draws++ < 25 ? shared() : own()));
-        return game
+        const setup = { mode, timerMinutes: mode === "ai" ? null : 1 } as const;
+        const game = newGame(setup, () => (draws++ < 25 ? shared() : own()))
           .do("rival", { type: "choose", character: secret })
-          .do("player", { type: "choose", character: "id-05" })
-          .do("player", { type: "start" });
+          .do("player", { type: "choose", character: "id-05" });
+        return mode === "ai" ? game : game.do("player", { type: "start" });
       };
       const a = twin(1000 + seed, "id-10");
       const b = twin(2000 + seed, "id-11");

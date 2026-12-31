@@ -23,11 +23,7 @@ const noData = z.strictObject({});
  */
 export const toServerSchemas = {
   watch: placeSchema,
-  act: z.strictObject({
-    action: playerActionSchema,
-    /** After a `may_be_offensive`, to deliver the text with a mark. */
-    sendAnyway: z.literal(true).optional(),
-  }),
+  act: z.strictObject({ action: playerActionSchema }),
   /** The admin starts the game. */
   start: noData,
   /** Gives up, or leaves the room when nobody is playing. */

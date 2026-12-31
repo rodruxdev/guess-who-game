@@ -13,11 +13,11 @@ import {
   type TimerMinutes,
 } from "@whox-that/core/game";
 import type { ErrorCode, Reply, RoomMessage } from "@whox-that/core/protocol";
-import type { Language, Nickname } from "@whox-that/core/shared";
+import type { Nickname } from "@whox-that/core/shared";
 import { apply, type Match, showAction } from "../games";
 
 /** Change it whenever `Room`, `Match` or the state of the rules changes. A server only reads the rooms with its number. */
-export const ROOM_FORMAT = 4;
+export const ROOM_FORMAT = 5;
 
 /** Later than this without the admin, the other person is the admin. */
 const ADMIN_WAIT_MS = 2 * 60_000;
@@ -29,8 +29,6 @@ const CHECK_SERVERS_MS = 30_000;
 const SIDES: readonly Side[] = ["player", "rival"];
 
 export interface RoomSettings {
-  /** Of the chat. */
-  readonly language: Language;
   readonly timerMinutes: TimerMinutes | null;
   readonly callMode: boolean;
 }
@@ -202,20 +200,12 @@ export function disconnect(room: Room, connection: string, now: number): Room {
 export const handOver = (room: Room, side: Side, to: string): Room =>
   sideOf(room, to) ? room : changePerson(room, side, { personId: to });
 
-/** With `mayBeOffensive`, the text of the action has a mark. */
-export function act(
-  room: Room,
-  side: Side,
-  action: PlayerAction,
-  mayBeOffensive: boolean,
-  now: number,
-): Room | Refusal {
+export function act(room: Room, side: Side, action: PlayerAction, now: number): Room | Refusal {
   const { game } = room;
   if (!game) return refusal("not_available");
   const attempt = applyPlayerAction(game.state, side, action, { now });
   if (!attempt.ok) return rejected(attempt.rejection);
-  const said = showAction(game, side, action, mayBeOffensive ? "may_be_offensive" : "sent");
-  return withGame(room, apply(said, side, action, now), now);
+  return withGame(room, apply(showAction(game, side, action), side, action, now), now);
 }
 
 export function start(room: Room, side: Side, now: number): Room | Refusal {

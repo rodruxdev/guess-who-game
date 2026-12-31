@@ -114,7 +114,7 @@ function wasNeverOpen(error: unknown): boolean {
 const isFree = (error: unknown) => statusOf(error) !== undefined || wasNeverOpen(error);
 
 /** The code of an error of the library, without anything of its text. */
-export function failureOf(error: unknown) {
+function failureOf(error: unknown) {
   if (error instanceof APIUserAbortError) return "aborted";
   if (error instanceof APIConnectionTimeoutError) return "timeout";
   const status = statusOf(error);

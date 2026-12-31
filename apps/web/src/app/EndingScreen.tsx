@@ -210,9 +210,7 @@ function Entry({ entry, nameOf, noteFor }: EntryProps) {
           {noteFor(index)}
         </span>
       ))}
-      {(outcome === "unknown" || outcome === "unclear" || outcome === "unanswered") && (
-        <span className="block">{t(`end.${outcome}`)}</span>
-      )}
+      {(outcome === "unknown" || outcome === "unclear") && <span className="block">{t(`end.${outcome}`)}</span>}
       {entry.markedAsNotMatching && (
         <span className="mt-1 block font-semibold text-error">{t("end.mismatch")}</span>
       )}

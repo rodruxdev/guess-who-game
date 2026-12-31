@@ -84,8 +84,6 @@ export function createNumbers(meter: Meter) {
   const calls = counter("whox.calls", "Calls to Redis, SQLite, OpenAI and the rival");
   // service, operation
   const callSeconds = seconds("whox.call.duration", "How long those calls take");
-  // result ("fine", "flagged" or "not_checked")
-  const texts = counter("whox.texts", "Texts between friends, and what OpenAI says of them");
   // ai_job, model, result
   const aiCalls = counter("whox.ai.calls", "Calls to the AI that plays");
   // ai_job, model, kind
@@ -102,7 +100,6 @@ export function createNumbers(meter: Meter) {
   }
   for (const each of [created, joined]) each.add(0);
   for (const type of ["game", "room"]) lost.add(0, { type });
-  for (const result of ["fine", "flagged", "not_checked"]) texts.add(0, { result });
 
   function called(service: Part, operation: string, result: "ok" | "failed", took: number): void {
     const labels = { service, operation };
@@ -138,7 +135,6 @@ export function createNumbers(meter: Meter) {
     roomCreated: () => created.add(1),
     roomJoined: () => joined.add(1),
     saveLost: (type: "game" | "room") => lost.add(1, { type }),
-    textChecked: (result: "fine" | "flagged" | "not_checked") => texts.add(1, { result }),
     /** Once, if the AI can play. For the same reason as the zeros above. */
     aiStarts(model: string): void {
       for (const ai_job of JOBS) {

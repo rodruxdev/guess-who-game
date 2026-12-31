@@ -1,5 +1,5 @@
 import { type EndReason, otherSide, type Side } from "@whox-that/core/game";
-import type { ChatMessage, GameMessage, RoomMessage } from "@whox-that/core/protocol";
+import type { GameMessage, RoomMessage } from "@whox-that/core/protocol";
 import { questionText } from "@whox-that/core/shared";
 import { board, cardOf, clock, nameOf, rivalOf, type Situation, status, waitingFor } from "./situation";
 
@@ -19,9 +19,9 @@ function roomNews(former: RoomMessage | null, room: RoomMessage): string[] {
   const name = nameOf(rival ?? before);
   const lines: string[] = [];
   if (!former) {
-    const { language, timerMinutes, callMode } = settings;
+    const { timerMinutes, callMode } = settings;
     const timer = timerMinutes === null ? "without a timer" : `with a timer of ${timerMinutes} min for each step`;
-    lines.push(`You are in the room ${room.code}, ${callMode ? "in call mode" : `with a chat in "${language}"`}, ${timer}.`);
+    lines.push(`You are in the room ${room.code}, ${callMode ? "in call mode" : timer}.`);
   }
   if (rival && !before) lines.push(`${name} is in the room${rival.connected ? "" : ", but isn't connected"}.`);
   if (rival && before && rival.connected !== before.connected) {
@@ -91,12 +91,6 @@ function secretsLine(game: GameMessage, secrets: Record<Side, string | null>): s
   return `Your character was ${secretOf("player")}. The one of your rival was ${secretOf("rival")}.`;
 }
 
-const MARKS = {
-  sent: "",
-  invalid: " This doesn't count.",
-  may_be_offensive: " This may be offensive.",
-} satisfies Record<Extract<ChatMessage, { text: string }>["status"], string>;
-
 /** One line for each message of the chat. */
 function chatLines(game: GameMessage): string[] {
   const rival = rivalOf(game);
@@ -106,7 +100,7 @@ function chatLines(game: GameMessage): string[] {
   return game.messages.map((message) => {
     if ("text" in message) {
       const { role, text, status } = message;
-      return `${who(role)} ${role === turn ? "asked" : "answered"}: "${text}"${MARKS[status]}`;
+      return `${who(role)} ${role === turn ? "asked" : "answered"}: "${text}"${status === "invalid" ? " This doesn't count." : ""}`;
     }
     switch (message.key) {
       case "chat.question":

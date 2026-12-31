@@ -12,7 +12,7 @@ const GAME: FinishedGame = {
   endedAt: 1,
   rival: "friend",
   callMode: false,
-  language: "en",
+  language: null,
   winner: null,
   reason: "reported",
   turns: 3,

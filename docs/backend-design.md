@@ -4,7 +4,7 @@
 
 The server runs every game. It keeps both hidden characters, checks every action and sends each person only what they may see. The rules are in `packages/core`, and only the server applies them.
 
-Already built, and described in [architecture.md](architecture.md#server): complete games against the AI and the simple rival, the budget of the AI and the AI games of each person, friend rooms with call mode and rematches, the sockets, Redis, guests, accounts and their totals, several servers at the same time, finished games and reports in SQLite, the check of offensive messages and links with its screens, the limits, and the monitoring.
+Already built, and described in [architecture.md](architecture.md#server): complete games against the AI and the simple rival, the budget of the AI and the AI games of each person, friend rooms with call mode and rematches, the sockets, Redis, guests, accounts and their totals, several servers at the same time, finished games and reports in SQLite, the limits, and the monitoring.
 
 The [brief](release-1-brief.md) says what the game does. The [task document](../odd/tasks/backend-mvp.md) says who builds each part and in what order.
 

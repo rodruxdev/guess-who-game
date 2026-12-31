@@ -1,4 +1,3 @@
-export { createModerator } from "./moderator";
 export type { AiCall, AiFailure } from "./openAi";
 export { createOpenAiRival, DEFAULT_MODEL } from "./openAiRival";
 export type { Meaning, OpenAiRival, OpenAiRivalOptions } from "./openAiRival";

@@ -41,19 +41,10 @@ export function textOf(action: PlayerAction): string | null {
   return text.trim() === "" ? null : text;
 }
 
-/** If a person says something with it, with a text or with a ready-made question or answer. */
-export const isMessage = (action: PlayerAction): boolean =>
-  textOf(action) !== null || action.type === "askReady" || action.type === "answerReady";
-
-/** Adds to the chat what a person said, with text or with a button. The status is only for a text. */
-export function showAction<M extends Match>(
-  match: M,
-  side: Side,
-  action: PlayerAction,
-  status: "sent" | "may_be_offensive" = "sent",
-): M {
+/** Adds to the chat what a person said, with a text or with a button. */
+export function showAction<M extends Match>(match: M, side: Side, action: PlayerAction): M {
   const text = textOf(action);
-  if (text !== null) return addMessage(match, { role: side, text, status });
+  if (text !== null) return say(match, side, text);
   if (action.type === "askReady") {
     const { question } = action;
     return addMessage(match, { role: side, key: "chat.question", params: { question } });

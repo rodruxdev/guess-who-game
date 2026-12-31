@@ -4,17 +4,13 @@ import { CHARACTER_COUNT } from "../game";
 import { idSchema, languageSchema, nicknameSchema, sentAtSchema } from "./fields";
 import { countSchema, endReasonSchema, questionCodeSchema, sideSchema, summarySchema, viewSchema } from "./view";
 
+/** What somebody wrote. Only in a game against the AI or the simple rival. */
 const textSchema = z.strictObject({
   id: idSchema,
   role: sideSchema,
   text: z.string(),
-  status: z.enum([
-    "sent",
-    /** The AI found it off-topic, abusive or asking for the name. */
-    "invalid",
-    /** The person who wrote it saw the warning and sent it anyway. The other one sees an alert. */
-    "may_be_offensive",
-  ]),
+  /** Invalid if the rival found it off-topic, abusive or asking for the name. */
+  status: z.enum(["sent", "invalid"]),
 });
 
 /** What someone says with a button, or the fixed reply to an invalid message. */
@@ -82,8 +78,8 @@ export const gameMessageSchema = z
     /** Grows with each change, so the browser can ignore a message that arrives late. */
     version: countSchema,
     sentAt: sentAtSchema,
-    /** Of the chat. */
-    language: languageSchema,
+    /** Of the texts of the rival. Null with a friend, because each one reads the game in their own language. */
+    language: languageSchema.nullable(),
     characters: z.array(characterSchema).length(CHARACTER_COUNT).readonly(),
     view: viewSchema,
     messages: z.array(chatMessageSchema).readonly(),

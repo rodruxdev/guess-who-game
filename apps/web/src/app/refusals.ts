@@ -19,9 +19,6 @@ const ERRORS: Record<Exclude<ErrorCode, "rejected"> | RequestFailure, ErrorKey |
   too_many_requests: "error.tooManyTries",
   server_full: "error.full",
   server_error: "error.server",
-  // Only about a text for a friend, and this page has none.
-  may_be_offensive: "error.notPossible",
-  link_not_allowed: "error.notPossible",
   too_many_messages: "error.tooFast",
   // The connection says it to the server again.
   not_watching: null,

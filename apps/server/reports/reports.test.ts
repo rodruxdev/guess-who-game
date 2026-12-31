@@ -24,25 +24,17 @@ async function run(env: Record<string, string>) {
   return { code, lines };
 }
 
-/** Ana reports what Ben wrote. */
-const report = (key: Buffer, gameId: string, at: number, name: string | null, texts: readonly string[]) =>
-  createReporter(key)({
-    gameId,
-    by: "player",
-    reason: name === null ? null : "offensive",
-    language: "es",
-    name,
-    messages: texts.map((text, index) => ({ id: String(index), role: "rival", text, status: "sent" })),
-    at,
-  });
+/** Ana reports Ben. */
+const report = (key: Buffer, gameId: string, at: number, name: string | null) =>
+  createReporter(key)({ gameId, by: "player", reason: name === null ? null : "offensive", name, at });
 
 it("shows the newest report first, also when one of them can't be decrypted", async () => {
   const archive = createArchive({ url: databaseUrl(), tables: TABLES });
   const day = (date: number) => Date.UTC(2026, 11, date, 9, 5);
   for (const entry of [
-    report(KEY, "one", day(1), "Ben", ["Hello", "Bye"]),
-    report(Buffer.alloc(32, "x"), "two", day(2), "Ben", ["Hidden"]),
-    report(KEY, "three", day(3), null, []),
+    report(KEY, "one", day(1), "Ben"),
+    report(Buffer.alloc(32, "x"), "two", day(2), "Ben"),
+    report(KEY, "three", day(3), null),
   ]) {
     await archive.keep(entry);
   }
@@ -57,17 +49,14 @@ it("shows the newest report first, also when one of them can't be decrypted", as
     `Database: ${databaseUrl()}`,
     "Reports: 3",
     "",
-    "2026-12-03 09:05 UTC, reason: none, language: es",
+    "2026-12-03 09:05 UTC, reason: none, language: en",
     "  Nickname: none",
-    "  They wrote nothing.",
     "",
-    "2026-12-02 09:05 UTC, reason: offensive, language: es",
+    "2026-12-02 09:05 UTC, reason: offensive, language: en",
     "  It can't be decrypted. It was written with another REPORTS_KEY, or changed later.",
     "",
-    "2026-12-01 09:05 UTC, reason: offensive, language: es",
+    "2026-12-01 09:05 UTC, reason: offensive, language: en",
     "  Nickname: Ben",
-    "  > Hello",
-    "  > Bye",
   ]);
   expect(code).toBe(0);
 });
@@ -99,12 +88,12 @@ it("shows an answer of the AI with its question and the character", async () => 
 
 it("replaces what could change the terminal, and nothing else", async () => {
   const archive = createArchive({ url: databaseUrl(), tables: TABLES });
-  await archive.keep(report(KEY, "one", 0, "B\u001b[31men", ["a\r\nb\u202ec\u0007", "¿Qué? 👩‍🚀"]));
+  await archive.keep(report(KEY, "one", 0, "B\u001b[31m\u202een\r\n¿Qué? 👩‍🚀"));
   await archive.close();
 
   const { lines } = await run({ DATABASE_URL: databaseUrl(), REPORTS_KEY: KEY.toString("base64") });
 
-  expect(lines.slice(-3)).toEqual(["  Nickname: B\ufffd[31men", "  > a\ufffd\ufffdb\ufffdc\ufffd", "  > ¿Qué? 👩‍🚀"]);
+  expect(lines.at(-1)).toBe("  Nickname: B\ufffd[31m\ufffden\ufffd\ufffd¿Qué? 👩‍🚀");
 });
 
 it("doesn't create the tables of a database that no server has used", async () => {

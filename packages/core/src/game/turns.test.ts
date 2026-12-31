@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { type HistoryEntry, viewFor } from "./index";
-import { started } from "./testing";
+import { started as startedGame } from "./testing";
+
+/** Against the AI, the only games with texts. */
+const started = (secrets?: Parameters<typeof startedGame>[1]) => startedGame({ mode: "ai" }, secrets);
 
 const ask = { type: "ask", text: "Long hair?" } as const;
 const answer = { type: "answer", text: "Sort of" } as const;
@@ -216,12 +219,12 @@ describe("messages with a character's name", () => {
   );
 
   it("matches every name of the answerer's secret, as whole words", () => {
-    const game = started({}, { player: "id-05", rival: "id-01" }).do("player", ask);
+    const game = started({ player: "id-05", rival: "id-01" }).do("player", ask);
     for (const text of ["jose nandu", "JOSÉ  ÑANDÚ", "Soy Pepe."]) {
       game.rejects("rival", { type: "answer", text }, "names_secret");
     }
     game.do("rival", { type: "answer", text: "Pepper, José and Katara" });
-    started({}, { player: "id-05", rival: "id-02" })
+    started({ player: "id-05", rival: "id-02" })
       .do("player", ask)
       .rejects("rival", { type: "answer", text: "ty-lee" }, "names_secret");
   });
@@ -238,7 +241,7 @@ describe("messages with a character's name", () => {
     const text = "Is it katara or Ty Lee?";
     const rejection = { code: "guess_needs_confirmation", characters: ["id-00", "id-02"] } as const;
     for (const rival of ["id-00", "id-02", "id-09"]) {
-      const game = started({}, { player: "id-05", rival });
+      const game = started({ player: "id-05", rival });
       game.rejects("player", { type: "ask", text }, rejection);
       game.do("player", ask).do("rival", answer);
       game.rejects("player", { type: "requestBetter", text }, rejection);

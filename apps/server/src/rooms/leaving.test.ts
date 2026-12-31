@@ -3,6 +3,7 @@ import type { Rooms } from "./rooms";
 import {
   act,
   ANA,
+  ASK,
   BEN,
   choose,
   CHOSEN,
@@ -76,7 +77,7 @@ describe("another person who joins after the end", () => {
     const { rooms } = newRooms();
     const code = await playing(rooms);
     const [asker] = await inTurn(rooms, code);
-    await act(rooms, asker, code, { type: "ask", text: "Our little secret?" });
+    await act(rooms, asker, code, ASK);
     const former = (await gameSeen(rooms, ANA, code)).id;
     await rooms.leave(ANA, code);
     expect(await rooms.rematch(BEN, code)).toEqual(OK);
@@ -96,7 +97,7 @@ describe("another person who joins after the end", () => {
     }
     expect(eve.room).toMatchObject({ rival: { name: "lynx" }, admin: "rival" });
     const text = JSON.stringify(eve);
-    for (const hidden of [former, "Our little secret?", "koala"]) expect(text).not.toContain(hidden);
+    for (const hidden of [former, ASK.question, "koala"]) expect(text).not.toContain(hidden);
   });
 });
 

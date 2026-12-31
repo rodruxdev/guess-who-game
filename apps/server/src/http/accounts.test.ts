@@ -49,7 +49,7 @@ class Browser {
   }
 
   async newRoom() {
-    const room = { language: "en", timerMinutes: null, callMode: false };
+    const room = { timerMinutes: null, callMode: false };
     return roomPlaceSchema.parse((await this.send("POST", "/api/rooms", room)).json());
   }
 }
