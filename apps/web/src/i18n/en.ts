@@ -275,6 +275,8 @@ export const en = {
     namesOwn: "Don't name your character. Describe it another way.",
     guessNeeded: "A question that names a character counts as a guess.",
     tooLong: "That message is too long. Make it shorter.",
+    /** In a game against the AI. */
+    contactDetails: "Don't write emails, phone numbers, links or usernames. You don't need them to play.",
     movedOn: "The game has already moved on.",
     notPossible: "That isn't possible now.",
     tooFast: "You are going too fast. Wait a moment.",

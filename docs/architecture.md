@@ -485,6 +485,13 @@ The browser also learns if the AI is resting: it can't play today, so asking it 
 
 **A game where the AI stops is free**: it no longer counts as one of the [AI games of the person](#ai-games-of-each-person), whatever they choose then. There is one exception. If the last failure was that the AI named its character, the game still counts, because the person probably asked for it to play for free.
 
+**Emails, phone numbers, links and usernames don't reach OpenAI.** The server refuses a text with one of them before the rules or anybody else look at it (`games/contactDetails.ts`). The error is `contact_details`, and the page shows why, with the text still in the field. Nothing is saved or logged, and it isn't a message of the game. Only [the limit of texts](#limits) counts it.
+
+- A phone number is 8 digits or more, also with spaces, dots, dashes, parentheses or a plus between them. So "112 years" and "1.000 años" pass, but two years together, such as "1900-1950", don't.
+- A username is a word after an `@`. The Spanish "amig@s" passes.
+- It isn't perfect. It doesn't find the name of a person, where they live or a number written with words.
+- The simple rival doesn't need it, also when it has taken the place of the AI, because nothing of that goes to OpenAI.
+
 **The simple rival takes over** with the same character and the same cards, until the end. It finds questions of the AI in the history, and it only understands the ones that it would write itself. For the others:
 
 - It never lowers a card because of them, and doesn't ask for a clearer answer.
@@ -960,7 +967,7 @@ The 3D code loads after the first screen. Without WebGL, the same props go to a 
 | `apps/server/reports` | What `npm run reports` shows. |
 | `apps/server/test/store.test.ts` | What is saved in a real Redis, two servers that change the same game or room, and the limits and the budget of the AI that they share. |
 | `apps/server/test/games.test.ts` | Complete games against built servers as real processes, with real sockets. Servers stop or die in the rival's turn, connections drop, and Redis goes away. The games that end are in SQLite, also when one server can't open it. |
-| `apps/server/test/ai.test.ts` | Games against the AI, with a small fake OpenAI on the same computer: it fails three times and the simple rival goes on until the end, that game doesn't count, there is no budget, a guest has no more games, and an answer is reported. Also that only OpenAI sees its key and the codes of the people. |
+| `apps/server/test/ai.test.ts` | Games against the AI, with a small fake OpenAI on the same computer: it fails three times and the simple rival goes on until the end, that game doesn't count, there is no budget, a guest has no more games, and an answer is reported. Also that only OpenAI sees its key and the codes of the people, and that it never receives an email. |
 | `apps/server/test/rooms.test.ts` | Two friends in two of those servers: a complete game, call mode, refusals, lost connections, rematches and what time does. The test doesn't wait for minutes. It moves the times of the saved room back, and the servers do the rest. |
 | `apps/server/test/accounts.test.ts` | With a small email server on the same computer: a guest starts a game, signs in with the link that arrives, and goes on in another browser and another server. A guest who opens the link of somebody else keeps the game. |
 | `apps/server/test/monitoring.test.ts` | Everything that a server sends to Grafana during complete games, and that nothing in it is private. Also a server that can't send it. |

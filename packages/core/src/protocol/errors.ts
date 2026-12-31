@@ -32,6 +32,8 @@ export const ERROR_CODES = [
   "rejected",
   /** This person has sent too many messages in a few seconds. */
   "too_many_messages",
+  /** What they wrote to the AI has an email, a phone number, a link or a name such as "@somebody". */
+  "contact_details",
   /** The browser sent something else before `watch`. */
   "not_watching",
   /** Someone who isn't the admin sent `start`. */

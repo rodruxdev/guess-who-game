@@ -20,6 +20,7 @@ const ERRORS: Record<Exclude<ErrorCode, "rejected"> | RequestFailure, ErrorKey |
   server_full: "error.full",
   server_error: "error.server",
   too_many_messages: "error.tooFast",
+  contact_details: "error.contactDetails",
   // The connection says it to the server again.
   not_watching: null,
   not_admin: "error.notAdmin",

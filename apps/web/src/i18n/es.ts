@@ -260,6 +260,7 @@ export const es: Translation = {
     namesOwn: "No digas el nombre de tu personaje. Descríbelo de otra forma.",
     guessNeeded: "Una pregunta que nombra a un personaje cuenta como intento de adivinar.",
     tooLong: "Ese mensaje es demasiado largo. Hazlo más corto.",
+    contactDetails: "No escribas correos, números de teléfono, enlaces ni nombres de usuario. No los necesitas para jugar.",
     movedOn: "La partida ya avanzó.",
     notPossible: "Eso no es posible ahora.",
     tooFast: "Vas demasiado rápido. Espera un momento.",

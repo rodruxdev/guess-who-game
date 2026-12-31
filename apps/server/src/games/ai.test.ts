@@ -143,6 +143,55 @@ it("the AI knows whose game it plays, in each try", async () => {
   expect(newAi.mock.calls.map(([, personId]) => personId)).toEqual([ANA, ANA, ANA, "ben", "ben", "ben"]);
 });
 
+describe("a text with an email, a phone number, a link or a name of a social network", () => {
+  const WRITE_TO_ME = "Is it old? Write to ana@example.com";
+  const REFUSED = { ok: false, error: { code: "contact_details" } };
+
+  it.each([
+    ["a question", "player", { type: "ask", text: WRITE_TO_ME }],
+    ["an answer", "rival", { type: "answer", text: "Yes, call 5512345678" }],
+    ["a request for a clearer question", "rival", { type: "askToClarify", text: "See www.example.org" }],
+    ["a request for a better answer", "player", { type: "requestBetter", text: "Tell @ana" }],
+  ] as const)("is refused in %s: nobody reads it, and nothing changes", async (_what, first, action) => {
+    const newAi = vi.fn(aiLike(instantRival()));
+    const { games, store, logs } = start({ ai: newAi });
+    const id = await startedGame(games, ANA, first, "ai");
+    if (action.type === "requestBetter") expect(await games.act(ANA, id, ASK)).toEqual(OK);
+    await allTries();
+    const before = await store.load(id);
+    const tries = newAi.mock.calls.length;
+
+    expect(await games.act(ANA, id, action)).toEqual(REFUSED);
+    await allTries();
+
+    // Not even its version, or how many messages there are.
+    expect(await store.load(id)).toEqual(before);
+    expect(newAi).toHaveBeenCalledTimes(tries);
+    expect(logs).toEqual([]);
+    // The same without that part goes on.
+    expect(await games.act(ANA, id, { ...action, text: "Is it old?" })).toEqual(OK);
+  });
+
+  it("is refused before the rules look at it", async () => {
+    const { games } = start({ ai: aiLike(instantRival()) });
+    const id = await games.start(ANA, { language: "en", opponent: "ai" });
+
+    expect(await games.act(ANA, id, { type: "ask", text: WRITE_TO_ME })).toEqual(REFUSED);
+    expect(await games.act(ANA, id, ASK)).toMatchObject({ error: { rejection: { code: "wrong_phase" } } });
+  });
+
+  it("isn't refused by the simple rival, also when it has taken the place of the AI", async () => {
+    const { games } = start();
+    const simple = await startedGame(games, ANA, "player");
+    expect(await games.act(ANA, simple, { type: "ask", text: WRITE_TO_ME })).toEqual(OK);
+
+    const { games: withAi, id } = await stoppedGame();
+    expect(await withAi.chooseRival(ANA, id, "simple")).toEqual(OK);
+    await allTries();
+    expect(await withAi.act(ANA, id, { type: "requestBetter", text: WRITE_TO_ME })).toEqual(OK);
+  });
+});
+
 describe("an AI that fails 3 times", () => {
   it("stops until the person chooses, whatever they do meanwhile", async () => {
     const { games, store, budget, logs, answer, id } = await stoppedGame();
