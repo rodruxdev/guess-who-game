@@ -60,7 +60,7 @@ function start({
     games,
     rooms,
     places: createPlaces({ games, rooms }),
-    players: createPlayers(accountsWith(account)),
+    players: createPlayers(accountsWith(account), true),
     signIn: ["github"],
     totalsOf: () => (totals ? Promise.resolve(totals) : Promise.reject(new Error("SECRET"))),
     limits,
@@ -88,7 +88,7 @@ function start({
     create: postTo("/api/rooms"),
     join: (code: string, headers?: Record<string, string>, payload: InjectOptions["payload"] = {}) =>
       postTo(`/api/rooms/${encodeURIComponent(code)}/join`)(payload, headers),
-    idOf: (cookie: string) => guestIn(cookie)!.id,
+    idOf: (cookie: string) => guestIn(cookie, true)!.id,
     returnTo: async (cookie: string) => (await me({ cookie })).returnTo,
   };
 }
@@ -142,12 +142,12 @@ describe("POST /api/games", () => {
   it("starts a game and keeps the person in a cookie, which nothing else has", async () => {
     const { games, idOf, lines, post } = start();
 
-    const response = await post(NEW, { "x-forwarded-proto": "https" });
+    const response = await post(NEW);
 
     expect(response.statusCode).toBe(200);
     const { gameId } = gamePlaceSchema.parse(response.json());
     expect(await seen(games, idOf(cookieOf(response)), gameId)).toMatchObject({ language: "en", view: { phase: "choosing" } });
-    expect(response.headers["set-cookie"]).toContain("Secure");
+    expect(response.headers["set-cookie"]).toMatch(/^__Host-guest=.*; Secure$/);
     const secret = cookieOf(response).split("=")[1]!;
     expect(response.body + lines.join("")).not.toContain(secret);
   });

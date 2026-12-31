@@ -106,7 +106,7 @@ it("a guest starts a game, signs in with a link by email, and goes on in another
   // With another key or another form, nobody could find their account again.
   const key = Buffer.from(hkdfSync("sha256", Buffer.from(REPORTS_KEY, "base64"), "", "emails", 32));
   const email = `${createHmac("sha256", key).update(EMAIL).digest("hex")}@code.invalid`;
-  expect(sqlite("SELECT email, image, language FROM accounts")).toEqual([{ email, image: null, language: "en" }]);
+  expect(sqlite("SELECT email, image FROM accounts")).toEqual([{ email, image: null }]);
   expect(sqlite("SELECT DISTINCT ip_address, user_agent FROM sessions")).toEqual([{ ip_address: "", user_agent: "" }]);
   expect(JSON.stringify(sqlite("SELECT * FROM finished_games WHERE id = ?", gameId))).not.toContain("account");
 }, 60_000);

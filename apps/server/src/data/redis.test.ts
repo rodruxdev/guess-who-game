@@ -33,3 +33,31 @@ it("says why Redis doesn't answer once for each reason and connection, and never
   await redis.close();
   front.close();
 }, 10_000);
+
+it.each(["redis", "rediss"])("enters a Redis online with %s:, a user and a password", async (protocol) => {
+  let received = Buffer.alloc(0);
+  const front = createServer((socket) => {
+    socket.on("error", () => undefined);
+    socket.on("data", (part) => {
+      received = Buffer.concat([received, part]);
+      socket.destroy();
+    });
+  }).listen(0, "127.0.0.1");
+  await once(front, "listening");
+  const { port } = front.address() as AddressInfo;
+  const redis = createRedis(`${protocol}://ana:p%40ss@localhost:${port}`);
+
+  redis.connect({ info: () => undefined, error: () => undefined });
+  await vi.waitFor(() => expect(received.length).toBeGreaterThan(0));
+
+  const text = received.toString("latin1");
+  if (protocol === "redis") expect(text).toContain("AUTH\r\n$3\r\nana\r\n$4\r\np@ss\r\n");
+  else {
+    // The start of TLS, with the name of the server in clear, and nothing else.
+    expect([...received.subarray(0, 2)]).toEqual([0x16, 0x03]);
+    expect(text).toContain("localhost");
+    expect(text).not.toMatch(/AUTH|ana|p@ss/);
+  }
+  await redis.close();
+  front.close();
+});

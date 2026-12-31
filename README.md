@@ -55,7 +55,7 @@ The server reads these variables, and the ones to [let people sign in](#let-peop
 |---|---|---|
 | `PORT` | The port of the server | `3000` |
 | `HOST` | The address where it listens | `127.0.0.1` |
-| `REDIS_URL` | Where Redis is. Give it a maximum of memory (`maxmemory`), as `compose.yaml` does: then the server stops new games [before it is full](docs/architecture.md#limits), and the open ones go on. | `redis://127.0.0.1:6379` |
+| `REDIS_URL` | Where Redis is. A service online gives an address with a user, a password and encryption, such as `rediss://user:password@redis.example:6379`, and then it is a secret. Write `@` as `%40` inside the user or the password, and other symbols in the same way. Give it a maximum of memory (`maxmemory`), as `compose.yaml` does: then the server stops new games [before it is full](docs/architecture.md#limits), and the open ones go on. | `redis://127.0.0.1:6379` |
 | `LOG_LEVEL` | How much it logs: `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent` | `info` |
 | `OPENAI_API_KEY` | A secret. With it, the AI can play, which costs money. [Do this](#before-the-ai-is-online) before the game is online. `docker compose up` also takes it from the file `.env`. | The AI doesn't play |
 | `AI_DAILY_USD` | How many dollars the AI can spend each day, in all the games together. After that, new games can't have it until the next day in UTC. The ones that have already started can go on until twice this amount. With `0`, the AI doesn't play. Each person also has [a limit of games](docs/architecture.md#ai-games-of-each-person). | `0.16`, about $5 per month |
@@ -80,7 +80,8 @@ The pages `/guess-who-game/privacy/` and `/guess-who-game/parents/` say what the
 2. Ask OpenAI for zero data retention: [the next part](#before-the-ai-is-online) says why.
 3. Write in the page about privacy which companies have the server and its data, which one sends the emails, and for how long they keep the logs and the emails. Today it says that the server isn't chosen yet.
 4. Ask a lawyer to check both pages, in the three languages. The texts are in `apps/web/src/app/pages/texts`.
-5. Then turn off the line of the draft: `IS_DRAFT` in `apps/web/src/app/pages/draft.ts`. Change `LAST_CHANGE` there too.
+5. If something else than the nginx of this repository serves the pages, tell it to add the headers of `apps/web/nginx.conf`. The most important rules are [already in the pages](docs/architecture.md#what-a-page-may-do).
+6. Then turn off the line of the draft: `IS_DRAFT` in `apps/web/src/app/pages/draft.ts`. Change `LAST_CHANGE` there too.
 
 ### Before the AI is online
 
@@ -94,7 +95,7 @@ Without these variables, everyone plays as a guest. Each way to sign in needs it
 
 | Variable | What it is |
 |---|---|
-| `PUBLIC_URL` | The address of the web app in the browser, without a path, such as `https://game.example`. With `docker compose up` it is already `http://localhost:8080`. For `npm run dev`, write `http://localhost:5173`. Always open the game with this address: with `127.0.0.1` instead of `localhost`, signing in fails. |
+| `PUBLIC_URL` | The address of the web app in the browser, without a path, such as `https://game.example`. With `docker compose up` it is already `http://localhost:8080`. For `npm run dev`, write `http://localhost:5173`. Always open the game with this address: with `127.0.0.1` instead of `localhost`, signing in fails. On the internet, write it also if nobody can sign in: with `https`, [the cookies](docs/architecture.md#who-is-asking) are safer. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | From Google. The second one is a secret. |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | From GitHub. The second one is a secret. |
 | `EMAIL_URL` | A secret: the email server with its user and password, such as `smtps://user:password@smtp.example`. Write `@` as `%40` inside the user or the password, and other symbols in the same way. |
@@ -301,4 +302,4 @@ If step 4 comes before the server sends anything, the alert "The server is down"
 
 The characters come from *Avatar: The Last Airbender*. This project is not affiliated with, endorsed by or sponsored by its owners. Character names and pictures belong to their owners. The picture links come from the third-party [Last Airbender API](https://last-airbender-api.fly.dev/), and your browser loads the pictures from the wiki that hosts them. None of them are covered by this repository's [license](LICENSE).
 
-The title, board and scene were made for this game. The element symbols are by [JorMxDos](https://www.deviantart.com/jormxdos) and are not covered by the license either.
+The title, board and scene were made for this game. The font is [Chakra Petch](https://github.com/m4rc1e/Chakra-Petch), with the SIL Open Font License. The element symbols are by [JorMxDos](https://www.deviantart.com/jormxdos) and are not covered by the license either.

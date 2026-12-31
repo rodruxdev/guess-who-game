@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { SIGN_IN_WAYS } from "@whox-that/core/protocol";
-import { type Language, LANGUAGES } from "@whox-that/core/shared";
+import type { Language } from "@whox-that/core/shared";
 import type { DBAdapterInstance, GenericEndpointContext } from "better-auth";
 import { createAuthMiddleware } from "better-auth/api";
 import { betterAuth } from "better-auth/minimal";
@@ -15,8 +15,6 @@ const SESSION_SECONDS = 30 * 24 * 60 * 60;
 /** For so long, a cookie says who somebody is without asking SQLite. */
 const CACHE_SECONDS = 5 * 60;
 const LINK_SECONDS = 10 * 60;
-/** The cookie of a browser that has asked for a link. */
-const ASKED = "asked";
 
 /** Of the app that we have made in Google or GitHub. */
 interface App {
@@ -49,14 +47,8 @@ export interface AccountsRequest {
   /** The path with its query. */
   readonly url: string;
   /** Only these, so nothing else of the person is ever saved. */
-  readonly headers: Readonly<Partial<Record<"cookie" | "origin" | "accept-language", string>>>;
+  readonly headers: Readonly<Partial<Record<"cookie" | "origin", string>>>;
   readonly body: object;
-}
-
-/** The first of our languages that the browser asks for, such as "pt" in "pt-BR,pt;q=0.9". */
-function languageIn(header: string | null | undefined): Language {
-  const wanted = (header ?? "").split(",").map((part) => part.trim().slice(0, 2).toLowerCase());
-  return wanted.flatMap((start) => LANGUAGES.filter((language) => language === start))[0] ?? "en";
 }
 
 /** The first word of a name. Somebody could have written their email there. */
@@ -80,10 +72,13 @@ const withCause = <Result>(work: Promise<Result>): Promise<Result> =>
 export function createAccounts(options: AccountsOptions) {
   const { database, publicUrl, secret, emailKey, google, github, sendLink, handOver, forgetTotals, log } = options;
   const codeOf = createEmailCode(emailKey);
-  const askedOptions = { path: "/api/auth", httpOnly: true, secure: publicUrl.startsWith("https:"), sameSite: "lax" } as const;
+  const isHttps = publicUrl.startsWith("https:");
+  /** The cookie of a browser that has asked for a link. "__Host-" would need another path. */
+  const asked = isHttps ? "__Secure-asked" : "asked";
+  const askedOptions = { path: "/api/auth", httpOnly: true, secure: isHttps, sameSite: "lax" } as const;
 
-  /** The value of `ASKED` for the code of an email. Better Auth signs its cookies with the same secret, but never this text. */
-  const signatureOf = (code: string) => createHmac("sha256", secret).update(`${ASKED}:${code}`).digest("base64url");
+  /** The value of `asked` for the code of an email. Better Auth signs its cookies with the same secret, but never this text. */
+  const signatureOf = (code: string) => createHmac("sha256", secret).update(`asked:${code}`).digest("base64url");
 
   /** What Better Auth takes from a profile of Google or GitHub. Without an email, the person can't sign in. */
   const mapProfileToUser = ({ email, name }: { email?: string | null; name?: string | null }) => ({
@@ -101,12 +96,12 @@ export function createAccounts(options: AccountsOptions) {
   async function hasAsked(userId: string, context: GenericEndpointContext): Promise<boolean> {
     // Google and GitHub. Better Auth has already checked it, with a cookie of its own.
     if (context.path === "/callback/:id") return true;
-    const asked = context.getCookie(ASKED);
-    const user = asked && (await context.context.internalAdapter.findUserById(userId));
+    const signature = context.getCookie(asked);
+    const user = signature && (await context.context.internalAdapter.findUserById(userId));
     if (!user) return false;
-    const [given, right] = [Buffer.from(asked), Buffer.from(signatureOf(user.email))];
+    const [given, right] = [Buffer.from(signature), Buffer.from(signatureOf(user.email))];
     if (given.length !== right.length || !timingSafeEqual(given, right)) return false;
-    context.setCookie(ASKED, "", { ...askedOptions, maxAge: 0 });
+    context.setCookie(asked, "", { ...askedOptions, maxAge: 0 });
     return true;
   }
 
@@ -132,8 +127,9 @@ export function createAccounts(options: AccountsOptions) {
             expiresIn: LINK_SECONDS,
             storeToken: "hashed",
             async sendMagicLink({ email: code, url, metadata }, context) {
-              await sendLink(String(metadata?.to), url, languageIn(String(metadata?.language)));
-              context?.setCookie(ASKED, signatureOf(code), { ...askedOptions, maxAge: LINK_SECONDS });
+              // `http` has already checked the language.
+              await sendLink(String(metadata?.to), url, metadata?.language as Language);
+              context?.setCookie(asked, signatureOf(code), { ...askedOptions, maxAge: LINK_SECONDS });
             },
           }),
         ]
@@ -147,7 +143,6 @@ export function createAccounts(options: AccountsOptions) {
     // Their tokens are only needed to know who the person is, so they are never saved, and the permissions neither.
     account: { updateAccountOnSignIn: false },
     user: {
-      additionalFields: { language: { type: "string", required: false, input: false, defaultValue: "en" } },
       // Before, so if something fails, the person is still there to try again.
       deleteUser: { enabled: true, beforeDelete: ({ id }) => forgetTotals(id) },
       // Or somebody could take the account of an email that isn't theirs.
@@ -158,10 +153,7 @@ export function createAccounts(options: AccountsOptions) {
     },
     databaseHooks: {
       user: {
-        create: {
-          before: (_user, context) =>
-            Promise.resolve({ data: { image: null, language: languageIn(context?.headers?.get("accept-language")) } }),
-        },
+        create: { before: () => Promise.resolve({ data: { image: null } }) },
       },
       account: {
         create: {
@@ -185,7 +177,7 @@ export function createAccounts(options: AccountsOptions) {
             if (!context) return;
             try {
               const isTheirs = await hasAsked(userId, context);
-              const guest = guestIn(context.headers?.get("cookie") ?? undefined);
+              const guest = guestIn(context.headers?.get("cookie") ?? undefined, isHttps);
               if (isTheirs && guest) await handOver(guest.id, personOfAccount(userId));
             } catch (error) {
               log.error({ err: causeOf(error) }, "Somebody signed in without what they were doing as a guest");

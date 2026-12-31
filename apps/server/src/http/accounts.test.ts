@@ -74,7 +74,7 @@ async function start(options: Parameters<typeof newAccounts>[0] = {}) {
     done();
   });
   const { counts, limits } = newLimits();
-  const shared = { players: createPlayers(accounts), limits, networksKey: Buffer.alloc(32, "k") };
+  const shared = { players: createPlayers(accounts, true), limits, networksKey: Buffer.alloc(32, "k") };
   addAccounts(app, { accounts, ...shared });
   const { ways: signIn } = accounts;
   const isFull = () => Promise.resolve(false);
@@ -94,11 +94,11 @@ describe("signing in by email", () => {
 
     expect(linkSentSchema.parse((await home.askForLink()).json())).toEqual({ status: true });
     expect(sent).toMatchObject([{ email: EMAIL, language: "pt" }]);
-    const asked = home.cookies.get("asked")!;
+    const asked = home.cookies.get("__Secure-asked")!;
     const back = await home.send("GET", lastLink());
 
     expect([back.statusCode, back.headers.location]).toEqual([302, `${PUBLIC_URL}/play`]);
-    expect(home.cookies.has("asked")).toBe(false);
+    expect(home.cookies.has("__Secure-asked")).toBe(false);
     expect(await home.me()).toMatchObject({ type: "account", returnTo: game, signIn: ["email"], totals: { simple: { wins: 0 } } });
     await phone.askForLink();
     await phone.send("GET", lastLink());
@@ -155,7 +155,7 @@ describe("signing in by email", () => {
     const place = type === "game" ? await ben.newGame() : await ben.newRoom();
     if (own) await ben.askForLink(own);
     const ownLink = own && lastLink();
-    const asked = ben.cookies.get("asked");
+    const asked = ben.cookies.get("__Secure-asked");
     await eve.askForLink("eve@example.com");
     const link = lastLink();
 
@@ -187,7 +187,7 @@ describe("signing in by email", () => {
 
     expect(signedOutSchema.parse((await home.send("POST", "/api/auth/sign-out", {})).json())).toEqual({ success: true });
 
-    expect([...home.cookies.keys()]).toEqual(["guest"]);
+    expect([...home.cookies.keys()]).toEqual(["__Host-guest"]);
     expect(await home.me()).toMatchObject({ type: "guest", returnTo: null });
   });
 

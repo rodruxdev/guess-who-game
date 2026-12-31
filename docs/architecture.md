@@ -298,7 +298,7 @@ An old link does the same, or the person couldn't read why it doesn't work. The 
 `/guess-who-game/privacy/` and `/guess-who-game/parents/` say in plain words what the game does with the data of a person, and what a parent has to know. Anybody can open them without the game, and send their address.
 
 - **Each one is an HTML file**, `privacy/index.html` and `parents/index.html` in `apps/web`. `vite.config.ts` has the list. So any hosting opens them, also after a reload, and there is no router.
-- **They don't load the game.** `pages.tsx` starts them with React, the styles and their own texts. The board, the session, the socket and the texts of the game stay out, and a test fails if one of them comes in. They ask other sites for nothing, not even the font.
+- **They don't load the game.** `pages.tsx` starts them with React, the styles and their own texts. The board, the session, the socket and the texts of the game stay out, and a test fails if one of them comes in. They ask other sites for nothing.
 - **The texts** are in `app/pages/texts`, one file for each language. They are lists of sections with paragraphs, points and tables, so `app/pages/TextPage.tsx` draws both pages. A test checks that the three languages have the same parts and the same numbers.
 - **The language** is the one of the game, because both remember it in the same place.
 - **While they are drafts**, a line at the top says that no lawyer has checked them, and search engines are asked to leave them out. `IS_DRAFT` of `app/pages/draft.ts` turns off both. The date of the last change is there too.
@@ -307,7 +307,36 @@ An old link does the same, or the person couldn't read why it doesn't work. The 
 
 **They must only say what the code does.** After a change in [what the browser has](#who-is-asking), [what Redis has](#what-redis-has), [what lasts](#what-lasts), [an account](#what-an-account-keeps), [the logs](#running-it), [what OpenAI receives](#ai-rival) or the sites that the browser asks, change the texts too. `app/numbers.ts` has the numbers that come from the server.
 
-On its own, the game asks three other sites, and each one sees the address of the person: the API that has the links of the pictures, the wiki that has the pictures, and Google for the font.
+On its own, the game asks two other sites, and each one sees the address of the person: the API that has the links of the pictures, and the wiki that has the pictures. The browser tests fail if a page asks another one.
+
+**The font** comes from our own server (`src/fonts.css`). The files are in the npm package `@fontsource/chakra-petch`, and are the same ones that Google Fonts has. `fonts.css` only takes the weights 500 and 600, and says which letters each file has, so a browser takes two small files and the others only if it needs them. The names on the 3D cards are painted again when the font arrives. nginx tells the browser to keep the files of `assets` for a year, because a new version has another name. So the text only changes its font in the first visit.
+
+### What a page may do
+
+A browser obeys some rules that arrive with a page. They are a second wall: if somebody managed to put a text of theirs in the page, it couldn't run, or send anything to another site.
+
+**The policy** (`Content-Security-Policy`) is the list of all that a page may load. `policy.ts` has it, and the build writes it at the start of each page. So it is there with any hosting, also one that only serves files. It allows:
+
+| What | From where |
+|---|---|
+| Scripts, styles and the font | Only our own files. No script or style can be inside the page. |
+| Pictures | Our own files, and the wiki |
+| Requests and the socket | Our server, and the API that has the links of the pictures |
+| Anything else, such as a page inside this one | Nowhere |
+
+- **A new site** goes in `policy.ts`, or the browser refuses it. The browser tests fail then.
+- **`withoutEval.ts`** is the first import of the game. It tells zod not to make code from a text, because the policy refuses it.
+- **While somebody develops**, there is no policy, because Vite needs scripts inside of the page.
+
+**The headers** are what a page can't say about itself, so who serves the files has to add them. `nginx.conf` does it for the pages, and `http/headers.ts` for each answer of the server:
+
+| Header | What it does |
+|---|---|
+| `Content-Security-Policy: frame-ancestors 'none'` | No page can show the game inside, where somebody could cover a button with another one. For the answers of the server, the policy also refuses everything else. |
+| `Strict-Transport-Security` | For a year, the browser only uses https here. nginx sends it if the header `X-Forwarded-Proto` of a proxy says that the person came by https, and the server if `PUBLIC_URL` has https. So it is never there on a computer. |
+| `Referrer-Policy` | Another site learns the address of the game, and never what comes after it. The wiki refuses to give a picture without even that. The server says `no-referrer`, because a link has its token in the address. |
+| `X-Content-Type-Options` | A file is only what its type says |
+| `Permissions-Policy` | No camera, microphone, place, payments or USB |
 
 ### Questions for a friend
 
@@ -397,7 +426,7 @@ In `apps/server/src`:
 | `records` | What is kept of a game that has ended, and of a report. It encrypts the reports, and takes everything to SQLite. It receives both databases as interfaces. `people.ts` tells an account from a guest by the id. | `entries.ts`, `recorder.ts` |
 | `data` | Everything about Redis and SQLite. The only folder that knows them. Games and rooms are saved in Redis in the same way, by `saved.ts`. SQLite has `tables.ts`, `accountTables.ts` and `archive.ts`. | `saved.ts`, `archive.ts` |
 | `sockets` | Socket.IO: who is connected here, which game or room they watch, and how much they send | `sockets.ts` |
-| `http` | The Fastify app: its routes, the limits of the requests and of the [AI games](#ai-games-of-each-person), the format of the errors and the logs | `app.ts` |
+| `http` | The Fastify app: its routes, the limits of the requests and of the [AI games](#ai-games-of-each-person), the format of the errors, [the headers](#what-a-page-may-do) and the logs | `app.ts` |
 | `ai` | Everything about OpenAI, and the only folder that knows it. It has the [rival](#ai-rival). | `openAiRival.ts` |
 | `players` | Says [who is asking](#who-is-asking): a guest, or a person with an account. The only folder that knows Better Auth and sends emails. | `players.ts`, `accounts.ts` |
 | `monitoring` | Measures the other parts from outside, and sends it to Grafana. The only folder that knows OpenTelemetry. The [section below](#monitoring) explains it. | `numbers.ts`, `monitoring.ts` |
@@ -471,6 +500,14 @@ Every request and every connection comes from a **person**, who has an id. There
 The hash never has a colon, so nobody can make the id of an account from a guest cookie. The first game or room creates the guest. If a browser has both kinds of cookies, the account wins.
 
 Browsers don't send these cookies for a page of another site, but they do for another port or subdomain of the same one. So the server also refuses a `POST` or a socket that comes from another address. The web app and the server must share the same one.
+
+**The names of the cookies** protect them too. A page of another subdomain could write a cookie for this one, and then the person would play as somebody else. A browser refuses that if the name starts in a special way, and it only accepts these names with https. So the server chooses them once, with [`PUBLIC_URL`](#signing-in), and never looks for the other name:
+
+| Cookie | With `https` | With `http`, on a computer |
+|---|---|---|
+| The guest | `__Host-guest`: only this address can write it | `guest` |
+| [`asked`](#a-guest-who-signs-in) | `__Secure-asked`: only a page with https can write it. The other one needs the path `/`, and this cookie is only for `/api/auth`. | `asked` |
+| The ones of Better Auth | It adds `__Secure-` by itself, with the path `/` and without a domain | `better-auth.…` |
 
 ### Signing in
 
@@ -803,13 +840,13 @@ The line of a game is written when it ends. So the calls of the AI that end late
 
 | Table | What it has | Kept |
 |---|---|---|
-| `accounts` | A [code of the email](#signing-in), the first word of the name in Google or GitHub, and the language of the browser that created it | Until the person deletes the account |
+| `accounts` | A [code of the email](#signing-in), the first word of the name in Google or GitHub, and when it was created and changed | Until the person deletes the account |
 | `providers` | The id of the person in Google or GitHub | With the account |
 | `sessions` | The token of each browser, and when it ends | Until it ends or the person signs out, 30 days at most |
 | `verifications` | The links that nobody has opened yet, with the code of their email, and the trips to Google or GitHub | 10 minutes, and until the next cleaning |
 | `totals` | Wins, losses and draws | With the account |
 
-Better Auth decides the columns of the first four tables. We leave some of them empty on purpose: the picture, the address and the browser of each session, and the tokens and the permissions of Google and GitHub. The email and the rest of the name aren't in any table.
+Better Auth decides the columns of the first four tables, and fails without one of them. So the dates are there, but nothing else reads them. We leave some of them empty on purpose: the picture, the address and the browser of each session, and the tokens and the permissions of Google and GitHub. The email and the rest of the name aren't in any table.
 
 `POST /api/auth/delete-user` deletes all of it at once. The lines of the finished games stay, because they have nobody's name. The totals go first, so if something fails, the person can try again. Every hour, a server also deletes the sessions and the links whose time is over, and any totals without an account.
 
@@ -893,10 +930,12 @@ Here almost all the time is for Redis. A request, a message and each call to the
 **What is never sent.** No messages, nicknames, room codes, ids of people, cookies, addresses, emails, characters or [codes for OpenAI](#ai-rival). Three rules make it so:
 
 - The numbers and the traces only have the labels above. A step that fails also has the type and the code of its error, never its text.
-- The logs are the same lines as in the standard output, which already hide the private parts. They lose the name of the computer.
+- The logs are some of the lines of the standard output, which already hide the private parts. They lose the name of the computer.
 - OpenTelemetry has libraries that measure Redis or the web requests by themselves. We don't use them, because they would send the codes of the rooms and the keys of Redis.
 
 `test/monitoring.test.ts` checks it: it takes the place of Grafana, complete games are played, and then it searches for each text, name, code, cookie and address in everything that arrived.
+
+**Only a sample is sent.** Anybody can repeat a request such as `GET /api/me` without end, and the free plan takes 50 GB of traces and 50 GB of logs each month. So in each minute, a server sends at most 20 traces of each kind of request, message or call to the rival, and 20 log lines with the same level, text, route and status (`monitoring/sample.ts`). A person who repeats one request doesn't hide the others, because each kind has its own 20. A trace that fails or takes more than 1 second has another 20 places, but there it comes without its steps. The numbers still count everything, and the standard output still has every line. By our estimate, somebody who repeated everything for a whole month would fill about 30 GB.
 
 **When Grafana doesn't answer**, the games don't notice it. Nobody waits for it, and each sending stops after 10 seconds. Up to 2,048 steps of traces and 2,048 lines of logs wait in memory, and what doesn't fit is lost. The numbers lose nothing, because each time the server sends the totals since its start. The standard output says once that the monitoring doesn't arrive, until it works again.
 

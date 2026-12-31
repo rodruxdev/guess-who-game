@@ -79,7 +79,7 @@ describe("a person with an account", () => {
       (): Promise<Visitor> => Promise.resolve({ person: { id, account: { id: "ana", name: "Ana" } }, setCookies: [] }),
     );
     const { games } = newGames();
-    const server = await newServer({ games, players: createPlayers({ recognize }) });
+    const server = await newServer({ games, players: createPlayers({ recognize }, false) });
     const gameId = await games.start(id, { language: "en" });
 
     const browser = await connect(server, { cookie });
@@ -92,7 +92,7 @@ describe("a person with an account", () => {
 
   it("can't connect while SQLite fails, not even as the guest of the other cookie", async () => {
     const recognize = () => Promise.reject(new Error("no"));
-    const server = await newServer({ players: createPlayers({ recognize }) });
+    const server = await newServer({ players: createPlayers({ recognize }, false) });
     const extraHeaders = { cookie: `${cookie}; ${newPerson().cookie}` };
 
     const socket = io(server.address, { transports: ["websocket"], forceNew: true, reconnection: false, extraHeaders });

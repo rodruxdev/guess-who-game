@@ -133,8 +133,8 @@ export const en: Texts = {
               ],
               ["How many games you have won, lost and drawn", "To show it to you.", WITH_ACCOUNT],
               [
-                "The language of your browser and the day when you made the account",
-                "The game doesn't use them yet.",
+                "The day when you made the account",
+                "The program that we use for the accounts needs it. We don't use it for anything else.",
                 WITH_ACCOUNT,
               ],
               [
@@ -177,11 +177,6 @@ export const en: Texts = {
                 "The Last Airbender API and the Fandom wiki",
                 "Your internet address and which browser you use, as any site that you visit.",
                 "The game takes the pictures of the characters from there.",
-              ],
-              [
-                "Google Fonts",
-                "The same: your internet address and which browser you use.",
-                "The game takes the shape of its letters from there. This page doesn't.",
               ],
               [
                 "The companies where our server and its data are",

@@ -80,7 +80,7 @@ export async function newServer({
   games = newGames().games,
   rooms = newRooms().rooms,
   now = Date.now,
-  players = createPlayers(null),
+  players = createPlayers(null, false),
   proxies = 0,
   measure,
 }: Partial<Pick<SocketsOptions, "games" | "rooms" | "now" | "players" | "proxies" | "measure">> & { redis?: FakeRedis } = {}) {

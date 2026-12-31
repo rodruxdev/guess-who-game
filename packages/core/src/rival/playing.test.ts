@@ -107,8 +107,51 @@ const ANSWERS: [Language, string, Reading][] = [
   ["en", "you idiot", "invalid"],
 ];
 
+/** Each one has an expression that says something else in another sentence, or the same as "I don't know" does. */
+const ALMOST_THE_SAME: [Language, string, Reading][] = [
+  ["es", "No, no se parece", "no"],
+  ["es", "No se parece", "no"],
+  ["es", "No se dedica a eso", "no"],
+  ["es", "no se", "dontKnow"],
+  ["es", "No, no sé", "dontKnow"],
+  // Written with the accent apart, as some keyboards do.
+  ["es", "No se\u0301 exactamente", "dontKnow"],
+  ["es", "No se, parece hombre", "dontKnow"],
+  ["es", "no se si es mujer", "dontKnow"],
+  ["es", "no lo se bien", "dontKnow"],
+  ["es", "No se sabe", "dontKnow"],
+  ["es", "No tiene ni idea de pelear", "no"],
+  ["es", "No tengo ni idea", "dontKnow"],
+  ["es", "No, es alguien quien sabe pelear", "no"],
+  ["es", "Pues quién sabe", "dontKnow"],
+  ["pt", "Não se parece", "no"],
+  ["pt", "Não se sabe", "dontKnow"],
+  ["pt", "Não, não sei", "dontKnow"],
+  ["pt", "Quem sabe", "dontKnow"],
+  ["en", "They don't know how to fight", "no"],
+  ["en", "They don't", "no"],
+  ["en", "No, I don't know", "dontKnow"],
+  ["en", "She has no idea how to fight", "no"],
+  ["en", "I have no idea", "dontKnow"],
+  ["en", "Yes, somebody who knows a lot", "yes"],
+  ["en", "Who knows, maybe", "dontKnow"],
+  ["es", "Sin duda", "yes"],
+  ["es", "No hay duda", "yes"],
+  ["es", "Sin duda es hombre", "no"],
+  ["es", "No, sin duda", "no"],
+  ["pt", "Sem dúvida nenhuma", "yes"],
+  ["pt", "Não há dúvida", "yes"],
+  ["en", "No doubt about it", "yes"],
+  ["en", "I have no doubt", "yes"],
+  ["es", "Si no me equivoco, no", "no"],
+  ["es", "Si mal no recuerdo, sí", "yes"],
+  ["es", "No recuerdo", "dontKnow"],
+  ["pt", "Se não me engano, sim", "yes"],
+  ["en", "If I'm not mistaken, she is", "yes"],
+];
+
 describe("reading the player's answer", () => {
-  it.each(ANSWERS)("%s: %s is %s", (language, text, expected) => {
+  it.each([...ANSWERS, ...ALMOST_THE_SAME])("%s: %s is %s", (language, text, expected) => {
     expect(understandAnswer(text, conceptOf("gender", "female"), language)).toBe(expected);
   });
 

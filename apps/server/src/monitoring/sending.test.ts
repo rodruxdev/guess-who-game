@@ -26,7 +26,8 @@ describe("an address that never answers", () => {
   it("doesn't fill the memory, and the server stops after 1 second", async () => {
     const { traces, received } = exporterThat(() => undefined);
     const { monitor, valueOf } = newMonitor({ traces });
-    for (let times = 0; times < 5_000; times++) await monitor.message!("act", answer);
+    // Many kinds, because only some of each one are sent.
+    for (let times = 0; times < 5_000; times++) await monitor.message!(`kind ${times % 250}`, answer);
 
     const start = performance.now();
     await monitor.stop();
@@ -35,7 +36,7 @@ describe("an address that never answers", () => {
     // The first 512, and then a full queue.
     expect(received()).toBeLessThanOrEqual(512 + 2_048);
     // The rest arrived, with all of them.
-    expect(valueOf("whox.requests", { operation: "act", result: "ok" })).toBe(5_000);
+    expect(valueOf("whox.requests", { operation: "kind 249", result: "ok" })).toBe(20);
   });
 });
 

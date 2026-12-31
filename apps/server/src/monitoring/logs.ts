@@ -1,4 +1,5 @@
 import { type Context, type Logger, SeverityNumber } from "@opentelemetry/api";
+import { createSample } from "./sample";
 
 export type Write = (line: string) => void;
 
@@ -17,19 +18,27 @@ interface Line {
   time: number;
   pid?: number;
   hostname?: string;
+  msg?: string;
+  /** Of a request, as its status. */
+  route?: string;
+  status?: number;
 }
 
 /**
- * Where Fastify writes its logs: the same place as always, and also OpenTelemetry. `active` gives the trace that
- * is open, so Grafana can go from a line to its trace.
+ * Where Fastify writes its logs: the same place as always, and also a sample of the same lines to OpenTelemetry.
+ * `active` gives the trace that is open, so Grafana can go from a line to its trace.
  */
-export const createLogStream = (logger: Logger, active: () => Context, write: Write) => ({
-  write(line: string): void {
-    write(line);
-    const { level, time, ...said } = JSON.parse(line) as Line;
-    // They say which computer it is.
-    delete said.pid;
-    delete said.hostname;
-    logger.emit({ ...LEVELS.get(level), timestamp: time, body: JSON.stringify(said), context: active() });
-  },
-});
+export function createLogStream(logger: Logger, active: () => Context, write: Write) {
+  const fits = createSample();
+  return {
+    write(line: string): void {
+      write(line);
+      const { level, time, ...said } = JSON.parse(line) as Line;
+      if (!fits([level, said.msg, said.route, said.status].join())) return;
+      // They say which computer it is.
+      delete said.pid;
+      delete said.hostname;
+      logger.emit({ ...LEVELS.get(level), timestamp: time, body: JSON.stringify(said), context: active() });
+    },
+  };
+}
