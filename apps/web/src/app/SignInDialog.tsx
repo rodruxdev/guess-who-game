@@ -2,8 +2,9 @@ import { type FormEvent, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { signInByEmailSchema } from "@whox-that/core/protocol";
 import type { GameSession, Me, Provider } from "../session";
-import { ADULT_AGE } from "./AboutAiDialog";
 import { useLanguage } from "./friend";
+import { ADULT_AGE, DAILY_AI_GAMES, LINK_MINUTES } from "./numbers";
+import { PageLink } from "./PageLink";
 import { type ErrorKey, refusalKey } from "./refusals";
 import { COME_BACK_TO, type whyNotSignedIn } from "./signInReturn";
 import { once } from "./stepActions";
@@ -12,10 +13,6 @@ import { Dialog } from "./ui/Dialog";
 import { Field } from "./ui/Field";
 import { SendButton } from "./ui/SendButton";
 
-/** The same as in apps/server/src/http/aiGames.ts. */
-const DAILY_AI_GAMES = 3;
-/** The same as LINK_SECONDS in apps/server/src/players/accounts.ts. */
-const LINK_MINUTES = 10;
 const PROVIDERS: readonly Provider[] = ["google", "github"];
 const isEmail = (text: string): boolean => signInByEmailSchema.shape.email.safeParse(text).success;
 
@@ -154,6 +151,10 @@ export function SignInDialog({ session, ways, whyNot, onClose }: Props) {
       <div className="grid gap-1 text-[15px] text-muted">
         <p>{t("signIn.private")}</p>
         <p>{t("aboutAi.parents", { age: ADULT_AGE })}</p>
+        <p className="flex flex-wrap gap-x-4">
+          <PageLink page="privacy" isNewTab />
+          <PageLink page="parents" isNewTab />
+        </p>
       </div>
     </Dialog>
   );

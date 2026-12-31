@@ -1,4 +1,4 @@
-import { detectLanguage } from "../i18n";
+import { detectLanguage } from "../i18n/light";
 import type { Language } from "@whox-that/core/shared";
 
 /** For the pages outside the game, which must work even if something else doesn't. */

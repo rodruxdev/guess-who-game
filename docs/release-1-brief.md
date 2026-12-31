@@ -114,6 +114,8 @@ Children may play, so a dialog comes before the first game against the AI (added
 
 Nobody asks for the age or for an email, and the simple rival is always there instead.
 
+Two pages explain the rest, one about privacy and one for parents, in the three languages (added 2026-12-31). They are drafts until a lawyer checks them.
+
 ### When the AI asks for another question
 
 | Your message | What happens |

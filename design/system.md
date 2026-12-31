@@ -223,6 +223,17 @@ Also derived: `#ffffff` in open fields, `#5b6772` placeholder text, `rgba(206,22
 - **The results** are a table without a frame: numbers on the right, a 2px `--edge` line under the titles and 1px `--line` ones between the rows.
 - **Deleting the account** is a quiet button, away from the other two. Its dialog has "Keep it" first, in orange.
 
+### The pages with only a text
+
+Privacy and For parents. They have no board and no frame, only one column of 840px at most on `--paper`.
+
+- **At the top:** the languages, as on the home screen, and a link to the game. While the text is a draft, a bold line says it, with a 4px `--orange` line on its left.
+- **Text:** 16px, with 18px under the title. Titles in capitals, 36px and 24px.
+- **Tables** have no frame, as the results of an account. Under 640px, each row is a block: its first cell in bold, and the name of the column before each of the others.
+- **Links** look like the quiet action, and are 44px high.
+- **Font:** the one of the system, because the page asks Google for nothing.
+- **On paper**, the languages and the links to other pages aren't printed.
+
 ## Painted terrace scene (04)
 
 Every value in this section is **derived** or an illustration color, not a UI token.

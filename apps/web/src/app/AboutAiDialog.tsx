@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ADULT_AGE } from "./numbers";
+import { PageLink } from "./PageLink";
 import { once } from "./stepActions";
 import { Button } from "./ui/Button";
 import { Dialog } from "./ui/Dialog";
 import { WritingDialog } from "./WritingDialog";
-
-export const ADULT_AGE = 18;
 
 interface Props {
   onGoOn: () => void;
@@ -39,9 +39,12 @@ export function AboutAiDialog({ onGoOn, onPlaySimple, onClose }: Props) {
         <p>{t("aboutAi.who")}</p>
         <p>{t("aboutAi.private")}</p>
         <p>{t("aboutAi.parents", { age: ADULT_AGE })}</p>
-        <Button look="quiet" data-more className="-ml-1 justify-self-start text-left" onClick={() => setReading(true)}>
-          {t("writing.title")}
-        </Button>
+        <div className="flex flex-wrap items-center gap-x-4">
+          <Button look="quiet" data-more className="-ml-1 text-left" onClick={() => setReading(true)}>
+            {t("writing.title")}
+          </Button>
+          <PageLink page="parents" isNewTab />
+        </div>
       </Dialog>
       {isReading && <WritingDialog onClose={() => setReading(false)} />}
     </>

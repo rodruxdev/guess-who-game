@@ -1,15 +1,16 @@
 import { type ComponentProps, type FormEvent, type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { TRANSLATIONS } from "../i18n";
 import { SYMBOL_AUTHOR, usesSymbolFiles } from "../scene/light";
 import { ROOM_CODE_LENGTH } from "@whox-that/core/protocol";
-import { type Language, LANGUAGES } from "@whox-that/core/shared";
+import type { Language } from "@whox-that/core/shared";
 import type { Opponent, SessionSnapshot } from "../session";
+import { PageLink } from "./PageLink";
 import { type ErrorKey, refusalKey } from "./refusals";
 import { isRoomCode } from "./roomCode";
 import { RoomCodeField } from "./RoomCodeField";
 import { APP_TITLE } from "./title";
 import { Button } from "./ui/Button";
+import { LanguageMenu } from "./ui/LanguageMenu";
 import { SendButton } from "./ui/SendButton";
 import type { AccountNews } from "./useAccount";
 import { WritingDialog } from "./WritingDialog";
@@ -74,22 +75,7 @@ export function HomeScreen(props: Props) {
   return (
     <div className="flex min-h-0 flex-col gap-6 overflow-y-auto px-10 pt-5 pb-6 max-[1000px]:px-6 small:overflow-visible small:px-5 small:pt-3 small:pb-4 land:overflow-y-auto">
       <header className="flex items-center justify-between gap-4">
-        <div role="group" aria-label={t("languageGroup")} className="-ml-3 flex">
-          {LANGUAGES.map((option) => (
-            <button
-              key={option}
-              type="button"
-              lang={option}
-              // Starts with the text that is shown, so saying it also works with voice control.
-              aria-label={`${option}, ${TRANSLATIONS[option].languageName}`}
-              aria-pressed={option === language}
-              onClick={() => onLanguage(option)}
-              className="min-h-11 min-w-11 border-b-3 border-transparent text-muted uppercase hover:text-ink aria-pressed:border-orange aria-pressed:text-ink"
-            >
-              {option}
-            </button>
-          ))}
-        </div>
+        <LanguageMenu name={t("languageGroup")} language={language} onLanguage={onLanguage} />
         {who?.type === "guest" && who.signIn.length > 0 && (
           <Button look="outline" onClick={onSignIn}>
             {t("home.signIn")}
@@ -167,9 +153,15 @@ export function HomeScreen(props: Props) {
       </main>
 
       <footer className="text-[13px] leading-snug text-muted">
-        <Button look="quiet" className="mb-1 -ml-1 text-left text-[15px]" onClick={() => setReading(true)}>
-          {t("writing.title")}
-        </Button>
+        <div className="mb-1 flex flex-wrap items-center gap-x-4 text-[15px]">
+          <Button look="quiet" className="-ml-1 text-left" onClick={() => setReading(true)}>
+            {t("writing.title")}
+          </Button>
+          <div className="flex gap-x-4">
+            <PageLink page="privacy" />
+            <PageLink page="parents" />
+          </div>
+        </div>
         <p>{t("home.footer")}</p>
         {usesSymbolFiles && (
           <p className="mt-1 text-[10px]">

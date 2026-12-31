@@ -80,6 +80,8 @@ In `apps/web/src`:
 | `scene` | The 3D board and the flat one for devices without 3D. Knows cards and positions, not rules. | `BoardScene.tsx` |
 | `i18n` | Texts and language detection. | `index.ts` |
 
+Two more pages have only a text, and start in `pages.tsx` instead of `main.tsx`: [privacy and for parents](#the-pages-about-privacy-and-for-parents).
+
 There are no circular imports. `scene` doesn't import any other folder, and `game` only imports `shared`.
 
 **ESLint enforces these borders** (`eslint.config.js`). Lint fails if:
@@ -103,7 +105,7 @@ There are no circular imports. `scene` doesn't import any other folder, and `gam
 | `paint` | Drawings, textures and colors |
 | `symbols` | The four element symbols and their files |
 
-The rest of the app imports `scene/index.ts`, or `scene/light.ts` when it must not load three.js.
+The rest of the app imports `scene/index.ts`, or `scene/light.ts` when it must not load three.js. In the same way, `i18n/light.ts` has the language of the person without the texts of the game.
 
 Inside `session` and `app`, these files hold the main jobs:
 
@@ -129,6 +131,8 @@ Inside `session` and `app`, these files hold the main jobs:
 | `app/answers.ts` | Which messages are answers that can be reported |
 | `app/useAccount.ts` | Which dialog of [the account](#an-account-on-the-screens) is open, and what the home screen says about it |
 | `app/signInReturn.ts` | What the address says when the browser comes back from signing in |
+| `app/numbers.ts` | The numbers that the texts say and that only the server decides, each one with its place there |
+| `app/pages` | [The two pages](#the-pages-about-privacy-and-for-parents) that only have a text |
 | `app/stepActions.ts` | Which buttons each step offers, for every screen size |
 | `app/useGameFocus.ts` | Where the keyboard focus goes |
 | `app/OneTab.tsx` | Lets only one tab of the browser play |
@@ -226,7 +230,7 @@ If the simple rival goes on, one line of the chat says it. The server has no mes
 
 **Reporting an answer.** Each answer of the rival to a question of the person has a small button, in the chat and in the history of the final screen. The history doesn't have the ids of the messages, so `app/answers.ts` finds them in the same way as the server. The server tells nobody what was reported, so the page only remembers it while it is open (`app/useReports.ts`).
 
-**What happens with what you write** is a dialog of the home screen (`app/WritingDialog.tsx`). It tells in plain words what OpenAI receives, also [the code of the person](#ai-rival), and what we delete. The dialog before the AI opens it too. If [what lasts](#what-lasts) changes, change it too.
+**What happens with what you write** is a dialog of the home screen (`app/WritingDialog.tsx`). It tells in plain words what OpenAI receives, also [the code of the person](#ai-rival), and what we delete. The dialog before the AI opens it too. It has a link to [the page about privacy](#the-pages-about-privacy-and-for-parents), which tells the rest. If [what lasts](#what-lasts) changes, change both.
 
 ### A room on the screens
 
@@ -288,6 +292,22 @@ An old link does the same, or the person couldn't read why it doesn't work. The 
 | They sign out with an open game | A guest without that game. It waits in the account. |
 
 [A guest who signs in](#a-guest-who-signs-in) explains the part of the server.
+
+### The pages about privacy and for parents
+
+`/guess-who-game/privacy/` and `/guess-who-game/parents/` say in plain words what the game does with the data of a person, and what a parent has to know. Anybody can open them without the game, and send their address.
+
+- **Each one is an HTML file**, `privacy/index.html` and `parents/index.html` in `apps/web`. `vite.config.ts` has the list. So any hosting opens them, also after a reload, and there is no router.
+- **They don't load the game.** `pages.tsx` starts them with React, the styles and their own texts. The board, the session, the socket and the texts of the game stay out, and a test fails if one of them comes in. They ask other sites for nothing, not even the font.
+- **The texts** are in `app/pages/texts`, one file for each language. They are lists of sections with paragraphs, points and tables, so `app/pages/TextPage.tsx` draws both pages. A test checks that the three languages have the same parts and the same numbers.
+- **The language** is the one of the game, because both remember it in the same place.
+- **While they are drafts**, a line at the top says that no lawyer has checked them, and search engines are asked to leave them out. `IS_DRAFT` of `app/pages/draft.ts` turns off both. The date of the last change is there too.
+- **The contact** is `VITE_CONTACT_EMAIL`, which the build writes in the page. Without it, the page says that there is none yet.
+- **The links.** The home screen opens them in the same tab. A dialog opens another one, so nothing of it is lost.
+
+**They must only say what the code does.** After a change in [what the browser has](#who-is-asking), [what Redis has](#what-redis-has), [what lasts](#what-lasts), [an account](#what-an-account-keeps), [the logs](#running-it), [what OpenAI receives](#ai-rival) or the sites that the browser asks, change the texts too. `app/numbers.ts` has the numbers that come from the server.
+
+On its own, the game asks three other sites, and each one sees the address of the person: the API that has the links of the pictures, the wiki that has the pictures, and Google for the font.
 
 ### Questions for a friend
 
@@ -911,7 +931,7 @@ To change a number, change `numbers.ts` and the files that use it. A test fails 
 
 It exits with 1 only if something fails or takes more than 10 seconds.
 
-**Logs** are JSON lines in the standard output, one for each request: method, route, status and time. The route is the pattern, such as `/api/rooms/:code`, because the code of a room is private. It is `/api/auth/*` for all the accounts, because the address of a link has its token. If somebody can't sign in, a line has the reason as a code. An error only shows its type, its code and where it happened. Its text could repeat what a person wrote. `/health` has a line only when it fails. When Redis doesn't answer, there is one line for each new reason. With [monitoring](#monitoring), Grafana receives them too.
+**Logs** are JSON lines in the standard output, one for each request: method, route, status and time. The route is the pattern, such as `/api/rooms/:code`, because the code of a room is private. It is `/api/auth/*` for all the accounts, because the address of a link has its token. If somebody can't sign in, a line has the reason as a code. An error only shows its type, its code and where it happened. Its text could repeat what a person wrote. `/health` has a line only when it fails. When Redis doesn't answer, there is one line for each new reason. With [monitoring](#monitoring), Grafana receives them too. The nginx of the web app writes nothing about a request, not even its errors, because its lines would have the address of the person, the code of a room or the token of a link.
 
 **Images.** The one of the server has Node, `dist`, the migrations and the packages it needs. It has no shell and no npm, and runs without administrator rights. `apps/web/Dockerfile` serves the built web app with nginx. `compose.yaml` starts both with Redis. The three containers can't write on their disk or get more permissions. SQLite is in a volume, which is a folder that Docker keeps when the container is gone. It belongs to the user of the image, because a new volume copies the owner of the folder `/data` of the image.
 

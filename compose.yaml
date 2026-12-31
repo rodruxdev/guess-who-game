@@ -19,6 +19,9 @@ services:
     build:
       context: .
       dockerfile: apps/web/Dockerfile
+      args:
+        # The contact of the pages about privacy and for parents. Without it, they say that there is none yet.
+        VITE_CONTACT_EMAIL: ${VITE_CONTACT_EMAIL:-}
     ports:
       - "127.0.0.1:${WEB_PORT:-8080}:8080"
     # For the temporary files of nginx.

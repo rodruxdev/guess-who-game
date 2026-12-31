@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
@@ -15,6 +16,16 @@ export default defineConfig({
     proxy: {
       "/api": { target: SERVER },
       "/socket.io": { target: SERVER, ws: true },
+    },
+  },
+  // The game, and the pages that are only a text. Each one is a file, so any hosting can open its address.
+  build: {
+    rolldownOptions: {
+      // Or a page that only needs a number of the rules would get all of them. Importing the core does nothing by itself.
+      treeshake: { moduleSideEffects: [{ test: /[\\/]packages[\\/]core[\\/]/, sideEffects: false }] },
+      input: ["index.html", "privacy/index.html", "parents/index.html"].map((page) =>
+        fileURLToPath(new URL(page, import.meta.url)),
+      ),
     },
   },
   test: {
