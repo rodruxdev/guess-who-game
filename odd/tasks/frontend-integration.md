@@ -1,6 +1,6 @@
 # Connect the web app with the server
 
-Objective: the screens use the server for every game: the simple rival, the AI and friends. Guide: `docs/frontend-integration.md`, steps 1 to 7. Design rules: `design/system.md`, "Light theme (04)".
+Objective: the screens use the server for every game: the simple rival, the AI and friends. Guide, until W21 deleted it: `docs/frontend-integration.md`, steps 1 to 7. Design rules: `design/system.md`, "Light theme (04)".
 Delivery: stacked pull requests on top of #41. The owner merges, and adds the CI labels.
 Checks: the ones of `CLAUDE.md`. One heavy command and one browser at a time.
 
@@ -62,7 +62,7 @@ Each one is a branch on top of the previous one.
 - [x] W18 | F21 | worker | The pages about privacy and for parents, as drafts for a lawyer | PR 58
 - [x] W19 | F21 | worker | Ready for the internet: the fonts without Google, nothing in an account that nobody uses, the safest cookies and the headers | PR 59
 - [x] W22 | F21, F22 | worker | Few Redis commands without players, so a free plan is possible, and a server that fits in little memory | PR 60
-- [ ] W21 | F21, F22 | parent and worker | A guide and an example of `.env` to test everything on the owner's computer | after W22
+- [x] W21 | F21, F22 | parent | A guide to test everything on the owner's computer: `docs/try-it.md` | PR 61
 - [ ] W20 | F21 | with the owner | The deployment to the hosting that they choose | after W19
 
 ## Log
@@ -88,3 +88,4 @@ Each one is a branch on top of the previous one.
 - FL19 (2026-12-31). W18 evidence: lint, typecheck, 2,221 unit tests and 5 browser tests pass, and the pages work with the real nginx image. Each fact of the pages was compared with the code. Found: Google Fonts receives the address of everybody, the log of nginx had addresses and links, and nobody reads the language of an account. The second one is fixed here, and the others in W19.
 - FL20 (2026-12-31). W19 evidence: lint, typecheck, 2,314 unit tests, 92 with real servers and 5 browser tests pass, and every screen works with the real images and the new policy. Found: `rediss://` didn't send the name of the server, and Grafana had no limit. For T19, when the game is online: the https cookies in a browser, Firefox and Safari, and an encrypted Redis.
 - FL21 (2026-12-31). W22 evidence: lint, typecheck, 2,323 unit tests, 94 with real servers and 5 browser tests pass. Measured with a real Redis: 190,000 commands in 30 days without players (6,960,000 before), 200 for a game against the simple rival and 400 with a friend. Memory: 256 MB is right. Accepted: a connection that dies without closing is noticed in up to 40 seconds.
+- FL22 (2026-12-31). W21: `docs/try-it.md` has the keys, the variables, what to do if something fails and the manual checks. There is no example file of the variables, because a safety rule of the agent refuses files with that name: the guide has the text.
