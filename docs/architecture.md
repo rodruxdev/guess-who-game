@@ -812,7 +812,7 @@ socket act                            4 ms
 
 Here almost all the time is for Redis. A request, a message and each call to the rival are a trace of their own. What a message leaves running after its answer isn't in its trace. Work that nobody asked for, such as the look at the pending work each second, has numbers and no trace, or it would hide the others. `/health` isn't measured, for the same reason.
 
-**What is never sent.** No messages, nicknames, room codes, ids of people, cookies, addresses, emails or characters. Three rules make it so:
+**What is never sent.** No messages, nicknames, room codes, ids of people, cookies, addresses, emails, characters or [codes for OpenAI](#ai-rival). Three rules make it so:
 
 - The numbers and the traces only have the labels above. A step that fails also has the type and the code of its error, never its text.
 - The logs are the same lines as in the standard output, which already hide the private parts. They lose the name of the computer.
@@ -868,6 +868,7 @@ It exits with 1 only if something fails or takes more than 10 seconds.
 | `history.ts` | What each job receives of the game |
 | `replies.ts` | The schemas that the model must follow |
 | `openAi.ts` | Sends the requests of the rival, and turns their results into numbers and codes |
+| `personCode.ts` | The code of each person for OpenAI |
 | `prices.ts` | The price of each model. A model without a price can't be used. |
 
 **What each job receives.** The two jobs have separate prompts:
@@ -885,6 +886,14 @@ It exits with 1 only if something fails or takes more than 10 seconds.
 - **Level.** With `names`, the model only receives the names of the characters and of the series. With `facts`, also our 12 facts for each one, without the unknown ones.
 
 **Failures and numbers.** The rival doesn't try again after a failure, because whoever uses it decides that: the server [tries 3 times](#games-against-the-ai). After each request it reports the job, the model, the version of the prompt, the time, the tokens, the cost and a code, such as `ok` or `timeout`. It never reports a text, because the errors of OpenAI can repeat what we sent. `store` is off, but OpenAI can still keep the texts for up to 30 days to detect abuse.
+
+**A code for each person.** Each request has the parameter `safety_identifier`, with a code of the person who plays. [OpenAI recommends it](https://developers.openai.com/api/docs/guides/safety-best-practices): then it can block one person who breaks its rules, and not the whole game.
+
+- It is a hash of [their id](#who-is-asking), made with a key that comes from `REPORTS_KEY`. It is the same in all their games, and outside this server it means nothing.
+- Nobody else sees it: it isn't in the logs, Grafana, SQLite or any message to a browser.
+- If OpenAI blocks a person, the AI fails for them as with any other failure. After 3 tries it stops, and they can go on with the simple rival.
+- Somebody who deletes the guest cookie, or signs in, is another person here, with another code.
+- The evals always send `evals`.
 
 **Cost.** Each request also reports the most it can cost, `mostUsd`: a token for each byte that we send, because a token is never shorter, and the whole limit of output tokens. Sometimes OpenAI doesn't say what it charged, such as when the connection is lost. Then the cost is `null`, and whoever counts the money must take `mostUsd`. Before the first request of a reply, the option `reserve` receives the most that each one can cost, so [the games](#the-money-of-the-ai) can keep that money. Only an error that OpenAI answers, or a request that never reached it, costs nothing. If one detail of the tokens is missing, it counts at the highest price.
 
@@ -951,7 +960,7 @@ The 3D code loads after the first screen. Without WebGL, the same props go to a 
 | `apps/server/reports` | What `npm run reports` shows. |
 | `apps/server/test/store.test.ts` | What is saved in a real Redis, two servers that change the same game or room, and the limits and the budget of the AI that they share. |
 | `apps/server/test/games.test.ts` | Complete games against built servers as real processes, with real sockets. Servers stop or die in the rival's turn, connections drop, and Redis goes away. The games that end are in SQLite, also when one server can't open it. |
-| `apps/server/test/ai.test.ts` | Games against the AI, with a small fake OpenAI on the same computer: it fails three times and the simple rival goes on until the end, that game doesn't count, there is no budget, a guest has no more games, and an answer is reported. |
+| `apps/server/test/ai.test.ts` | Games against the AI, with a small fake OpenAI on the same computer: it fails three times and the simple rival goes on until the end, that game doesn't count, there is no budget, a guest has no more games, and an answer is reported. Also that only OpenAI sees its key and the codes of the people. |
 | `apps/server/test/rooms.test.ts` | Two friends in two of those servers: a complete game, call mode, refusals, lost connections, rematches and what time does. The test doesn't wait for minutes. It moves the times of the saved room back, and the servers do the rest. |
 | `apps/server/test/accounts.test.ts` | With a small email server on the same computer: a guest starts a game, signs in with the link that arrives, and goes on in another browser and another server. A guest who opens the link of somebody else keeps the game. |
 | `apps/server/test/monitoring.test.ts` | Everything that a server sends to Grafana during complete games, and that nothing in it is private. Also a server that can't send it. |

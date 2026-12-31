@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { createAvatarAdapter } from "@whox-that/core/characters";
 import type { Reply } from "@whox-that/core/protocol";
 import { createScriptedRival } from "@whox-that/core/rival";
-import { type AiCall, createOpenAiRival, DEFAULT_MODEL } from "./ai";
+import { type AiCall, createOpenAiRival, createPersonCode, DEFAULT_MODEL } from "./ai";
 import { readConfig } from "./config";
 import { createArchive, createRedis } from "./data";
 import { createCards, createGames, type NewAi } from "./games";
@@ -74,15 +74,18 @@ const { openAiKey: apiKey, openAiUrl: baseURL } = config;
 if (apiKey === null) app.log.warn("There is no OPENAI_API_KEY: the AI doesn't play");
 const adapter = createAvatarAdapter();
 const { name: series } = await adapter.loadSet();
+const codeOf = createPersonCode(keyFor("openai"));
 const newAi: NewAi | null =
   apiKey === null
     ? null
-    : ({ reserve, onCall }) => {
+    : ({ reserve, onCall }, personId) => {
         const countedCall = (call: AiCall) => {
           count.aiCall(call);
           onCall(call);
         };
-        return monitor.watch("rival", createOpenAiRival({ apiKey, baseURL, series, reserve, onCall: countedCall }));
+        const personCode = codeOf(personId);
+        const rival = createOpenAiRival({ apiKey, baseURL, series, personCode, reserve, onCall: countedCall });
+        return monitor.watch("rival", rival);
       };
 if (newAi) count.aiStarts(DEFAULT_MODEL);
 /** In millionths of a dollar. */

@@ -131,6 +131,18 @@ describe("a complete game against the AI", () => {
   });
 });
 
+it("the AI knows whose game it plays, in each try", async () => {
+  const newAi = vi.fn(brokenAi().ai);
+  const { games } = start({ ai: newAi });
+  for (const person of [ANA, "ben"]) {
+    const id = await startedGame(games, person, "player", "ai");
+    expect(await games.act(person, id, ASK)).toEqual(OK);
+    await allTries();
+  }
+
+  expect(newAi.mock.calls.map(([, personId]) => personId)).toEqual([ANA, ANA, ANA, "ben", "ben", "ben"]);
+});
+
 describe("an AI that fails 3 times", () => {
   it("stops until the person chooses, whatever they do meanwhile", async () => {
     const { games, store, budget, logs, answer, id } = await stoppedGame();

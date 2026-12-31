@@ -1,7 +1,18 @@
 import { askRival } from "@whox-that/core/rival";
 import { BRAM, contextFor, MIRA, play, startedWith } from "@whox-that/core/rival/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { breaks, createFakeRival, fails, isCut, isSilent, KEY, refuses, says, saysWithUsage } from "./testing";
+import {
+  breaks,
+  createFakeRival,
+  fails,
+  isCut,
+  isSilent,
+  KEY,
+  PERSON_CODE,
+  refuses,
+  says,
+  saysWithUsage,
+} from "./testing";
 
 const QUESTION = "Does she have a wooden spoon?";
 const TEXT = "Yes, a very old spoon.";
@@ -101,6 +112,33 @@ describe("the numbers of a call", () => {
   });
 });
 
+describe("the code of the person", () => {
+  const named = { reply: { type: "answer", meaning: "yes", text: "Mira!" } };
+  const asked = play(startedWith("rival", { player: BRAM.id, rival: MIRA.id }), ["rival", { type: "ask", text: QUESTION }], [
+    "player",
+    { type: "answer", text: "Yes" },
+  ]);
+  const over = play(asked, ["player", { type: "abandon" }]);
+
+  it("goes with every request, also with the second one after a reply with the name", async () => {
+    const { rival, requests } = createFakeRival([() => says(named)]);
+
+    await expect(rival.answer(contextFor(state))).rejects.toThrow("named_character");
+    await expect(rival.playTurn(contextFor(asked))).rejects.toThrow("malformed");
+    await expect(rival.findMismatches(contextFor(over))).rejects.toThrow("malformed");
+
+    expect(requests.map((request) => request.safety_identifier)).toEqual(Array(4).fill(PERSON_CODE));
+  });
+
+  it("isn't in what the model reads", async () => {
+    const { rival, requests } = createFakeRival([() => says(good)]);
+
+    await rival.answer(contextFor(state));
+
+    expect(JSON.stringify(requests[0]?.input)).not.toContain(PERSON_CODE);
+  });
+});
+
 describe("a call that fails", () => {
   it.each([
     ["malformed", () => says({ reply: { type: "answer", text: TEXT } })],
@@ -111,6 +149,7 @@ describe("a call that fails", () => {
     ["cut_off", () => isCut("max_output_tokens")],
     ["rate_limited", () => fails(429, QUESTION)],
     ["server_error", () => fails(500, QUESTION)],
+    ["unauthorized", () => fails(403, `Blocked: ${PERSON_CODE}`)],
     ["unauthorized", () => fails(401, `Incorrect API key provided: ${KEY}`)],
     ["bad_request", () => fails(400, QUESTION)],
     ["no_connection", () => Promise.reject(new TypeError(`fetch failed: ${QUESTION}`))],
@@ -126,7 +165,7 @@ describe("a call that fails", () => {
     expect(error.message).toBe(code);
     expect(error.cause).toBeUndefined();
     const told = JSON.stringify([calls, error, error.stack]);
-    for (const secret of [QUESTION, TEXT, KEY, "Mira"]) expect(told).not.toContain(secret);
+    for (const secret of [QUESTION, TEXT, KEY, PERSON_CODE, "Mira"]) expect(told).not.toContain(secret);
     for (const spy of [...output, ...logs]) expect(spy).not.toHaveBeenCalled();
   });
 

@@ -23,7 +23,8 @@ export interface AroundCalls {
   /** When each one ends, also if it was stopped. */
   readonly onCall: (call: AiCall) => void;
 }
-export type NewAi = (around: AroundCalls) => Rival;
+/** `personId` is the person who plays. */
+export type NewAi = (around: AroundCalls, personId: string) => Rival;
 
 /** The money of one try. */
 export interface Reserve {
@@ -81,19 +82,20 @@ export function addCalls(numbers: AiNumbers | null, calls: readonly AiCall[]): A
  * One try of the AI. Its money is reserved before the first call, and the total gets the real cost when the last
  * one ends, whatever happens with the game. If the server dies meanwhile, the reserve stays spent.
  */
-export function openAi(newAi: NewAi, reserve: (most: number) => Promise<Reserve | null>, log: Log) {
+export function openAi(newAi: NewAi, personId: string, reserve: (most: number) => Promise<Reserve | null>, log: Log) {
   const calls: AiCall[] = [];
   /** Until the AI needs money, there is nothing to settle. */
   let reserving: Promise<Reserve | null> | undefined;
   let work: Promise<unknown> = Promise.resolve();
 
-  const ai = newAi({
+  const around: AroundCalls = {
     async reserve(mostUsd) {
       reserving = reserve(sum(mostUsd.map(millionths)));
       if (!(await reserving)) throw new Error("There is no money");
     },
     onCall: (call) => void calls.push(call),
-  });
+  };
+  const ai = newAi(around, personId);
 
   async function settle(): Promise<void> {
     try {

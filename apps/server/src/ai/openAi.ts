@@ -46,6 +46,8 @@ export interface ConnectionOptions {
   /** Where OpenAI is. Without it, the library decides. */
   readonly baseURL?: string;
   readonly model: string;
+  /** Tells OpenAI who plays, without saying who they are: personCode.ts. It must never be in a log or in a message. */
+  readonly personCode: string;
   /** Before each request, with its `mostUsd`. If it throws, the request isn't sent. */
   readonly beforeCall?: (mostUsd: number) => void;
   /** Before the requests of one reply, with the most that each one can cost. If it fails, nothing is sent. */
@@ -153,7 +155,7 @@ function readOrFail<T extends Reply>(response: Response, question: Question<T>):
 }
 
 /** What OpenAI receives for a question. */
-const requestFor = (model: string, { schema }: Question<Reply>, input: ResponseInput) =>
+const requestFor = (model: string, personCode: string, { schema }: Question<Reply>, input: ResponseInput) =>
   ({
     model,
     input,
@@ -162,6 +164,7 @@ const requestFor = (model: string, { schema }: Question<Reply>, input: ResponseI
     reasoning: { effort: "low" },
     max_output_tokens: MAX_OUTPUT_TOKENS,
     store: false,
+    safety_identifier: personCode,
   }) as const;
 
 /** The same question once more, after a reply with a name. */
@@ -172,7 +175,7 @@ const again = (input: ResponseInput, said: string, name: string): ResponseInput 
 ];
 
 /** All that the rival asks goes through here. */
-export function connect({ apiKey, baseURL, model, beforeCall, reserve, onCall, fetch }: ConnectionOptions) {
+export function connect({ apiKey, baseURL, model, personCode, beforeCall, reserve, onCall, fetch }: ConnectionOptions) {
   const prices = pricesOf(model);
   // Its logs can have the texts of the game, and whoever uses the rival decides when to try again.
   const client = new OpenAI({ apiKey, baseURL, fetch, logLevel: "off", maxRetries: 0, timeout: TIMEOUT_MS });
@@ -185,14 +188,14 @@ export function connect({ apiKey, baseURL, model, beforeCall, reserve, onCall, f
 
   /** The most that each request of a question can cost. The second one repeats what the model said in the first one. */
   function mostCostsOf(question: Question<Reply>, input: ResponseInput): readonly number[] {
-    const first = mostCostOf(requestFor(model, question, input));
+    const first = mostCostOf(requestFor(model, personCode, question, input));
     if (question.forbidden.length === 0) return [first];
     const longest = question.forbidden.reduce((one, other) => (Buffer.byteLength(other) > Buffer.byteLength(one) ? other : one));
-    return [first, mostCostOf(requestFor(model, question, again(input, "", longest)), MAX_OUTPUT_TOKENS)];
+    return [first, mostCostOf(requestFor(model, personCode, question, again(input, "", longest)), MAX_OUTPUT_TOKENS)];
   }
 
   async function send<T extends Reply>(question: Question<T>, input: ResponseInput) {
-    const request = requestFor(model, question, input);
+    const request = requestFor(model, personCode, question, input);
     const mostUsd = mostCostOf(request);
     beforeCall?.(mostUsd);
 
