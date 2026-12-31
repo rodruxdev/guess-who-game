@@ -22,6 +22,22 @@ const state = play(startedWith("player", { player: BRAM.id, rival: MIRA.id }), [
 ]);
 const good = { reply: { type: "answer", meaning: "yes", text: TEXT } };
 
+/** A 429 with the code that OpenAI gives in it, and a type that can be more general. */
+const tooMany = (code: string, type = code) => () =>
+  Response.json({ error: { message: QUESTION, type, code } }, { status: 429 });
+
+/** Only the beginning of a reply. Like the real `fetch`, the rest fails when the caller stops. */
+const startsToSay = (signal: AbortSignal) =>
+  new Response(
+    new ReadableStream({
+      start(body) {
+        body.enqueue(new TextEncoder().encode('{"id":"resp_1","output":['));
+        signal.addEventListener("abort", () => body.error(new DOMException("Aborted", "AbortError")), { once: true });
+      },
+    }),
+    { headers: { "content-type": "application/json" } },
+  );
+
 /** Runs `answer` and returns the text of its error. */
 async function failureWith(
   reply: Parameters<typeof createFakeRival>[0][0],
@@ -148,7 +164,13 @@ describe("a call that fails", () => {
     ["refused", () => isCut("content_filter")],
     ["cut_off", () => isCut("max_output_tokens")],
     ["rate_limited", () => fails(429, QUESTION)],
+    ["rate_limited", tooMany("rate_limit_exceeded")],
+    ["no_money", tooMany("insufficient_quota")],
+    ["no_money", tooMany("project_spend_limit_exceeded")],
+    ["no_money", tooMany("api_key_spend_limit_exceeded")],
+    ["no_money", tooMany("a_newer_code", "insufficient_quota")],
     ["server_error", () => fails(500, QUESTION)],
+    ["server_error", () => fails(409, QUESTION)],
     ["unauthorized", () => fails(403, `Blocked: ${PERSON_CODE}`)],
     ["unauthorized", () => fails(401, `Incorrect API key provided: ${KEY}`)],
     ["bad_request", () => fails(400, QUESTION)],
@@ -208,6 +230,17 @@ describe("a call that fails", () => {
 
     expect(error.message).toBe("aborted");
     expect(calls).toMatchObject([{ result: "aborted", tokens: null, costUsd: null }]);
+  });
+
+  it("stops when the caller does, also while the reply is arriving", async () => {
+    const caller = new AbortController();
+    setTimeout(() => caller.abort(), 10);
+
+    const { error, calls } = await failureWith((_request, signal) => startsToSay(signal), caller.signal);
+
+    expect(error.message).toBe("aborted");
+    expect(calls).toMatchObject([{ result: "aborted", tokens: null, costUsd: null }]);
+    expect(calls[0]?.mostUsd).toBeGreaterThan(0.002);
   });
 
   it("stops by itself before the game loses its patience", async () => {

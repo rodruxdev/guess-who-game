@@ -25,11 +25,17 @@ export type Options = z.infer<typeof optionsSchema>;
 
 const string = { type: "string" } as const;
 
-/** Fails with one line that says which option is wrong. */
+/** Fails with one line that says which option is wrong, or which two can't go together. */
 export function readOptions(args: string[]): Options {
   const names = Object.keys(optionsSchema.shape);
   const { values } = parseArgs({ args, options: Object.fromEntries(names.map((name) => [name, string])) });
   const result = optionsSchema.safeParse(values);
-  if (result.success) return result.data;
-  throw new Error(result.error.issues.map(({ path, message }) => `--${path.join()} ${message}.`).join(" "));
+  if (!result.success) {
+    throw new Error(result.error.issues.map(({ path, message }) => `--${path.join()} ${message}.`).join(" "));
+  }
+  const { only } = result.data;
+  // With `values`, because `result` also has the options that nobody wrote.
+  if (only === "games" && values.type !== undefined) throw new Error("--type can't go with --only games.");
+  if (only === "questions" && values.games !== undefined) throw new Error("--games can't go with --only questions.");
+  return result.data;
 }

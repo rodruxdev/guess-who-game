@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,6 +13,7 @@ import {
   isSilent,
   KEY,
   promptOf,
+  refuses,
   says,
   saysWithUsage,
   type SentRequest,
@@ -35,24 +37,50 @@ afterEach(() => rm(folder, { recursive: true }));
 
 interface Results {
   readonly questions: readonly Record<string, unknown>[];
+  readonly notMeasured: readonly Record<string, unknown>[];
   readonly games: readonly Record<string, unknown>[];
   readonly costUsd: number;
   readonly [other: string]: unknown;
 }
 
+/** Ctrl+C in the last run. */
+let interrupt: () => void;
+
 async function run(args: string, reply: Reply = expert, env: Record<string, string> = { OPENAI_API_KEY: KEY }) {
   const { fetch, requests } = fakeOpenAi(reply);
   const lines: string[] = [];
+  const pauses: number[] = [];
   const code = await runEvals({
     args: args.split(" ").filter(Boolean),
     env,
     folder,
     print: (line) => lines.push(line),
+    onInterrupt: (stop) => {
+      interrupt = stop;
+    },
     fetch,
+    wait: (ms) => {
+      pauses.push(ms);
+      return Promise.resolve();
+    },
   });
   const files = await readdir(join(folder, "results")).catch(() => []);
   const text = files[0] === undefined ? "" : await readFile(join(folder, "results", files[0]), "utf8");
-  return { code, screen: lines.join("\n"), lines, requests, files, text, results: JSON.parse(text || "{}") as Results };
+  const results = JSON.parse(text || "{}") as Results;
+  return { code, screen: lines.join("\n"), lines, pauses, requests, files, text, results };
+}
+
+/** The file of results while the run goes on. */
+function resultsNow() {
+  const [file, ...others] = readdirSync(join(folder, "results"));
+  expect(others).toEqual([]);
+  return JSON.parse(readFileSync(join(folder, "results", file!), "utf8")) as Results;
+}
+
+/** The check of all the answers after the end of a game. The ones during a game have more kinds of replies. */
+function isFinalCheck(request: SentRequest) {
+  const data = dataOf(request) as object;
+  return !("chat" in data) && !("stillPossible" in data) && !JSON.stringify(request.text).includes("notAnAnswer");
 }
 
 const lastQuestion = (request: SentRequest) => (dataOf(request) as { chat: { text: string }[] }).chat.at(-1)!.text;
@@ -83,11 +111,18 @@ describe("before spending anything, it stops", () => {
     ["--limit-usd 0", "--limit-usd must be a number of dollars"],
     ["--limit-usd much", "--limit-usd must be a number of dollars"],
     ["--limit-usd Infinity", "--limit-usd must be a number of dollars"],
+    ["--only games --type looks", "--type can't go with --only games"],
+    ["--only questions --games 6", "--games can't go with --only questions"],
   ])("with the wrong option %s", (args, line) => expectOneLine(args, line));
 
   it("without the file of questions", async () => {
     await rm(join(folder, "questions.json"));
     await expectOneLine("", /questions\.json/);
+  });
+
+  it("without a place for the results", async () => {
+    await writeFile(join(folder, "results"), "This isn't a folder");
+    await expectOneLine("", /can't save the results in .*results/);
   });
 
   const good = {
@@ -178,15 +213,70 @@ describe("the questions", () => {
     expect(screen).toContain("Named the character: 1 (es-looks-01)");
   });
 
-  it("are wrong when the call fails, and the others go on", async () => {
-    const { code, screen, results } = await run("--only questions", (request) =>
+  it("aren't measured when OpenAI fails three times, and the others go on", async () => {
+    const { code, screen, results, pauses } = await run("--only questions", (request) =>
       lastQuestion(request) === "Can she bend fire?" ? fails(500, "Oops") : fixed(request),
     );
 
     expect(code).toBe(0);
-    expect(results.questions).toHaveLength(6);
-    expect(results.questions[1]).toMatchObject({ said: "failed", isRight: false, calls: [{ result: "server_error" }] });
-    expect(screen).toMatch(/Failed calls: server_error 1/);
+    expect(pauses).toEqual([2_000, 2_000]);
+    expect(results).toMatchObject({ finished: true, stoppedBy: null });
+    expect(results.questions).toHaveLength(5);
+    expect(results.questions.map(({ id }) => id)).not.toContain("en-abilities-01");
+    expect(results.notMeasured).toMatchObject([
+      {
+        ...{ id: "en-abilities-01", failure: "server_error" },
+        calls: [{ result: "server_error" }, { result: "server_error" }, { result: "server_error" }],
+      },
+    ]);
+    expect(results.notMeasured[0]).not.toHaveProperty("isRight");
+    expect(screen).toContain("Questions: 3 of 5 right (60%)");
+    expect(screen).toContain("By language: es 1/2, pt 1/2, en 1/1");
+    expect(screen).not.toMatch(/By type:.*abilities/);
+    expect(screen).toContain("Not measured, because OpenAI failed: 1 (en-abilities-01 server_error)");
+    expect(screen).toMatch(/Failed calls: server_error 3/);
+  });
+
+  it.each<[string, () => Response]>([
+    ["rate_limited", () => fails(429, "Slow down")],
+    ["server_error", () => fails(503, "Oops")],
+    ["no_connection", breaks],
+    ["cut_off", () => isCut("max_output_tokens")],
+  ])("are tried again after %s, and count as any other when it works", async (failure, reply) => {
+    let calls = 0;
+    const { results, requests, pauses, screen } = await run("--type looks --only questions", () =>
+      calls++ === 0 ? reply() : says({ reply: right("yes") }),
+    );
+
+    expect(requests).toHaveLength(2);
+    expect(pauses).toEqual([2_000]);
+    expect(results.notMeasured).toEqual([]);
+    expect(results.questions).toMatchObject([
+      { said: "yes", isRight: true, calls: [{ result: failure }, { result: "ok" }] },
+    ]);
+    expect(screen).toContain("Questions: 1 of 1 right (100%)");
+    expect(screen).not.toContain("Not measured");
+  });
+
+  it.each<[string, () => Response, string[]]>([
+    ["is malformed", () => says("hello"), ["malformed"]],
+    ["was refused", refuses, ["refused"]],
+    // The rival asks for another reply without the name, and that isn't a new try.
+    [
+      "names the character twice",
+      () => says({ reply: right("yes", "Sí, Katara.") }),
+      ["named_character", "named_character"],
+    ],
+  ])("are wrong, and aren't tried again, when the reply %s", async (_what, reply, codes) => {
+    const { results, pauses, screen } = await run("--type looks --only questions", reply);
+
+    expect(pauses).toEqual([]);
+    expect(results.notMeasured).toEqual([]);
+    expect(results.questions).toMatchObject([
+      { said: "failed", isRight: false, calls: codes.map((result) => ({ result })) },
+    ]);
+    expect(screen).toContain("Questions: 0 of 1 right (0%)");
+    expect(screen).toContain(`said failed: ${codes[0]}`);
   });
 
   it("can be only some, with more information", async () => {
@@ -273,6 +363,147 @@ describe("the games", () => {
     ]);
     expect(screen).toMatch(/Failed calls: cut_off 3/);
   });
+
+  it("don't say how many answers were marked when that check fails", async () => {
+    const { code, results } = await run("--only games --games 1", (request) =>
+      isFinalCheck(request) ? fails(500, "Oops") : expert(request),
+    );
+
+    expect(code).toBe(0);
+    expect(results.games).toMatchObject([{ markedAnswers: null, failures: ["rival_threw"] }]);
+    expect(["ai", "person", "draw"]).toContain(results.games[0]?.winner);
+    expect(results.finished).toBe(true);
+  });
+});
+
+describe("a failure that every call would repeat", () => {
+  const code = "insufficient_quota";
+  const noMoney = () => Response.json({ error: { message: "No", type: code, code } }, { status: 429 });
+
+  it.each<[string, () => Response]>([
+    ["unauthorized", () => fails(401, "No")],
+    ["bad_request", () => fails(400, "No")],
+    ["no_money", noMoney],
+  ])("stops the run: %s", async (reason, reply) => {
+    const { code, lines, requests, results, pauses } = await run("", reply);
+
+    expect(code).toBe(1);
+    // The ones that start at the same time.
+    expect(requests).toHaveLength(5);
+    expect(pauses).toEqual([]);
+    expect(results).toMatchObject({ finished: false, stoppedBy: reason, costUsd: 0 });
+    expect([results.questions, results.notMeasured, results.games]).toEqual([[], [], []]);
+    const why = new RegExp(`^It stopped because .*\\(${reason}\\)\\. Missing: 6 questions and 6 games\\.$`);
+    expect(lines.filter((line) => line.startsWith("It stopped"))).toEqual([expect.stringMatching(why)]);
+  });
+
+  it("doesn't lose the replies that were on their way", async () => {
+    let started = 0;
+    const { code, requests, results } = await run("--only questions", async (request) => {
+      if (++started === 1) return fails(401, "No");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return expert(request);
+    });
+
+    expect(code).toBe(1);
+    expect(requests).toHaveLength(5);
+    expect(results.questions).toHaveLength(4);
+    expect(results).toMatchObject({ stoppedBy: "unauthorized", notMeasured: [] });
+  });
+
+  it("doesn't let the others try again", async () => {
+    let started = 0;
+    const { requests, results } = await run("--only questions", async () => {
+      if (++started === 1) return fails(401, "No");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return fails(500, "Oops");
+    });
+
+    expect(requests).toHaveLength(5);
+    expect(results).toMatchObject({ stoppedBy: "unauthorized", questions: [], notMeasured: [] });
+  });
+
+  it("ends a game too, and isn't a failure of the AI", async () => {
+    const { code, requests, results, screen } = await run("--only games --games 1", () => fails(401, "No"));
+
+    expect(code).toBe(1);
+    expect(requests).toHaveLength(1);
+    expect(results.games).toMatchObject([{ winner: null, reason: "stopped", failures: [], markedAnswers: null }]);
+    expect(screen).toContain("Games: the AI won 0 of 0");
+    expect(screen).toContain("Missing: 0 questions and 1 game");
+  });
+});
+
+describe("Ctrl+C", () => {
+  it("starts nothing else, and keeps the replies of the calls that are running", async () => {
+    let started = 0;
+    const { code, requests, results, screen } = await run("--only questions", async (request) => {
+      if (++started === 5) interrupt();
+      await vi.waitFor(() => expect(started).toBe(5));
+      return expert(request);
+    });
+
+    expect(code).toBe(130);
+    expect(requests).toHaveLength(5);
+    expect(results.questions).toHaveLength(5);
+    expect(results).toMatchObject({ finished: false, stoppedBy: "interrupted", notMeasured: [], unknownCostCalls: 0 });
+    expect(screen).toMatch(/^Questions: \d of 5 right/m);
+    expect(screen).toContain("It stopped because you pressed Ctrl+C. Missing: 1 question and 0 games.");
+  });
+
+  it("waits five seconds for them, and then counts all that they can cost", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      let started = 0;
+      const running = run("--only questions", (_request, signal) => {
+        started++;
+        return isSilent(signal);
+      });
+      await vi.waitFor(() => expect(started).toBe(5));
+      interrupt();
+      // From this moment on, a second Ctrl+C finds this in the file.
+      expect(resultsNow()).toMatchObject({ finished: false, stoppedBy: "interrupted" });
+      await vi.advanceTimersByTimeAsync(5_000);
+      const { code, requests, results, screen } = await running;
+
+      expect(code).toBe(130);
+      expect(requests).toHaveLength(5);
+      expect(results).toMatchObject({ finished: false, stoppedBy: "interrupted", unknownCostCalls: 5, costUsd: 0 });
+      expect([results.questions, results.notMeasured]).toEqual([[], []]);
+      expect(results.unknownCostUpToUsd).toBeGreaterThan(5 * 0.002);
+      expect(screen).toContain("Failed calls: aborted 5");
+      expect(screen).toContain("Missing: 6 questions and 0 games");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("ends the games after the call that is running", async () => {
+    let started = 0;
+    const { code, requests, results } = await run("--only games --games 1", (request) => {
+      if (++started === 3) interrupt();
+      return expert(request);
+    });
+
+    expect(code).toBe(130);
+    expect(requests).toHaveLength(3);
+    expect(results.games).toMatchObject([{ winner: null, reason: "stopped", failures: [], markedAnswers: null }]);
+    expect(results.games[0]?.calls).toHaveLength(3);
+  });
+
+  it("isn't a normal end, also when the run was already stopping at the limit", async () => {
+    let started = 0;
+    // There is room for three, so the fourth stops the run while they are running.
+    const { code, requests, results } = await run("--only questions --limit-usd 0.009", async (request) => {
+      if (++started === 3) setTimeout(() => interrupt(), 10);
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      return expert(request);
+    });
+
+    expect(code).toBe(130);
+    expect(requests).toHaveLength(3);
+    expect(results.stoppedBy).toBe("interrupted");
+  });
 });
 
 it("sends OpenAI the same code in every request, because nobody plays", async () => {
@@ -309,7 +540,7 @@ describe("the money", () => {
     expect(games).toEqual([]);
     expect(costUsd).toBeLessThanOrEqual(0.009);
     expect(costUsd).toBeCloseTo(questions.length * 0.0022, 10);
-    expect(results.stoppedAtLimit).toBe(true);
+    expect(results).toMatchObject({ finished: false, stoppedBy: "limit" });
     expect(screen).toMatch(/stopped before .*\$0\.009/i);
     expect(screen).toMatch(new RegExp(`Missing: ${6 - questions.length} questions? and 6 games`));
   });
@@ -320,11 +551,22 @@ describe("the money", () => {
       return says(JSON.parse(output[0].content[0].text), { input: 2_000, output: 1_000 });
     });
 
-    expect(results.games).toMatchObject([{ winner: null, reason: "limit" }]);
-    expect(results.stoppedAtLimit).toBe(true);
+    expect(results.games).toMatchObject([{ winner: null, reason: "stopped", markedAnswers: null }]);
+    expect(results.stoppedBy).toBe("limit");
     expect(results.costUsd).toBeLessThanOrEqual(0.012);
     expect(screen).toContain("Missing: 0 questions and 1 game");
     expect(screen).toContain("Games: the AI won 0 of 0");
+  });
+
+  it("isn't enough for another try, so the question is missing", async () => {
+    // The first call can have cost about $0.0025, and the second one doesn't fit.
+    const { code, requests, results, screen } = await run("--only questions --type looks --limit-usd 0.004", breaks);
+
+    expect(code).toBe(0);
+    expect(requests).toHaveLength(1);
+    expect(results).toMatchObject({ stoppedBy: "limit", questions: [], notMeasured: [], unknownCostCalls: 1 });
+    expect(results.unknownCostUpToUsd).toBeLessThanOrEqual(0.004);
+    expect(screen).toContain("Missing: 1 question and 0 games");
   });
 
   describe("without a known cost, never goes over the limit", () => {
@@ -342,13 +584,15 @@ describe("the money", () => {
       // 4,000 tokens of output are $0.002, and the question is some more.
       expect(requests.length).toBeGreaterThan(5);
       expect(requests.length).toBeLessThan(10);
-      expect(results).toMatchObject({ stoppedAtLimit: true, costUsd: 0, unknownCostCalls: requests.length });
+      expect(results).toMatchObject({ stoppedBy: "limit", costUsd: 0, unknownCostCalls: requests.length });
       expect(results.unknownCostUpToUsd).toBeGreaterThan(requests.length * 0.002);
       expect(results.unknownCostUpToUsd).toBeLessThanOrEqual(0.02);
       expect(screen).toMatch(
         new RegExp(`Cost: \\$0\\.00, and up to \\$0\\.01\\d+ more in ${requests.length} calls without a known cost`),
       );
-      expect(screen).toContain(`Missing: ${150 - requests.length} questions and 0 games`);
+      // After a lost connection, the money goes to new tries of the same questions.
+      const tried = results.questions.length + results.notMeasured.length;
+      expect(screen).toContain(`Missing: ${150 - tried} questions and 0 games`);
     });
 
     it("when the reply doesn't have one detail of the tokens", async () => {
@@ -358,7 +602,7 @@ describe("the money", () => {
       );
 
       expect(requests.length).toBeLessThan(150);
-      expect(results).toMatchObject({ stoppedAtLimit: true, unknownCostCalls: 0 });
+      expect(results).toMatchObject({ stoppedBy: "limit", unknownCostCalls: 0 });
       // As if everything had been written to the cache.
       expect(results.costUsd).toBeCloseTo(requests.length * 0.000625, 10);
       expect(results.costUsd).toBeLessThanOrEqual(0.02);
@@ -368,8 +612,10 @@ describe("the money", () => {
     it("but an error that OpenAI answers is free", async () => {
       const { requests, results, screen } = await run("--only questions --limit-usd 0.02", () => fails(500, "Oops"));
 
-      expect(requests).toHaveLength(150);
-      expect(results).toMatchObject({ stoppedAtLimit: false, costUsd: 0, unknownCostCalls: 0 });
+      // Three tries of each one.
+      expect(requests).toHaveLength(450);
+      expect(results.notMeasured).toHaveLength(150);
+      expect(results).toMatchObject({ finished: true, stoppedBy: null, costUsd: 0, unknownCostCalls: 0 });
       expect(screen).toMatch(/^Cost: \$0\.00$/m);
     });
   });
@@ -380,8 +626,9 @@ describe("the money", () => {
       let calls = 0;
       const running = run("--only questions --type looks", async (_request, signal) => {
         if (++calls === 2) return isSilent(signal);
-        await new Promise((resolve) => setTimeout(resolve, 5_000));
-        return says({ reply: right("yes", "Sí, Katara.") }, { input: 1_000, output: 1_000 });
+        if (calls === 1) await new Promise((resolve) => setTimeout(resolve, 5_000));
+        const text = calls === 1 ? "Sí, Katara." : "Sí.";
+        return says({ reply: right("yes", text) }, { input: 1_000, output: 1_000 });
       });
       await vi.waitFor(() => expect(calls).toBe(1));
       // The second call has 15 seconds left of the 20 of `askRival`.
@@ -389,8 +636,14 @@ describe("the money", () => {
       const { screen, results } = await running;
 
       expect(results).toMatchObject({ unknownCostCalls: 1 });
-      expect(results.questions).toMatchObject([{ calls: [{ result: "named_character" }, { result: "aborted" }] }]);
-      expect(screen).toMatch(/^Cost: \$0\.0006, and up to \$0\.00\d+ more in 1 call without a known cost$/m);
+      // OpenAI was slow, so the question is tried again.
+      expect(results.questions).toMatchObject([
+        {
+          ...{ said: "yes", isRight: true, namedCharacter: true },
+          calls: [{ result: "named_character" }, { result: "aborted" }, { result: "ok" }],
+        },
+      ]);
+      expect(screen).toMatch(/^Cost: \$0\.0012, and up to \$0\.00\d+ more in 1 call without a known cost$/m);
     } finally {
       vi.useRealTimers();
     }
@@ -402,9 +655,9 @@ describe("the money", () => {
       calls++ === 0 ? breaks() : says({ reply: right("yes") }, { input: 1_000, output: 1_000 }),
     );
 
-    // Five calls at $0.0006. The average doesn't have the other one.
-    expect(screen).toMatch(/^Cost: \$0\.003, and up to \$0\.00\d+ more in 1 call without a known cost$/m);
-    expect(screen).toMatch(/6 calls.*\$0\.0006 each/);
+    // Six calls at $0.0006, because one question needed two. The average doesn't have the other one.
+    expect(screen).toMatch(/^Cost: \$0\.0036, and up to \$0\.00\d+ more in 1 call without a known cost$/m);
+    expect(screen).toMatch(/7 calls.*\$0\.0006 each/);
   });
 });
 
@@ -419,11 +672,47 @@ describe("the file of results", () => {
       model: "gpt-6-luna",
       level: "facts",
       promptVersion: expect.any(String) as string,
-      stoppedAtLimit: false,
+      finished: true,
+      stoppedBy: null,
     });
     expect(results.questions).toHaveLength(6);
+    expect(results.notMeasured).toEqual([]);
     expect(results.games).toHaveLength(1);
     expect(text + screen).not.toContain(KEY);
+  });
+
+  it("is there from the first call, and has each result as soon as it comes", async () => {
+    const seen: Results[] = [];
+    await run("--games 1", (request) => {
+      seen.push(resultsNow());
+      return expert(request);
+    });
+
+    for (const results of seen) expect(results).toMatchObject({ finished: false, stoppedBy: null });
+    expect(seen[0]).toMatchObject({ model: "gpt-6-luna", costUsd: 0, questions: [], games: [] });
+    // Five questions start at once, and the sixth one after the first result.
+    expect(seen[5]?.questions.length).toBeGreaterThan(0);
+    expect(seen[5]?.costUsd).toBeGreaterThan(0);
+    // The game starts after all the questions.
+    expect(seen.at(-1)?.questions).toHaveLength(6);
+  });
+
+  it("stops the run when it can't be written any more, and the summary still goes to the screen", async () => {
+    let started = 0;
+    const { code, requests, screen } = await run("--only questions", async (request) => {
+      if (++started === 1) {
+        rmSync(join(folder, "results"), { recursive: true });
+        writeFileSync(join(folder, "results"), "This isn't a folder");
+      }
+      await vi.waitFor(() => expect(started).toBe(5));
+      return expert(request);
+    });
+
+    expect(code).toBe(1);
+    expect(requests).toHaveLength(5);
+    expect(screen).toMatch(/^Questions: \d of 5 right/m);
+    expect(screen).toContain("It stopped because it can't save the results. Missing: 1 question and 0 games.");
+    expect(screen).not.toContain("Everything is in");
   });
 
   it("never has the key, even when OpenAI repeats it", async () => {

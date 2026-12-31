@@ -1,6 +1,6 @@
 import { findName } from "@whox-that/core/characters";
 import type { Rival } from "@whox-that/core/rival";
-import OpenAI, { APIConnectionTimeoutError, APIError, APIUserAbortError } from "openai";
+import OpenAI, { APIConnectionTimeoutError, APIError } from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 import type { Response, ResponseInput } from "openai/resources/responses/responses";
 import { z } from "zod";
@@ -19,8 +19,10 @@ export type AiFailure =
   | "aborted"
   | "timeout"
   | "no_connection"
-  /** Also when the project has no money left. */
+  /** Too many requests. It works again after a while. */
   | "rate_limited"
+  /** The project can't pay, or it spent all that its own limit allows. */
+  | "no_money"
   | "unauthorized"
   | "server_error"
   /** OpenAI doesn't accept what we sent. */
@@ -115,20 +117,39 @@ function wasNeverOpen(error: unknown): boolean {
 /** For sure: OpenAI answered with an error, or it never received the request. */
 const isFree = (error: unknown) => statusOf(error) !== undefined || wasNeverOpen(error);
 
-/** The code of an error of the library, without anything of its text. */
-function failureOf(error: unknown) {
-  if (error instanceof APIUserAbortError) return "aborted";
+/**
+ * The codes of OpenAI for a project without money. They come with a 429, like too many requests:
+ * https://developers.openai.com/api/docs/guides/error-codes
+ */
+const NO_MONEY = new Set<unknown>([
+  // The general one. When there is a more exact code, this one is the type.
+  "insufficient_quota",
+  "api_key_spend_limit_exceeded",
+  "billing_not_active",
+  "credit_balance_exhausted",
+  "usage_limit_exceeded",
+  "project_spend_limit_exceeded",
+  "organization_spend_limit_exceeded",
+  "organization_usage_limit_exceeded",
+]);
+
+/** The code of an error of the library, without anything of its text. The signal is the one of who asked. */
+export function failureOf(error: unknown, signal?: AbortSignal) {
   if (error instanceof APIConnectionTimeoutError) return "timeout";
   const status = statusOf(error);
   if (status === undefined) {
+    // Before the others, because the caller can stop while the reply is still arriving.
+    if (signal?.aborted) return "aborted";
     // When the connection is lost in the middle of the reply, the error of `fetch` has a cause. When the
     // library can't read a complete reply, its error has none.
     const isRead = error instanceof Error && !(error instanceof APIError) && error.cause === undefined;
     return isRead ? "malformed" : "no_connection";
   }
+  if (error instanceof APIError && (NO_MONEY.has(error.code) || NO_MONEY.has(error.type))) return "no_money";
   if (status === 429) return "rate_limited";
   if (status === 401 || status === 403) return "unauthorized";
-  return status >= 500 ? "server_error" : "bad_request";
+  // 408 and 409 aren't about what we sent: OpenAI took too long, or was busy with something else.
+  return status >= 500 || status === 408 || status === 409 ? "server_error" : "bad_request";
 }
 
 /** Fails if the reply doesn't have the format we asked for. */
@@ -204,7 +225,7 @@ export function connect({ apiKey, baseURL, model, personCode, beforeCall, reserv
       (response) => ({ tokens: tokensOf(response?.usage), outcome: readOrFail(response, question) }),
       (error: unknown) => ({
         tokens: isFree(error) ? NO_TOKENS : null,
-        outcome: { result: failureOf(error) } as const,
+        outcome: { result: failureOf(error, question.signal) } as const,
       }),
     );
     onCall({

@@ -186,18 +186,18 @@ New commits and merges don't start them. To run one again, remove its label and 
 OPENAI_API_KEY=sk-...
 ```
 
-It shows an estimate of the cost before the first call, and stops before it goes over the limit. Options go after `--`, as in `npm run evals -- --level facts --only questions`:
+It shows an estimate of the cost before the first call, and stops before it goes over the limit. It also stops if the key is wrong or the project has no money. You can stop it with Ctrl+C and keep the results so far. Options go after `--`, as in `npm run evals -- --level facts --only questions`:
 
 | Option | What it does | Default |
 |---|---|---|
 | `--level` | What the AI knows: `names`, or `facts` to add our 12 facts of each character | `names` |
 | `--only` | `questions` or `games` | both |
 | `--language` | `es`, `pt` or `en` | all |
-| `--type` | One type of question, such as `looks` or `trick` | all |
-| `--games` | How many games | `6` |
+| `--type` | One type of question, such as `looks` or `trick`. Not with `--only games`. | all |
+| `--games` | How many games. Not with `--only questions`. | `6` |
 | `--limit-usd` | The most it can spend, in dollars | `0.50` |
 
-The summary goes to the screen, and everything else to a file in `apps/server/evals/results`, which Git also ignores. To improve the AI, change `apps/server/src/ai/prompts.ts` and its `PROMPT_VERSION`, and compare two runs.
+The summary goes to the screen, and everything else to a file in `apps/server/evals/results`, which Git also ignores. The file is saved after each question and each game, and says if the run finished. To improve the AI, change `apps/server/src/ai/prompts.ts` and its `PROMPT_VERSION`, and compare two runs.
 
 ### Read the reports
 

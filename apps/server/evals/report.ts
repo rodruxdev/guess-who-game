@@ -1,6 +1,7 @@
 import type { AiCall } from "../src/ai";
+import type { StopReason } from "./budget";
 import type { GameResult } from "./games";
-import type { QuestionResult } from "./questions";
+import type { NotMeasured, QuestionResult } from "./questions";
 
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 5 });
 export const dollars = (amount: number) => usd.format(amount);
@@ -67,6 +68,13 @@ export function describeQuestions(results: readonly QuestionResult[]) {
   ];
 }
 
+/** Such as "Not measured, because OpenAI failed: 1 (es-looks-01 timeout)". Nothing if there are none. */
+export function describeNotMeasured(results: readonly NotMeasured[]) {
+  if (results.length === 0) return [];
+  const each = results.map(({ id, failure }) => `${id} ${failure}`).join(", ");
+  return [`Not measured, because OpenAI failed: ${results.length} (${each})`];
+}
+
 function describeGame({ number, language, winner, reason, turns, loweredByMistake, failures, calls }: GameResult) {
   const ends = { ai: "the AI won in", person: "the person won in", draw: `a draw (${reason}) after` };
   const end = winner === null ? `it didn't end (${reason}) after` : ends[winner];
@@ -81,13 +89,25 @@ function describeGame({ number, language, winner, reason, turns, loweredByMistak
   return `  ${number} (${language}): ${numbers.join(", ")}`;
 }
 
-/** The limit stopped the others, and that says nothing about how the AI plays. */
-export const finished = (results: readonly GameResult[]) => results.filter(({ reason }) => reason !== "limit");
+/** The run stopped the others, and that says nothing about how the AI plays. */
+export const finished = (results: readonly GameResult[]) => results.filter(({ reason }) => reason !== "stopped");
 
 export const describeGames = (results: readonly GameResult[]) => [
   `Games: the AI won ${results.filter(({ winner }) => winner === "ai").length} of ${finished(results).length}`,
   ...results.map(describeGame),
 ];
+
+const WHY: Readonly<Record<Exclude<StopReason, "limit">, string>> = {
+  interrupted: "because you pressed Ctrl+C",
+  not_saved: "because it can't save the results",
+  unauthorized: "because OpenAI doesn't accept the key, or the key can't use this model (unauthorized)",
+  no_money: "because the project has no money left in OpenAI, or got to its own limit there (no_money)",
+  bad_request: "because OpenAI doesn't accept what we send (bad_request)",
+};
+
+/** The end of "It stopped ...". */
+export const whyStopped = (reason: StopReason, limitUsd: number) =>
+  reason === "limit" ? `before the limit of ${dollars(limitUsd)}` : WHY[reason];
 
 /** Such as "Failed calls: refused 2, timeout 1". Nothing if all of them went well. */
 export function describeFailures(calls: readonly AiCall[]) {
