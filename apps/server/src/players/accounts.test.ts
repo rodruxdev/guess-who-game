@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createArchive } from "../data";
 import { personOfAccount } from "../records";
 import { createAccounts, createPlayers, enterAsGuest } from "./index";
-import { cookiesOf, newAccounts, PUBLIC_URL, together, withoutCache } from "./testing";
+import { cookiesOf, EMAIL_CODE, newAccounts, PUBLIC_URL, readable, REAL_EMAIL, together, withoutCache } from "./testing";
 
 const EMAIL = "ana@example.com";
 const MINUTE = 60_000;
@@ -37,12 +37,52 @@ describe("a link by email", () => {
     const [row] = await rowsOf("accounts");
     const id = row?.id as string;
     expect(person).toEqual({ id: personOfAccount(id), account: { id, name: null } });
-    expect(row).toMatchObject({ email: EMAIL, email_verified: 1, name: "", image: null, language: "pt" });
+    expect(row).toMatchObject({ email: expect.stringMatching(EMAIL_CODE) as string, email_verified: 1, name: "", image: null, language: "pt" });
 
     const second = await open(link);
     expect(reasonOf(second)).toBe("INVALID_TOKEN");
     expect((await accounts.recognize(cookiesOf(second), true)).person).toBeNull();
     expect(logs).toEqual([{ reason: "INVALID_TOKEN", message: "Somebody couldn't sign in" }]);
+  });
+
+  it("never saves the email, also not while it waits, and the browser doesn't get it", async () => {
+    const { ask, open, tables } = await newAccounts();
+    const expectNoEmail = async ({ headers }: Response) => {
+      expect(readable(JSON.stringify(await tables()))).not.toMatch(REAL_EMAIL);
+      expect(readable(JSON.stringify([...headers]))).not.toMatch(REAL_EMAIL);
+    };
+
+    const { link, response } = await ask("Ana@Example.com");
+    const [waiting] = (await tables()).verifications!;
+    expect(JSON.parse(waiting!.value as string)).toEqual({ type: "magic-link", email: expect.stringMatching(EMAIL_CODE) as string });
+    await expectNoEmail(response);
+
+    const back = await open(link);
+    // The cookie that saves asking SQLite has the account in base64, so there the code is.
+    expect(readable(cookiesOf(back))).toContain("@code.invalid");
+    await expectNoEmail(back);
+  });
+
+  it("goes to the email that the person wrote, whatever else the browser says", async () => {
+    const { sent, post } = await newAccounts();
+
+    await post("sign-in/magic-link", { email: EMAIL, metadata: { language: "pt", to: "eve@example.com" } });
+
+    expect(sent).toMatchObject([{ email: EMAIL, language: "pt" }]);
+  });
+
+  it("starts a new account with another key, but Google still finds the one of before", async () => {
+    stubSites();
+    const { archive, accounts, signIn, signInWith, rowsOf } = await newAccounts({ google: APP });
+    await signIn(EMAIL);
+    const { person } = await accounts.recognize(cookiesOf((await signInWith("google")).back), true);
+    const later = await newAccounts({ google: APP, database: archive.accounts });
+
+    await later.signIn(EMAIL);
+
+    expect(await rowsOf("accounts")).toHaveLength(2);
+    const { back } = await later.signInWith("google");
+    expect((await later.accounts.recognize(cookiesOf(back), true)).person?.id).toBe(person?.id);
   });
 
   it("doesn't work after 10 minutes", async () => {
@@ -123,7 +163,8 @@ describe("the session of an account", () => {
     const { person } = await accounts.recognize(cookies, true);
     const missing = createArchive({ url: "file:/missing/test.db" });
     const nothing = () => Promise.resolve();
-    const options = { publicUrl: PUBLIC_URL, secret, google: null, github: null, sendLink: null, handOver: nothing };
+    const emailKey = Buffer.alloc(32);
+    const options = { publicUrl: PUBLIC_URL, secret, emailKey, google: null, github: null, sendLink: null, handOver: nothing };
     const log = { info: () => undefined, error: () => undefined };
     const without = createPlayers(createAccounts({ ...options, database: missing.accounts, forgetTotals: nothing, log }));
 
@@ -221,27 +262,43 @@ describe("a guest who signs in", () => {
   });
 });
 
-/** GitHub, as the server sees it. Any other address fails. */
-function stubGitHub({ name = "Ana", verified = true } = {}) {
+/** Google and GitHub, as the server sees them. Any other address fails. */
+function stubSites({ name = "Ana", email = EMAIL, verified = true, isPublic = false }: Partial<Profile> = {}) {
+  const tokens = { access_token: "SECRET-TOKEN", refresh_token: "SECRET-TOKEN", token_type: "bearer", expires_in: 3_600 };
+  const picture = "https://SECRET-PICTURE";
+  const ofGoogle = { sub: "7", name, email, email_verified: verified, picture };
+  const idToken = ["{}", JSON.stringify(ofGoogle), "{}"].map((part) => Buffer.from(part).toString("base64url")).join(".");
+  const ofGitHub = { id: 7, login: "SECRET-LOGIN", name, email: isPublic ? email : null, avatar_url: picture };
   const replies: Record<string, object> = {
-    "https://github.com/login/oauth/access_token": { access_token: "SECRET-TOKEN", token_type: "bearer", scope: "user:email" },
-    "https://api.github.com/user": { id: 7, login: "ana", name, email: null, avatar_url: "https://SECRET-PICTURE" },
-    "https://api.github.com/user/emails": [{ email: EMAIL, primary: true, verified }],
+    "https://oauth2.googleapis.com/token": { ...tokens, scope: "openid email", id_token: idToken },
+    "https://github.com/login/oauth/access_token": { ...tokens, scope: "user:email" },
+    "https://api.github.com/user": ofGitHub,
+    "https://api.github.com/user/emails": email === null ? [] : [{ email, primary: true, verified }],
   };
   vi.stubGlobal("fetch", (address: string | URL) => {
     const reply = replies[String(address)];
     return reply ? Promise.resolve(Response.json(reply)) : Promise.reject(new Error(`Nobody is at ${String(address)}`));
   });
 }
+interface Profile {
+  readonly name: string | null;
+  readonly email: string | null;
+  readonly verified: boolean;
+  /** Without this, GitHub only gives the email in a second request. */
+  readonly isPublic: boolean;
+}
 
-describe("GitHub", () => {
+describe.each([
+  ["google", "https://accounts.google.com/o/oauth2/v2/auth"],
+  ["github", "https://github.com/login/oauth/authorize"],
+] as const)("%s", (provider, address) => {
   it("hands over the guest who made the trip, and does nothing in another browser", async () => {
-    stubGitHub();
+    stubSites();
     const handOver = vi.fn(() => Promise.resolve());
-    const { accounts, logs, open, leaveFor, signInWith, rowsOf } = await newAccounts({ github: APP, handOver });
+    const { accounts, logs, open, leaveFor, signInWith, rowsOf } = await newAccounts({ [provider]: APP, handOver });
     const [eve, ben] = [newGuest(), newGuest()];
-    const { wayBack } = await leaveFor("github", eve.cookie);
-    const { cookies: own } = await leaveFor("github", ben.cookie);
+    const { wayBack } = await leaveFor(provider, eve.cookie);
+    const { cookies: own } = await leaveFor(provider, ben.cookie);
 
     // Ben has also started a trip of his own the second time.
     for (const cookies of [ben.cookie, own]) {
@@ -253,56 +310,91 @@ describe("GitHub", () => {
     expect(handOver).not.toHaveBeenCalled();
     expect(logs).toHaveLength(2);
 
-    const { back } = await signInWith("github", ben.cookie);
+    const { back } = await signInWith(provider, ben.cookie);
     const { person } = await accounts.recognize(cookiesOf(back), true);
     expect(handOver.mock.calls).toEqual([[ben.id, person?.id]]);
   });
 
-  it("signs in the same account as the link with that email, and saves no token or picture", async () => {
-    stubGitHub();
-    const { accounts, logs, signIn, signInWith, rowsOf } = await newAccounts({ github: APP });
-    const { person } = await accounts.recognize(await signIn(EMAIL), true);
+  it.each([
+    ["before", false],
+    ["after", false],
+    ["after", true],
+  ])("is the same account as the link with that email, %s it (public email: %s)", async (when, isPublic) => {
+    stubSites({ email: "Ana@Example.com", isPublic });
+    const { accounts, logs, signIn, signInWith, rowsOf } = await newAccounts({ [provider]: APP });
+    const ways = [() => signIn(EMAIL), async () => cookiesOf((await signInWith(provider)).back)];
+    if (when === "before") ways.reverse();
 
-    const { trip, back } = await signInWith("github");
+    const ids: unknown[] = [];
+    for (const way of ways) ids.push((await accounts.recognize(await way(), true)).person?.account?.id);
 
-    expect(trip).toMatch(/^https:\/\/github\.com\/login\/oauth\/authorize\?/);
-    expect(new URL(trip).searchParams.get("redirect_uri")).toBe(`${PUBLIC_URL}/api/auth/callback/github`);
-    expect(new URL(back.headers.get("location")!, PUBLIC_URL).href).toBe(`${PUBLIC_URL}/play`);
-    expect((await accounts.recognize(cookiesOf(back), true)).person?.id).toBe(person?.id);
-    const saved = JSON.stringify(await Promise.all(["accounts", "providers", "sessions", "verifications"].map(rowsOf)));
-    expect(saved).toContain('"provider":"github"');
-    for (const secret of ["SECRET-TOKEN", "SECRET-PICTURE", "SECRET-CODE"]) expect(saved).not.toContain(secret);
+    expect(await rowsOf("accounts")).toMatchObject([{ id: ids[0] }]);
+    expect(ids[1]).toBe(ids[0]);
+    expect(await rowsOf("providers")).toMatchObject([{ provider, scope: null, access_token: null }]);
     expect(logs).toEqual([]);
+  });
+
+  it("saves nothing private but a code of the email and the first name, also the second time", async () => {
+    stubSites({ name: "Ana SECRET-SURNAME" });
+    const { leaveFor, signInWith, tables } = await newAccounts({ [provider]: APP });
+    const { trip } = await leaveFor(provider);
+    expect(trip.split("?")[0]).toBe(address);
+    expect(new URL(trip).searchParams.get("redirect_uri")).toBe(`${PUBLIC_URL}/api/auth/callback/${provider}`);
+
+    for (const time of ["the first time", "the second time"]) {
+      const { back } = await signInWith(provider);
+
+      expect(new URL(back.headers.get("location")!, PUBLIC_URL).href).toBe(`${PUBLIC_URL}/play`);
+      const saved = await tables();
+      expect(saved.accounts).toMatchObject([{ email: expect.stringMatching(EMAIL_CODE) as string, name: "Ana", image: null }]);
+      expect(saved.providers).toEqual([
+        {
+          ...{ id: expect.any(String) as string, account_id: saved.accounts![0]!.id, provider, provider_account_id: "7" },
+          ...{ scope: null, access_token: null, refresh_token: null, id_token: null, password: null },
+          ...{ access_token_expires_at: null, refresh_token_expires_at: null },
+          ...{ created_at: expect.any(Number) as number, updated_at: expect.any(Number) as number },
+        },
+      ]);
+      for (const text of [JSON.stringify(saved), JSON.stringify([...back.headers])]) {
+        expect(readable(text), time).not.toMatch(REAL_EMAIL);
+        expect(readable(text), time).not.toContain("secret");
+      }
+    }
   });
 
   it.each([
     ["Ana", "Ana"],
-    [" José ", "José"],
+    [" José  María López ", "José"],
     [" ", null],
+    [null, null],
+    ["ana@example.com", null],
   ])("gives the name %j, and the account has %j", async (name, expected) => {
-    stubGitHub({ name });
-    const { accounts, signInWith } = await newAccounts({ github: APP });
+    stubSites({ name });
+    const { accounts, signInWith } = await newAccounts({ [provider]: APP });
 
-    const { back } = await signInWith("github");
+    const { back } = await signInWith(provider);
 
-    expect((await accounts.recognize(cookiesOf(back), true)).person?.account?.name).toBe(expected);
+    expect((await accounts.recognize(cookiesOf(back), true)).person?.account).toMatchObject({ name: expected });
   });
 
-  it("can't sign in with an email that it hasn't verified", async () => {
-    stubGitHub({ verified: false });
-    const { logs, signInWith, rowsOf } = await newAccounts({ github: APP });
+  it.each([
+    ["that it hasn't verified", { verified: false }, "email_not_verified"],
+    ["that it doesn't give", { email: null }, "email_not_found"],
+  ])("can't sign in with an email %s", async (_what, profile, reason) => {
+    stubSites(profile);
+    const { logs, signInWith, rowsOf } = await newAccounts({ [provider]: APP });
 
-    const { back } = await signInWith("github");
+    const { back } = await signInWith(provider);
 
-    expect(reasonOf(back)).toBe("email_not_verified");
+    expect(reasonOf(back)).toBe(reason);
     expect(cookiesOf(back)).toBe("");
     expect(await rowsOf("accounts")).toEqual([]);
-    expect(logs).toEqual([{ reason: "email_not_verified", message: "Somebody couldn't sign in" }]);
+    expect(logs).toEqual([{ reason, message: "Somebody couldn't sign in" }]);
   });
 });
 
 it("deletes everything of an account", async () => {
-  stubGitHub();
+  stubSites();
   const { accounts, archive, signIn, signInWith, post, rowsOf } = await newAccounts({ github: APP });
   await signInWith("github");
   const cookies = await signIn(EMAIL);

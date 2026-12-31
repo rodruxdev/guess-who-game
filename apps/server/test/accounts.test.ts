@@ -1,9 +1,11 @@
+import { createHmac, hkdfSync } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:net";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { Browser, endAll, send, until } from "./browser";
-import { type Server, sqlite, startedServer } from "./servers";
+import { Browser, endAll, expectPrivate, send, until } from "./browser";
+import { startReceiver } from "./receiver";
+import { allSaved, REPORTS_KEY, type Server, sqlite, startedServer, stopped } from "./servers";
 
 const EMAIL = "ana@example.com";
 
@@ -44,11 +46,12 @@ async function startSmtp() {
 }
 
 let smtp: Awaited<ReturnType<typeof startSmtp>>;
+let environment: Record<string, string>;
 let one: Server;
 let two: Server;
 beforeAll(async () => {
   smtp = await startSmtp();
-  const environment = { EMAIL_URL: smtp.address, EMAIL_FROM: "The game <game@example.com>" };
+  environment = { EMAIL_URL: smtp.address, EMAIL_FROM: "The game <game@example.com>" };
   [one, two] = await Promise.all([startedServer(environment), startedServer(environment)]);
 }, 30_000);
 afterAll(async () => {
@@ -100,7 +103,10 @@ it("a guest starts a game, signs in with a link by email, and goes on in another
   await home.watch(gameId);
   await until(() => expect(home.game.view.phase).toBe("ended"));
 
-  expect(sqlite("SELECT email, image, language FROM accounts")).toEqual([{ email: EMAIL, image: null, language: "en" }]);
+  // With another key or another form, nobody could find their account again.
+  const key = Buffer.from(hkdfSync("sha256", Buffer.from(REPORTS_KEY, "base64"), "", "emails", 32));
+  const email = `${createHmac("sha256", key).update(EMAIL).digest("hex")}@code.invalid`;
+  expect(sqlite("SELECT email, image, language FROM accounts")).toEqual([{ email, image: null, language: "en" }]);
   expect(sqlite("SELECT DISTINCT ip_address, user_agent FROM sessions")).toEqual([{ ip_address: "", user_agent: "" }]);
   expect(JSON.stringify(sqlite("SELECT * FROM finished_games WHERE id = ?", gameId))).not.toContain("account");
 }, 60_000);
@@ -141,3 +147,32 @@ it("a person who signs out is a guest again", async () => {
 
   expect(await ana.me(two)).toMatchObject({ type: "guest", returnTo: null, totals: null });
 });
+
+it("no email is in SQLite, in Redis or in Grafana, also not while its link waits", async () => {
+  const receiver = await startReceiver();
+  try {
+    const server = await startedServer({ ...environment, OTEL_EXPORTER_OTLP_ENDPOINT: receiver.address });
+    const zoe = new Browser();
+    await zoe.enter(server);
+    const expectNoEmail = async (table: string) => {
+      const { inSqlite, inRedis } = await allSaved();
+      // Both have what this person did.
+      expect(inSqlite).toMatch(new RegExp(`"${table}",\\[{[^\\]]*@code\\.invalid`));
+      expect(inRedis).toContain("limit:link:email:");
+      expect(inSqlite + inRedis).not.toMatch(/zoe@|example\.com/i);
+    };
+
+    const link = await linkFor(zoe, server, "Zoe@example.com");
+    await expectNoEmail("verifications");
+    await zoe.openLink(link);
+    await expectNoEmail("accounts");
+
+    expect(await stopped(server)).toMatchObject({ code: 0 });
+    const sent = receiver.received.map(({ text }) => text).join("\n");
+    expect(sent).toContain("/api/auth/*");
+    expectPrivate(sent);
+    expect(sent).not.toMatch(/zoe@|example\.com|code\.invalid/i);
+  } finally {
+    receiver.close();
+  }
+}, 60_000);

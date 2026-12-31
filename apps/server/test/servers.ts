@@ -40,6 +40,15 @@ export function sqlite(query: string, ...values: string[]) {
   }
 }
 
+/** All that SQLite and Redis have now. */
+export async function allSaved() {
+  const names = sqlite("SELECT name FROM sqlite_master WHERE type = 'table'").map(({ name }) => String(name));
+  const read = "{string={'GET',k},hash={'HGETALL',k},list={'LRANGE',k,0,-1},set={'SMEMBERS',k},zset={'ZRANGE',k,0,-1}}";
+  const each = `all[#all+1]={k,redis.call(unpack((${read})[redis.call('TYPE',k).ok]))}`;
+  const inRedis = await redisCli("EVAL", `local all={} for _,k in ipairs(redis.call('KEYS','*')) do ${each} end return all`, "0");
+  return { inSqlite: JSON.stringify(names.map((name) => [name, sqlite(`SELECT * FROM ${name}`)])), inRedis };
+}
+
 /** The built server as a process of its own. */
 export interface Server {
   readonly server: ChildProcess;

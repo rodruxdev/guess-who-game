@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { signInReplySchema } from "@whox-that/core/protocol";
 import { afterEach } from "vitest";
 import { createArchive } from "../data";
-import { rowsIn } from "../data/testing";
+import { rowsIn, tablesIn } from "../data/testing";
 import { type AccountsOptions, createAccounts } from "./accounts";
 
 export const PUBLIC_URL = "https://game.test";
@@ -35,6 +35,15 @@ export const withoutCache = (cookies: string) =>
     .filter((cookie) => !cookie.includes("session_data"))
     .join("; ");
 
+/** The email "ana@example.com", or the ending of any other one, in a text of `readable`. */
+export const REAL_EMAIL = /ana@|example\.com/;
+/** What is there in its place. */
+export const EMAIL_CODE = /^[0-9a-f]{64}@code\.invalid$/;
+
+/** All that somebody could read in a text, in lower case. Cookies and tokens have parts in base64. */
+export const readable = (text: string) =>
+  text.replace(/[\w+/-]{16,}/g, (part) => `${part} ${Buffer.from(part, "base64url").toString("latin1")}`).toLowerCase();
+
 /** The accounts of a server with a new SQLite. The emails stay in `sent`. */
 export async function newAccounts(options: Partial<AccountsOptions> = {}) {
   const folder = await mkdtemp(join(tmpdir(), "whox-that-accounts-"));
@@ -51,6 +60,7 @@ export async function newAccounts(options: Partial<AccountsOptions> = {}) {
     database: archive.accounts,
     publicUrl: PUBLIC_URL,
     secret: randomBytes(32).toString("base64"),
+    emailKey: randomBytes(32),
     google: null,
     github: null,
     sendLink: (email, link, language) => Promise.resolve(void sent.push({ email, link, language })),
@@ -107,5 +117,7 @@ export async function newAccounts(options: Partial<AccountsOptions> = {}) {
     },
     /** Looks at the file without the archive. */
     rowsOf: (table: string) => rowsIn(url, table),
+    /** All that every table has. */
+    tables: () => tablesIn(url),
   };
 }

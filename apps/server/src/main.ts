@@ -130,6 +130,7 @@ const accounts =
         database: sqlite.accounts,
         publicUrl,
         secret: keyFor("accounts").toString("base64"),
+        emailKey: keyFor("emails"),
         google,
         github,
         sendLink: email && createEmailSender(email),
