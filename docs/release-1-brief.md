@@ -104,6 +104,16 @@ We use a low-cost OpenAI model. It has two separate jobs:
 - **What it knows:** it starts with only the names of the character and the series. We measure its answers and add facts, the picture or wiki text only where it fails.
 - **Checks:** the server validates everything the AI returns, such as whether a discarded character is really in the list.
 
+### What a person reads before it
+
+Children may play, so a dialog comes before the first game against the AI (added 2026-12-30). It says:
+
+1. This rival is an AI made by OpenAI, which receives what you write.
+2. Don't write personal data, such as your full name, your phone number or where you live.
+3. If you are under 18, ask your parents first.
+
+Nobody asks for the age or for an email, and the simple rival is always there instead.
+
 ### When the AI asks for another question
 
 | Your message | What happens |
@@ -172,7 +182,7 @@ Tests before setting the final limits:
 | The AI revealing its character | The server blocks answers containing the name. Tests will include attempts to extract it. |
 | Repeated guest trials | Bot check, plus limits per device and network. This reduces abuse but can't fully stop it. |
 | Abusive chat | Private rooms only, and no free text between people. |
-| Private data | Little is stored, and chats are deleted when the room closes. Players are told that OpenAI receives the messages of AI games, that it can keep them for up to 30 days, that we can read the answers that they report, and what a friend can see. |
+| Private data | Little is stored, and chats are deleted when the room closes. Players are told that OpenAI receives the messages of AI games, that it can keep them for up to 30 days, that we can read the answers that they report, and what a friend can see. The server refuses emails, phone numbers, links and usernames before OpenAI receives them. |
 | Copyright | Unofficial fan notice, credits, removal contact and no monetization. **The risk remains**, and must be revisited before charging for anything. |
 
 ## Not in release 1

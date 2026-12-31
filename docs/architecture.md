@@ -206,6 +206,13 @@ The final screen stays in all these cases, because it needs nothing else from th
 
 **Choosing the rival.** On the home screen, the orange button is the AI while `aiGamesLeft` is more than 0, and the simple rival if not. An unfinished game goes before both. The button of the AI always works, because only the server knows why it can't play. Then `app/NoAiDialog.tsx` says why and offers the simple rival. "Play again" asks for the AI if it played in that game, also if the simple rival took over.
 
+**Before the first game against the AI**, a dialog (`app/AboutAiDialog.tsx`) says that OpenAI made this rival and receives what the person writes. It asks them not to write personal data, and to ask their parents if they are under 18. It doesn't ask for the age, and it isn't a legal consent: it only makes sure that they can know it.
+
+- It comes with every button that starts a game against the AI, also "Play again", and before the question about an unfinished game.
+- The person can go on, play against the simple rival, or close it. Then nothing starts, and they stay where they were.
+- `app/aboutAi.ts` remembers in `localStorage` that somebody has read it, and the server doesn't know it. If the storage doesn't work, the dialog comes back before each game.
+- "Continue game" doesn't show it, because that person has already read it, before the game started.
+
 **When the AI stops**, `app/step.ts` has two steps for it. The person can still move cards, and what they were writing stays:
 
 | Step | When | The orange button |
@@ -217,7 +224,7 @@ If the simple rival goes on, one line of the chat says it. The server has no mes
 
 **Reporting an answer.** Each answer of the rival to a question of the person has a small button, in the chat and in the history of the final screen. The history doesn't have the ids of the messages, so `app/answers.ts` finds them in the same way as the server. The server tells nobody what was reported, so the page only remembers it while it is open (`app/useReports.ts`).
 
-**What happens with what you write** is a dialog of the home screen (`app/WritingDialog.tsx`). It tells in plain words what OpenAI receives and what we delete. If [what lasts](#what-lasts) changes, change it too.
+**What happens with what you write** is a dialog of the home screen (`app/WritingDialog.tsx`). It tells in plain words what OpenAI receives, also [the code of the person](#ai-rival), and what we delete. The dialog before the AI opens it too. If [what lasts](#what-lasts) changes, change it too.
 
 ### A room on the screens
 
@@ -484,6 +491,13 @@ The browser also learns if the AI is resting: it can't play today, so asking it 
 **When it has stopped**, only the person can start it again, with `rivalChoice`. Moving cards or connecting again doesn't. They can also do nothing and come back within 24 hours, which start again with their choice. After the end there is nothing to choose. So if the last check of the answers fails, the game stays without it.
 
 **A game where the AI stops is free**: it no longer counts as one of the [AI games of the person](#ai-games-of-each-person), whatever they choose then. There is one exception. If the last failure was that the AI named its character, the game still counts, because the person probably asked for it to play for free.
+
+**Emails, phone numbers, links and usernames don't reach OpenAI.** The server refuses a text with one of them before the rules or anybody else look at it (`games/contactDetails.ts`). The error is `contact_details`, and the page shows why, with the text still in the field. Nothing is saved or logged, and it isn't a message of the game. Only [the limit of texts](#limits) counts it.
+
+- A phone number is 8 digits or more, also with spaces, dots, dashes, parentheses or a plus between them. So "112 years" and "1.000 años" pass, but two years together, such as "1900-1950", don't.
+- A username is a word after an `@`. The Spanish "amig@s" passes.
+- It isn't perfect. It doesn't find the name of a person, where they live or a number written with words.
+- The simple rival doesn't need it, also when it has taken the place of the AI, because nothing of that goes to OpenAI.
 
 **The simple rival takes over** with the same character and the same cards, until the end. It finds questions of the AI in the history, and it only understands the ones that it would write itself. For the others:
 
@@ -812,7 +826,7 @@ socket act                            4 ms
 
 Here almost all the time is for Redis. A request, a message and each call to the rival are a trace of their own. What a message leaves running after its answer isn't in its trace. Work that nobody asked for, such as the look at the pending work each second, has numbers and no trace, or it would hide the others. `/health` isn't measured, for the same reason.
 
-**What is never sent.** No messages, nicknames, room codes, ids of people, cookies, addresses, emails or characters. Three rules make it so:
+**What is never sent.** No messages, nicknames, room codes, ids of people, cookies, addresses, emails, characters or [codes for OpenAI](#ai-rival). Three rules make it so:
 
 - The numbers and the traces only have the labels above. A step that fails also has the type and the code of its error, never its text.
 - The logs are the same lines as in the standard output, which already hide the private parts. They lose the name of the computer.
@@ -868,6 +882,7 @@ It exits with 1 only if something fails or takes more than 10 seconds.
 | `history.ts` | What each job receives of the game |
 | `replies.ts` | The schemas that the model must follow |
 | `openAi.ts` | Sends the requests of the rival, and turns their results into numbers and codes |
+| `personCode.ts` | The code of each person for OpenAI |
 | `prices.ts` | The price of each model. A model without a price can't be used. |
 
 **What each job receives.** The two jobs have separate prompts:
@@ -885,6 +900,14 @@ It exits with 1 only if something fails or takes more than 10 seconds.
 - **Level.** With `names`, the model only receives the names of the characters and of the series. With `facts`, also our 12 facts for each one, without the unknown ones.
 
 **Failures and numbers.** The rival doesn't try again after a failure, because whoever uses it decides that: the server [tries 3 times](#games-against-the-ai). After each request it reports the job, the model, the version of the prompt, the time, the tokens, the cost and a code, such as `ok` or `timeout`. It never reports a text, because the errors of OpenAI can repeat what we sent. `store` is off, but OpenAI can still keep the texts for up to 30 days to detect abuse.
+
+**A code for each person.** Each request has the parameter `safety_identifier`, with a code of the person who plays. [OpenAI recommends it](https://developers.openai.com/api/docs/guides/safety-best-practices): then it can block one person who breaks its rules, and not the whole game.
+
+- It is a hash of [their id](#who-is-asking), made with a key that comes from `REPORTS_KEY`. It is the same in all their games, and outside this server it means nothing.
+- Nobody else sees it: it isn't in the logs, Grafana, SQLite or any message to a browser.
+- If OpenAI blocks a person, the AI fails for them as with any other failure. After 3 tries it stops, and they can go on with the simple rival.
+- Somebody who deletes the guest cookie, or signs in, is another person here, with another code.
+- The evals always send `evals`.
 
 **Cost.** Each request also reports the most it can cost, `mostUsd`: a token for each byte that we send, because a token is never shorter, and the whole limit of output tokens. Sometimes OpenAI doesn't say what it charged, such as when the connection is lost. Then the cost is `null`, and whoever counts the money must take `mostUsd`. Before the first request of a reply, the option `reserve` receives the most that each one can cost, so [the games](#the-money-of-the-ai) can keep that money. Only an error that OpenAI answers, or a request that never reached it, costs nothing. If one detail of the tokens is missing, it counts at the highest price.
 
@@ -951,7 +974,7 @@ The 3D code loads after the first screen. Without WebGL, the same props go to a 
 | `apps/server/reports` | What `npm run reports` shows. |
 | `apps/server/test/store.test.ts` | What is saved in a real Redis, two servers that change the same game or room, and the limits and the budget of the AI that they share. |
 | `apps/server/test/games.test.ts` | Complete games against built servers as real processes, with real sockets. Servers stop or die in the rival's turn, connections drop, and Redis goes away. The games that end are in SQLite, also when one server can't open it. |
-| `apps/server/test/ai.test.ts` | Games against the AI, with a small fake OpenAI on the same computer: it fails three times and the simple rival goes on until the end, that game doesn't count, there is no budget, a guest has no more games, and an answer is reported. |
+| `apps/server/test/ai.test.ts` | Games against the AI, with a small fake OpenAI on the same computer: it fails three times and the simple rival goes on until the end, that game doesn't count, there is no budget, a guest has no more games, and an answer is reported. Also that only OpenAI sees its key and the codes of the people, and that it never receives an email. |
 | `apps/server/test/rooms.test.ts` | Two friends in two of those servers: a complete game, call mode, refusals, lost connections, rematches and what time does. The test doesn't wait for minutes. It moves the times of the saved room back, and the servers do the rest. |
 | `apps/server/test/accounts.test.ts` | With a small email server on the same computer: a guest starts a game, signs in with the link that arrives, and goes on in another browser and another server. A guest who opens the link of somebody else keeps the game. |
 | `apps/server/test/monitoring.test.ts` | Everything that a server sends to Grafana during complete games, and that nothing in it is private. Also a server that can't send it. |

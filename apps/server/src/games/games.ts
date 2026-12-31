@@ -16,10 +16,12 @@ import type { AnswerReporter, Entry, Recorder, ReportReason } from "../records";
 import type { AiBudget, AiLimits, NewAi } from "./ai";
 import { answerIn } from "./answers";
 import type { Cards } from "./cards";
+import { hasContactDetails } from "./contactDetails";
 import { Draft } from "./draft";
 import { finishedGame } from "./finishedGame";
 import { currentState, type Game, hadAi, hasStarted, hasStopped, wakeRival } from "./game";
 import type { Log } from "./log";
+import { textOf } from "./match";
 import { lookForWork } from "./pendingWork";
 import { createRivalWork, LEASE_MS } from "./rivalWork";
 import { messagesFor, summaryOf, viewOf } from "./sides";
@@ -78,6 +80,7 @@ type EntriesFor = (game: Game) => readonly Entry[];
 const OK: Reply = { ok: true };
 const NOT_FOUND: Reply = { ok: false, error: { code: "game_not_found" } };
 const NOT_AVAILABLE: Reply = { ok: false, error: { code: "not_available" } };
+const CONTACT_DETAILS: Reply = { ok: false, error: { code: "contact_details" } };
 const PLAYING_AI = { type: "ai", hasStopped: false, isResting: false } as const;
 const rejected = (rejection: Rejection): Reply => ({ ok: false, error: { code: "rejected", rejection } });
 
@@ -287,6 +290,8 @@ export function createGames(options: GamesOptions) {
 
     act: (personId: string, id: string, action: PlayerAction) =>
       changeOwn(personId, id, (game) => {
+        // First of all, because OpenAI would receive it.
+        if (game.rival.type === "ai" && hasContactDetails(textOf(action) ?? "")) return CONTACT_DETAILS;
         const attempt = applyPlayerAction(currentState(game, now()), "player", action, { now: now() });
         if (!attempt.ok) return rejected(attempt.rejection);
         return wakeRival(new Draft(game, now()).act(action, attempt.state.phase === "ended").result, now());

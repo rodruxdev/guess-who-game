@@ -83,7 +83,7 @@ async function run({ args, env, folder, print, fetch }: EvalsOptions) {
   );
 
   const budget = createBudget(limitUsd);
-  const newSeat = () => openSeat({ apiKey, series, level, fetch }, budget);
+  const newSeat = () => openSeat({ apiKey, series, level, personCode: "evals", fetch }, budget);
   const answered = await runAll(questions, budget, (question) => askQuestion(question, newSeat()));
   const played = await runAll(table, budget, (game) => playGame(game, newSeat()));
   await budget.allEnded();

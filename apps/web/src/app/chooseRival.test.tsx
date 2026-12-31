@@ -1,9 +1,11 @@
 import { screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { play } from "@whox-that/core/rival/testing";
 import { guest } from "../session/testing";
+import { rememberAboutAi } from "./aboutAi";
 import { button, GAME, HIDDEN, isBlocked, openApp, openGame, started } from "./testing";
 
+beforeEach(rememberAboutAi);
 afterEach(() => vi.unstubAllGlobals());
 
 const AI = "Play against the AI";

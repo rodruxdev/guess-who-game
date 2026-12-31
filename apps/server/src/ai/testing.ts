@@ -5,6 +5,7 @@ export interface SentRequest {
   readonly model: string;
   readonly store: boolean;
   readonly max_output_tokens: number;
+  readonly safety_identifier: string;
   readonly input: readonly { readonly role: string; readonly content: string }[];
   readonly text: { readonly format: { readonly type: string; readonly strict: boolean; readonly schema: object } };
 }
@@ -71,6 +72,7 @@ export const isSilent = (signal: AbortSignal) =>
 type Reply = (request: SentRequest, signal: AbortSignal) => Response | Promise<Response>;
 
 export const KEY = "sk-not-a-real-key";
+export const PERSON_CODE = "the-code-of-somebody";
 
 /** A fake OpenAI that gives these replies in order, or always the only one. */
 export function fakeOpenAi(...replies: readonly [Reply, ...Reply[]]) {
@@ -92,6 +94,7 @@ export function createFakeRival(replies: readonly [Reply, ...Reply[]], options: 
   const rival = createOpenAiRival({
     apiKey: KEY,
     series: "The Vale",
+    personCode: PERSON_CODE,
     onCall: (call) => calls.push(call),
     fetch,
     ...options,

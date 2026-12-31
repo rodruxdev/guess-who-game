@@ -63,6 +63,7 @@ With `docker compose up --build`, a key of OpenAI, and two browsers that don't s
 **Against a rival**
 
 - [ ] A whole game against the simple rival, and another one against the AI. "Play again" changes who starts.
+- [ ] In a new private window, the first game against the AI shows what to know before it, and the next one doesn't. An email in a question is refused.
 - [ ] Reload in the middle of a question. The chat, the cards and the turn are the same.
 - [ ] Search for the character of the rival in the messages of the browser's tools, before the end. It is only one of the 24 cards.
 - [ ] Stop the server with `docker compose stop server`, and start it again. The line about the connection appears and goes away, and the game goes on.

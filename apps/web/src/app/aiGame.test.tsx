@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatMessage } from "@whox-that/core/protocol";
 import { play } from "@whox-that/core/rival/testing";
@@ -111,6 +111,30 @@ describe("the AI has stopped", () => {
     await server.reply();
     await server.show(ASKED, { rival: SIMPLE, hasAiAnswers: true });
     expect(chat().getByText(TOOK_OVER)).toBeVisible();
+  });
+});
+
+describe("a text that OpenAI must not receive", () => {
+  it.each([
+    ["en", "Your question", "Don't write emails, phone numbers, links or usernames. You don't need them to play."],
+    ["es", "Tu pregunta", "No escribas correos, números de teléfono, enlaces ni nombres de usuario. No los necesitas para jugar."],
+    ["pt", "Sua pergunta", "Não escreva e-mails, números de telefone, links nem nomes de usuário. Você não precisa deles para jogar."],
+  ] as const)("is refused by the server, and stays in the field to change it: %s", async (language, field, text) => {
+    const { user, server, i18n } = await openGame(MY_TURN, { rival: PLAYING });
+    await act(() => i18n.changeLanguage(language));
+    const question = screen.getByRole("textbox", { name: field });
+    await user.type(question, "Is it ana@example.com?{Enter}");
+    expect(server.actions()).toEqual([{ type: "ask", text: "Is it ana@example.com?" }]);
+    await server.reply(refused("contact_details"));
+    expect(screen.getByRole("alert")).toHaveTextContent(text);
+    expect(question).toHaveValue("Is it ana@example.com?");
+    expect(question).toHaveAccessibleDescription(text);
+
+    await user.clear(question);
+    expect(screen.getByRole("alert")).toBeEmptyDOMElement();
+    await user.type(question, "Is it old?{Enter}");
+    await server.reply();
+    expect(question).toHaveValue("");
   });
 });
 

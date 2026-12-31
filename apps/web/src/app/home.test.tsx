@@ -45,6 +45,9 @@ describe("home", () => {
     const dialog = screen.getByRole("dialog", { name: "What happens with what you write" });
     expect(dialog).toHaveTextContent("OpenAI receives what you write");
     expect(dialog).toHaveTextContent("for up to 30 days");
+    expect(dialog).toHaveTextContent(
+      "OpenAI also receives a code for you, which means nothing outside this game. With it, they can stop somebody who breaks their rules.",
+    );
     expect(dialog).toHaveTextContent("A game that you leave ends after 24 hours.");
     expect(dialog).toHaveTextContent("we delete them after 30 days");
     expect(dialog).toHaveTextContent("Your friend only sees your nickname, your questions and your answers.");

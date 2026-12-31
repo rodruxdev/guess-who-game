@@ -103,9 +103,18 @@ export const en = {
     ai_budget_spent: "The AI is resting until tomorrow. The simple rival still plays.",
     not_available: "The AI isn't available now.",
   },
+  /** Before the first game against the AI in this browser. */
+  aboutAi: {
+    title: "Before you play against the AI",
+    who: "This rival is an AI made by OpenAI. OpenAI receives what you write.",
+    private: "Don't write personal data, such as your full name, your phone number or where you live.",
+    parents: "If you are under {{age}}, ask your parents first.",
+    goOn: "I understand, let's play",
+  },
   writing: {
     title: "What happens with what you write",
     ai: "In a game against the AI, OpenAI receives what you write, because the AI is theirs. It can keep it for up to {{days}} days, to look for abuse.",
+    code: "OpenAI also receives a code for you, which means nothing outside this game. With it, they can stop somebody who breaks their rules.",
     simple: "The simple rival sends nothing to OpenAI.",
     chat:
       "We delete the chat about an hour after the game ends. A game that you leave ends after {{hours}} hours. Then we only keep facts such as who won, and nothing that you wrote.",
@@ -275,6 +284,8 @@ export const en = {
     namesOwn: "Don't name your character. Describe it another way.",
     guessNeeded: "A question that names a character counts as a guess.",
     tooLong: "That message is too long. Make it shorter.",
+    /** In a game against the AI. */
+    contactDetails: "Don't write emails, phone numbers, links or usernames. You don't need them to play.",
     movedOn: "The game has already moved on.",
     notPossible: "That isn't possible now.",
     tooFast: "You are going too fast. Wait a moment.",

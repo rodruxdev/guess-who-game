@@ -4,6 +4,8 @@ import { I18nextProvider } from "react-i18next";
 import { rememberLanguage } from "../i18n";
 import type { GameSession, Opponent, SessionSnapshot } from "../session";
 import type { Language, Nickname } from "@whox-that/core/shared";
+import { hasReadAboutAi, rememberAboutAi } from "./aboutAi";
+import { AboutAiDialog } from "./AboutAiDialog";
 import { BoardArea } from "./board/BoardArea";
 import { CallScreen } from "./CallScreen";
 import { CardsBack } from "./CardsBack";
@@ -18,7 +20,7 @@ import { useSmallScreen } from "./hooks";
 import { JoinRoom } from "./JoinRoom";
 import { NoAiDialog } from "./NoAiDialog";
 import { refusalKey } from "./refusals";
-import type { Losing } from "./ReplaceDialog";
+import { type Losing, ReplaceDialog } from "./ReplaceDialog";
 import { useRoomLink } from "./roomCode";
 import { Rematch } from "./Rematch";
 import type { RoomEntry } from "./RoomForm";
@@ -75,6 +77,8 @@ export function GameApp({ session, i18n }: Props) {
   const [pick, setPick] = useState({ gameId: "", character: "" });
   const [chatOpenIn, setChatOpenIn] = useState("");
   const [form, setForm] = useState<{ type: "create" } | { type: "join"; code: string } | null>(null);
+  /** The rival of a new game, and what the person reads before it: who the AI is, or what they lose. */
+  const [asked, setAsked] = useState<{ opponent: Opponent; about: "ai" | "losing" } | null>(null);
   /** The refusal that the person has already seen. The next one is another object. */
   const [dismissed, setDismissed] = useState<typeof entering | null>(null);
 
@@ -116,6 +120,7 @@ export function GameApp({ session, i18n }: Props) {
   const forgetRefusal = () => setDismissed(entering);
   const showForm = (next: typeof form) => {
     forgetRefusal();
+    setAsked(null);
     setForm(next);
   };
   useRoomLink((code) => {
@@ -134,7 +139,17 @@ export function GameApp({ session, i18n }: Props) {
     if (screen === "choose") pickCharacter(card.character);
     else void act({ type: "setCard", position, down: !card.down });
   };
-  const newGame = (opponent: Opponent) => void session.newGame(opponent, language);
+  const { losing } = placeNow(snapshot);
+  const newGame = (opponent: Opponent) => {
+    setAsked(null);
+    void session.newGame(opponent, language);
+  };
+  /** One dialog after the other, if they are needed. */
+  const askForGame = (opponent: Opponent, knowsAi = hasReadAboutAi()) => {
+    if (opponent === "ai" && !knowsAi) setAsked({ opponent, about: "ai" });
+    else if (losing !== null) setAsked({ opponent, about: "losing" });
+    else newGame(opponent);
+  };
   const enterRoom = async (enter: () => Promise<boolean>) => {
     if (await enter()) setForm(null);
   };
@@ -215,7 +230,7 @@ export function GameApp({ session, i18n }: Props) {
                 isEntering={isEntering}
                 error={entryError}
                 onLanguage={changeLanguage}
-                onNewGame={newGame}
+                onNewGame={askForGame}
                 onCreateRoom={() => showForm({ type: "create" })}
                 onJoinRoom={(code) => showForm({ type: "join", code })}
                 onResume={session.resume}
@@ -283,7 +298,7 @@ export function GameApp({ session, i18n }: Props) {
                 isBlocked={isBlocked || isEntering}
                 isLost={isLost}
                 // The same rival. The simple one may have taken over from the AI.
-                onAgain={() => newGame(game.hasAiAnswers ? "ai" : "simple")}
+                onAgain={() => askForGame(game.hasAiAnswers ? "ai" : "simple")}
                 rematch={
                   room && (
                     <Rematch
@@ -306,6 +321,19 @@ export function GameApp({ session, i18n }: Props) {
               />
             )}
           </div>
+          {asked?.about === "ai" && (
+            <AboutAiDialog
+              onGoOn={() => {
+                rememberAboutAi();
+                askForGame("ai", true);
+              }}
+              onPlaySimple={() => askForGame("simple")}
+              onClose={() => setAsked(null)}
+            />
+          )}
+          {asked?.about === "losing" && losing !== null && (
+            <ReplaceDialog losing={losing} onConfirm={() => newGame(asked.opponent)} onClose={() => setAsked(null)} />
+          )}
           {entering.status === "withoutAi" && entering !== dismissed && (
             <NoAiDialog
               reason={entering.code}

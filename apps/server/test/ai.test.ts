@@ -5,19 +5,27 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { fails, says, type SentRequest } from "../src/ai/testing";
 import { expectNoLeak, nextAction } from "../src/games/testing";
 import { decrypt } from "../src/records";
-import { Browser, endAll, send, until } from "./browser";
-import { redisCli, REPORTS_KEY, type Server, sqlite, startedServer } from "./servers";
+import { Browser, closeBrowsers, endAll, expectPrivate, send, until } from "./browser";
+import { startReceiver } from "./receiver";
+import { redisCli, REPORTS_KEY, type Server, sqlite, startedServer, stopped } from "./servers";
 
 const KEY = "sk-not-a-real-key";
 const QUESTION = "Does your character own a boat?";
+/** The server refuses it, so nobody else may ever see it. */
+const EMAIL = "ana@example.com";
 /** Where Redis has what the AI has cost today. */
 const spentToday = () => `ai:spent:${new Date().toISOString().slice(0, 10)}`;
 
 /** An OpenAI on this computer. It answers and asks well, but it always fails when it has to read an answer. */
 async function startOpenAi() {
   const requests: string[] = [];
+  const bodies: string[] = [];
+  /** The one of the person who plays, in each request. */
+  const codes: string[] = [];
   const replyTo = (sent: string) => {
-    const { text } = JSON.parse(sent) as SentRequest;
+    const { text, safety_identifier } = JSON.parse(sent) as SentRequest;
+    bodies.push(sent);
+    codes.push(safety_identifier);
     const schema = JSON.stringify(text.format.schema);
     if (schema.includes("doNotFit")) return fails(500, `It failed: ${sent}`);
     if (schema.includes("meaning")) return says({ reply: { type: "answer", meaning: "yes", text: "Yes, of course" } });
@@ -36,23 +44,48 @@ async function startOpenAi() {
   }).listen(0, "127.0.0.1");
   await once(server, "listening");
   const { port } = server.address() as AddressInfo;
-  return { requests, address: `http://127.0.0.1:${port}/v1`, close: () => server.close() };
+  return { requests, bodies, codes, address: `http://127.0.0.1:${port}/v1`, close: () => server.close() };
 }
 
 let openAi: Awaited<ReturnType<typeof startOpenAi>>;
+let receiver: Awaited<ReturnType<typeof startReceiver>>;
 let server: Server;
+const people: Browser[] = [];
+const newPerson = () => people[people.push(new Browser()) - 1]!;
 beforeAll(async () => {
   openAi = await startOpenAi();
-  server = await startedServer({ OPENAI_API_KEY: KEY, OPENAI_BASE_URL: openAi.address });
+  receiver = await startReceiver();
+  const monitoring = { OTEL_EXPORTER_OTLP_ENDPOINT: receiver.address };
+  server = await startedServer({ OPENAI_API_KEY: KEY, OPENAI_BASE_URL: openAi.address, ...monitoring });
 }, 30_000);
+/** Nobody but OpenAI may see its key, or the code that it has for each person. And nobody may see the email. */
 afterAll(async () => {
+  closeBrowsers();
+  // It sends the last things to the monitoring.
+  await stopped(server);
+  const monitored = receiver.received.map(({ text }) => text).join("\n");
+  expect(monitored).toContain("whox.ai.calls");
+  expectPrivate(monitored);
   await endAll();
   openAi.close();
-  expect(server.output.logs).not.toContain(KEY);
-});
+  receiver.close();
+
+  const codes = new Set(openAi.codes);
+  // Each of them had a game where the AI was asked something.
+  expect(codes.size).toBe(people.length);
+  for (const code of codes) expect(code).toMatch(/^[\w-]{43}$/);
+  const saved = sqlite("SELECT name FROM sqlite_master WHERE type = 'table'").map(({ name }) => sqlite(`SELECT * FROM "${String(name)}"`));
+  const told = JSON.stringify([server.output, monitored, saved, people.map(({ games }) => games)]);
+  expect(openAi.bodies.join()).toContain("Is it an old one?");
+  expect(openAi.bodies.join()).not.toContain(EMAIL);
+  for (const secret of [KEY, EMAIL, ...codes]) {
+    expect(told).not.toContain(secret);
+    expect(people.flatMap(({ secrets }) => secrets)).not.toContain(secret);
+  }
+}, 30_000);
 
 it("the AI stops after failing 3 times, and the simple rival plays until the end", async () => {
-  const ana = new Browser();
+  const ana = newPerson();
   const gameId = await ana.enter(server, "ai");
   expect((await ana.me(server)).aiGamesLeft).toBe(0);
 
@@ -95,7 +128,7 @@ it("a new game can't have the AI when the server has no money for it", async () 
 }, 30_000);
 
 it("the report of an answer of the AI is encrypted in SQLite, with the character that it had", async () => {
-  const ana = new Browser();
+  const ana = newPerson();
   // A guest only has one against the AI. The first turn alternates, so the game before it has to start with the rival.
   let formerId = await ana.enter(server);
   if (ana.game.view.firstTurn === "player") {
@@ -105,6 +138,8 @@ it("the report of an answer of the AI is encrypted in SQLite, with the character
   const gameId = await ana.newGame(server, formerId, "ai");
   await ana.watch(gameId);
   await ana.act({ type: "choose", character: ana.game.characters[0]!.id });
+  const withEmail = { type: "ask", text: `Is it an old one? Write to ${EMAIL}` };
+  expect(await send(ana.socket, "act", { action: withEmail })).toEqual({ ok: false, error: { code: "contact_details" } });
   await ana.act({ type: "ask", text: "Is it an old one?" });
   await until(() => expect(ana.game.view.phase).toBe("reviewing"));
   const message = ana.game.messages.at(-1)!;
@@ -130,7 +165,7 @@ it("the report of an answer of the AI is encrypted in SQLite, with the character
 it("the log warns when the money of the day is almost gone, and only has amounts", async () => {
   // The next call crosses 80% of the 0.16 dollars of each day.
   await redisCli("SET", spentToday(), "127999");
-  const ben = new Browser();
+  const ben = newPerson();
   await ben.enter(server, "ai");
   await ben.act({ type: "choose", character: ben.game.characters[0]!.id });
   if (ben.game.view.firstTurn === "player") await ben.act({ type: "ask", text: "Is it an old one?" });

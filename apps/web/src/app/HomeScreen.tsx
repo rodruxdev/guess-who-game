@@ -6,7 +6,6 @@ import { ROOM_CODE_LENGTH } from "@whox-that/core/protocol";
 import { type Language, LANGUAGES } from "@whox-that/core/shared";
 import type { Opponent, SessionSnapshot } from "../session";
 import { type ErrorKey, refusalKey } from "./refusals";
-import { ReplaceDialog } from "./ReplaceDialog";
 import { isRoomCode } from "./roomCode";
 import { RoomCodeField } from "./RoomCodeField";
 import { APP_TITLE } from "./title";
@@ -23,6 +22,7 @@ interface Props {
   /** Why the last game couldn't start. */
   error: ErrorKey | null;
   onLanguage: (language: Language) => void;
+  /** The person may have to read something before it. */
   onNewGame: (opponent: Opponent) => void;
   /** Goes back to the unfinished game or to the room. */
   onResume: () => void;
@@ -40,8 +40,6 @@ export function HomeScreen(props: Props) {
   const { onCreateRoom, onJoinRoom } = props;
   const { t } = useTranslation();
   const [open, setOpen] = useState<Open>(null);
-  /** The rival of the next game, while it asks if the unfinished one can end. */
-  const [replacing, setReplacing] = useState<Opponent | null>(null);
   const [code, setCode] = useState("");
   const mainNoteId = useId();
   const [isCodeWrong, setCodeWrong] = useState(false);
@@ -62,7 +60,6 @@ export function HomeScreen(props: Props) {
     ...(name === main && { noteId: mainNoteId }),
     ...(waiting !== null && { "aria-describedby": mainNoteId }),
   });
-  const play = (opponent: Opponent) => (canResume ? setReplacing(opponent) : onNewGame(opponent));
   const close = () => setOpen(null);
   const join = (event: FormEvent) => {
     event.preventDefault();
@@ -121,12 +118,12 @@ export function HomeScreen(props: Props) {
           {/* The same button for both, so it keeps the focus. */}
           <PlayButton
             {...propsOf("ai", aiGamesLeft === null ? null : t("home.aiLeft", { count: aiGamesLeft }))}
-            onClick={hasFailed ? onAskAgain : () => play("ai")}
+            onClick={hasFailed ? onAskAgain : () => onNewGame("ai")}
           >
             {t(hasFailed ? "action.retry" : "home.playAi")}
           </PlayButton>
           {!hasFailed && (
-            <PlayButton {...propsOf("simple", t("home.playSimpleNote"))} onClick={() => play("simple")}>
+            <PlayButton {...propsOf("simple", t("home.playSimpleNote"))} onClick={() => onNewGame("simple")}>
               {t("home.playSimple")}
             </PlayButton>
           )}
@@ -165,16 +162,6 @@ export function HomeScreen(props: Props) {
         )}
       </footer>
 
-      {replacing && (
-        <ReplaceDialog
-          losing={isRoom ? "room" : "game"}
-          onConfirm={() => {
-            setReplacing(null);
-            onNewGame(replacing);
-          }}
-          onClose={() => setReplacing(null)}
-        />
-      )}
       {open === "writing" && <WritingDialog onClose={close} />}
       {open === "signIn" && (
         <Dialog

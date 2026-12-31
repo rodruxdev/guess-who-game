@@ -47,9 +47,9 @@ export function createRivalWork(options: RivalWorkOptions) {
     });
 
   /** For the next try. Null if this server has no AI, such as when another one started the game. */
-  function playerFor({ rival }: Game): Player | null {
+  function playerFor({ rival, personId }: Game): Player | null {
     if (rival.type === "simple") return { rival: simple, end: () => Promise.resolve({ calls: [], hadMoney: true }) };
-    return ai && openAi(ai, reserve, log);
+    return ai && openAi(ai, personId, reserve, log);
   }
 
   /** The AI can't play today. */
