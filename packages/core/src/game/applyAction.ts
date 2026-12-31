@@ -8,7 +8,6 @@ import {
   canSurrender,
   claimWinAt,
   clarificationsLeft,
-  isBeingPlayed,
   openQuestion,
   openReady,
   otherSide,
@@ -149,8 +148,6 @@ function perform(move: Move, action: Action): Verdict {
       return setConnected(move, true);
     case "claimWin":
       return claimWin(move);
-    case "report":
-      return report(move);
     case "abandon":
       return leaveAi(move, null, "abandoned");
     case "giveUp":
@@ -336,13 +333,6 @@ function claimWin(move: Move): Verdict {
   return null;
 }
 
-function report(move: Move): Verdict {
-  if (move.state.mode !== "human") return reject("human_games_only");
-  if (!isBeingPlayed(move.state)) return reject("wrong_phase");
-  end(move, null, "reported");
-  return null;
-}
-
 /** Also before the start. */
 function leaveAi(move: Move, winner: Side | null, reason: EndReason): Verdict {
   if (move.state.mode !== "ai") return reject("ai_games_only");
@@ -494,8 +484,8 @@ function startTurn(move: Move, side: Side): void {
   enter(move, "asking");
 }
 
-function end({ state, side, events }: Move, winner: Side | null, reason: EndReason): void {
-  const result = { winner, reason, ...(reason === "reported" && { reportedBy: side }) };
+function end({ state, events }: Move, winner: Side | null, reason: EndReason): void {
+  const result = { winner, reason };
   state.phase = "ended";
   state.deadline = null;
   state.result = result;

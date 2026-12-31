@@ -31,8 +31,7 @@ export function finishedGame(
   if (phase === "choosing" || phase === "ended" || result === null) return [];
   const { winner, reason } = result;
   const isRival = winner === "rival" && about.rival !== "friend";
-  // Nobody wins or draws a game that somebody reports.
-  const accounts = reason === "reported" ? [] : playedBy(people, winner);
+  const accounts = playedBy(people, winner);
   return [
     {
       type: "game",

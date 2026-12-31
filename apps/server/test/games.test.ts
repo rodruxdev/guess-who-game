@@ -285,7 +285,6 @@ describe.concurrent("the server refuses", { timeout: 20_000 }, () => {
     for (const [name, data] of [
       ["start", {}],
       ["rematch", {}],
-      ["report", { reason: "wrong_answer" }],
       ["report", { messageId: "m3" }],
       ["rivalChoice", { choice: "simple" }],
     ] as const) {

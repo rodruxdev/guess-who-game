@@ -101,7 +101,6 @@ describe("an action from a person", () => {
       [timed.state, { type: "tick" }],
       [timed.state, { type: "disconnect" }],
       [away.state, { type: "reconnect" }],
-      [away.state, { type: "report" }],
       [games().asking!.state, { type: "abandon" }],
       [games().asking!.state, { type: "giveUp" }],
       [games().asking!.state, { type: "invalidMessage" }],

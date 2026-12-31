@@ -73,7 +73,7 @@ describe("a room", () => {
     expect(await anas.send("start")).toEqual(OK);
     expect(await anas.send("rivalChoice", { choice: "simple" })).toEqual(NOT_AVAILABLE);
     expect(await anas.send("rematch")).toEqual(NOT_AVAILABLE);
-    expect(await bens.send("report")).toEqual(OK);
+    expect(await bens.send("leave")).toEqual(OK);
     expect(await bens.send("rematch")).toEqual(OK);
     expect(await anas.send("rematch")).toEqual(OK);
 
@@ -220,22 +220,21 @@ describe("a guess", () => {
   });
 });
 
-describe("a report", () => {
-  it.each([
-    [{ reason: "offensive" }, "offensive"],
-    [{}, null],
-  ])("with %j is kept, but never about one answer", async (sent, reason) => {
-    const { store, bens } = await playing();
+it("a report is refused during a game with a friend and after its end, and nothing is saved", async () => {
+  const { store, code, bens } = await playing();
 
-    expect(await bens.send("report", { ...sent, messageId: "m1" })).toEqual(NOT_AVAILABLE);
-    expect(store.outbox).toEqual([]);
-    expect(await bens.send("report", sent)).toEqual(OK);
-
-    expect(store.outbox).toMatchObject([
-      { type: "game", reason: "reported" },
-      { type: "report", reason },
-    ]);
-  });
+  for (const goOn of [() => bens.send("leave"), () => bens.send("rematch")]) {
+    const [room, entries] = [await store.load(code), [...store.outbox]];
+    for (const data of [{ messageId: "m1" }, { messageId: "m1", reason: "wrong_answer" }]) {
+      expect(await bens.send("report", data)).toEqual(NOT_AVAILABLE);
+    }
+    for (const data of [{}, { reason: "wrong_answer" }]) {
+      expect(await bens.send("report", data)).toEqual(refused("invalid_request"));
+    }
+    expect(await store.load(code)).toEqual(room);
+    expect(store.outbox).toEqual(entries);
+    expect(await goOn()).toEqual(OK);
+  }
 });
 
 describe("the messages of one connection", () => {

@@ -42,7 +42,7 @@ interface Props {
 /** For the reasons that tell a number of the rules. */
 const LIMITS = { times: UNKNOWN_DRAW, turns: IDLE_AI_TURNS_DRAW };
 
-function reasonKey({ result: { winner, reason, reportedBy } }: GameSummary, view: GameView) {
+function reasonKey({ result: { winner, reason } }: GameSummary, view: GameView) {
   switch (reason) {
     case "correct_guess":
       return winner === "player" ? "winGuess" : "loseGuess";
@@ -60,8 +60,6 @@ function reasonKey({ result: { winner, reason, reportedBy } }: GameSummary, view
       return "drawNoCards";
     case "message_limit":
       return "drawMessages";
-    case "reported":
-      return reportedBy === "rival" ? "reportedYou" : "reported";
   }
 }
 
@@ -70,7 +68,7 @@ export function EndingScreen(props: Props) {
   const { rematch, isLeaving = false } = props;
   const t = useGameTexts();
   const { view, characters } = game;
-  const { winner, reason } = summary.result;
+  const { winner } = summary.result;
   const [reporting, setReporting] = useState<RivalAnswer | null>(null);
   const answers = answersToReport(game);
   const reportButtonFor = (questionId: number, index: number) => {
@@ -90,7 +88,7 @@ export function EndingScreen(props: Props) {
     <main className="flex min-h-0 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto px-8 pt-8 pb-6 max-[1000px]:px-6 small:mx-auto small:w-full small:max-w-[680px] small:overflow-visible small:px-5 small:pt-5">
         <h1 tabIndex={-1} className="text-[44px] small:text-4xl">
-          {t(reason === "reported" ? "end.over" : `end.${winner === null ? "draw" : winner === "player" ? "win" : "lose"}`)}
+          {t(winner === null ? "end.draw" : winner === "player" ? "end.win" : "end.lose")}
         </h1>
         <p className="mt-2 text-lg wrap-anywhere">
           {t(`end.why.${reasonKey(summary, view)}`, { count: view.messageLimit ?? 0, ...LIMITS })}

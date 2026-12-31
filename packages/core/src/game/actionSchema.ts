@@ -38,8 +38,6 @@ const systemActions = [
   z.strictObject({ type: z.literal("invalidMessage") }),
   z.strictObject({ type: z.literal("disconnect") }),
   z.strictObject({ type: z.literal("reconnect") }),
-  /** Games between people only: this side leaves and reports the other, so nobody wins. */
-  z.strictObject({ type: z.literal("report") }),
   /** AI games only: this side didn't come back in time or started something else, so nobody wins. The caller keeps that clock. */
   z.strictObject({ type: z.literal("abandon") }),
   /** AI games only: this side loses, also when the rules don't offer "surrender". */

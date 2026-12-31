@@ -1,13 +1,11 @@
-import { readFile } from "node:fs/promises";
 import type { GameMessage } from "@whox-that/core/protocol";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createRedis } from "../src/data";
 import { expectNoLeak } from "../src/games/testing";
-import { decrypt } from "../src/records";
 import type { Room } from "../src/rooms";
 import { ASK, nextAction } from "../src/rooms/testing";
 import { Browser, endAll, send, until } from "./browser";
-import { DATABASE, REDIS_URL, redisCli, REPORTS_KEY, type Server, sqlite, startedServer, stopped } from "./servers";
+import { REDIS_URL, redisCli, type Server, startedServer, stopped } from "./servers";
 
 const MINUTE = 60_000;
 
@@ -410,16 +408,14 @@ describe.concurrent("after a game", { timeout: 40_000 }, () => {
     await start(friends);
   });
 
-  it("that was reported nobody wins, and who joins next receives nothing of it", async () => {
+  it("who joins next receives nothing of it", async () => {
     const friends = await playing();
     const { ana, ben, code } = friends;
     const asker = [ana, ben].find(({ game }) => game.view.toAct === "player")!;
     await asker.act(ASK);
-    await ben.press("report");
-    const reported = { winner: null, reason: "reported" };
-    await until(() => expect(ana.game.summary?.result).toEqual({ ...reported, reportedBy: "rival" }));
+    await ben.press("leave");
+    await until(() => expect(ana.game.summary).not.toBeNull());
     await until(() => expectSameGame(friends));
-    expect(ben.game.summary?.result).toEqual({ ...reported, reportedBy: "player" });
     const former = ana.game.id;
     await ben.press("leave");
     const { length } = ben.rooms;
@@ -437,30 +433,6 @@ describe.concurrent("after a game", { timeout: 40_000 }, () => {
     // And Ben receives nothing of the new one.
     expect(ben.rooms).toHaveLength(length);
     expect((await ben.me(two)).returnTo).toBeNull();
-  });
-
-  it("that was reported, only the key of the server can read the nickname of the other person", async () => {
-    const { ana, ben } = await playing();
-
-    expect(await send(ben.socket, "report", { reason: "offensive" })).toEqual({ ok: true });
-
-    // In what is saved, who created the room is the "player".
-    const id = `${ana.game.id}/rival`;
-    const report = await until(() => {
-      const [row] = sqlite("SELECT * FROM reports WHERE id = ?", id);
-      expect(row).toMatchObject({ reason: "offensive" });
-      return row!;
-    });
-    const content: unknown = JSON.parse(decrypt(Buffer.from(REPORTS_KEY, "base64"), id, String(report.text)));
-    expect(content).toEqual({ name: "quetzal" });
-    await until(async () => expect(await redisCli("HEXISTS", "outbox", `report:${id}`)).toBe("0"));
-    // What SQLite wrote last is still in the second file. The last test looks at the logs.
-    const saved = await Promise.all([DATABASE, `${DATABASE}-wal`].map((file) => readFile(file, "latin1")));
-    for (const place of [...saved, await redisCli("HGETALL", "outbox")]) {
-      for (const hidden of ["quetzal", "kraken"]) expect(place).not.toContain(hidden);
-    }
-    // It is really there.
-    expect(saved.join("")).toContain(report.text);
   });
 
   it("that a person leaves for another one, the friend wins and sees that they are gone", async () => {

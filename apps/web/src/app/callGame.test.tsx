@@ -127,7 +127,7 @@ describe("a game on a call", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
     const panel = within(screen.getByRole("region", { name: "Guesses" }));
     const buttons = panel.getAllByRole("button").map(({ textContent }) => textContent);
-    expect(buttons).toEqual(["Give up", "Leave and report", "Make a guess"]);
+    expect(buttons).toEqual(["Give up", "Make a guess"]);
     // The friend asks about it. A small screen hides the one of the header with CSS, and has its own.
     expect(panel.getAllByText(MINE.name)).toHaveLength(small ? 2 : 1);
     expect(button("Make a guess")).toHaveClass("bg-orange");

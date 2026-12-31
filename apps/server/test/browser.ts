@@ -243,7 +243,7 @@ export class Browser {
   }
 
   /** The buttons of a friend room. */
-  async press(name: "start" | "leave" | "report" | "rematch") {
+  async press(name: "start" | "leave" | "rematch") {
     expect(await send(this.socket, name, {})).toEqual({ ok: true });
   }
 

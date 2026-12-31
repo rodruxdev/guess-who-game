@@ -41,7 +41,7 @@ Everything about accounts is here, except their lines in [section 2](#2-the-erro
 |---|---|---|
 | Sign in, from the home screen | A dialog with the ways of `signIn`. Without any, there is no button for it. | "Go on with Google", "Go on with GitHub", and a field for the email with "Send me a link" |
 | The link was sent | "Look at your email. The link works for 10 minutes, and only once." If it is too late: "This link doesn't work any more. Ask for another one." | "Close" |
-| Signed in | The name, or "Your account" without one, the games against the AI that are left today, and the wins, losses and draws against each kind of rival. A game that ended with a report doesn't count. | "Sign out" |
+| Signed in | The name, or "Your account" without one, the games against the AI that are left today, and the wins, losses and draws against each kind of rival. | "Sign out" |
 | Delete the account | A dialog: "This deletes your name, your email and your totals. You can't undo it." | "Keep it", "Delete my account" |
 
 A friend never sees the name of the account: only the nickname, or "Guest".
@@ -77,7 +77,6 @@ With `docker compose up --build`, a key of OpenAI, and two browsers that don't s
 - [ ] Close one browser while playing. The other one sees it, and can claim the win after 2 minutes. If the first one comes back before, it can't. Close the admin's browser before the start: after 2 minutes, the friend can start.
 - [ ] With a timer of 1 minute, do nothing. Change the clock of one computer by an hour: the countdown is still right.
 - [ ] A game in call mode, with a wrong guess that both see.
-- [ ] Leave with a report, and a report after the end. `npm run reports` shows both, with the server of `npm run dev:server`.
 - [ ] Give up, a rematch, and a friend who leaves the final screen.
 - [ ] Open the same room in a second tab. It asks first, and with "Play here" the first tab stops. The friend notices nothing for more than a moment.
 

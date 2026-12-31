@@ -75,7 +75,6 @@ describe("the game", () => {
       newGame().round().state,
       finished("human"),
       newGame({ callMode: true }).state,
-      newGame().do("player", { type: "report" }).state,
     ];
     expect(states.map(({ phase }) => phase)).toEqual([
       "asking",
@@ -85,7 +84,6 @@ describe("the game", () => {
       "lowering",
       "ended",
       "calling",
-      "ended",
     ]);
     for (const state of states) {
       expect(gameSchema.parse(messageOf(state))).toEqual(messageOf(state));
@@ -118,17 +116,8 @@ describe("the game", () => {
     expect(accepts({ ...ended, summary: null })).toBe(false);
   });
 
-  it("says who reported the other one, and only after a report", () => {
-    const reported = messageOf(newGame().do("rival", { type: "report" }).state);
-    const withResult = (message: GameMessage, result: GameMessage["view"]["result"]) =>
-      accepts({ ...message, view: { ...message.view, result }, summary: { ...message.summary, result } });
-    expect(withResult(reported, { winner: null, reason: "reported", reportedBy: "rival" })).toBe(true);
-    expect(withResult(reported, { winner: null, reason: "reported" })).toBe(false);
-    expect(withResult(messageOf(finished("human")), { winner: "player", reason: "surrender", reportedBy: "rival" })).toBe(false);
-  });
-
   it("must be turned around for the second person", () => {
-    for (const state of [newGame().state, finished("human"), newGame().do("rival", { type: "report" }).state]) {
+    for (const state of [newGame().state, finished("human")]) {
       const message = messageOf(state, "rival");
       const turned = {
         ...message,

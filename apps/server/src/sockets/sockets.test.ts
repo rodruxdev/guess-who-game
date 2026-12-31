@@ -179,9 +179,8 @@ describe("a game against the AI", () => {
     expect(await send("act", { action: { type: "ask", text: "Is it female?" } })).toEqual(OK);
     await settled(games, ana.id, gameId);
 
-    // The m3 is the first answer. A whole game can only be reported with a friend.
+    // The m3 is the first answer.
     expect(await send("report", { messageId: "m3", reason: "wrong_answer" })).toEqual(OK);
-    expect(await send("report", { reason: "wrong_answer" })).toEqual(refused("not_available"));
     expect(await send("rivalChoice", { choice: "simple" })).toEqual(refused("not_available"));
 
     expect(await send("act", { action: { type: "endTurn" } })).toEqual(OK);

@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { PlayerAction } from "@whox-that/core/game";
 import type { GameMessage } from "@whox-that/core/protocol";
 import { questionText, type Topic } from "@whox-that/core/shared";
-import type { FriendReason, SendReply } from "../session";
+import type { SendReply } from "../session";
 import { answersToReport } from "./answers";
 import { AwayNotice } from "./AwayNotice";
 import { Composer } from "./chat/Composer";
@@ -53,7 +53,6 @@ interface Props {
   reports: Reports;
   onAct: (action: PlayerAction) => Promise<SendReply>;
   onChooseRival: (choice: "simple" | "tryAgain") => Promise<SendReply>;
-  onLeaveAndReport: (reason: FriendReason | null) => void;
   /** The turn ended while the person was in a dialog about it. */
   onMovedOn: () => void;
   onForgetError: () => void;
@@ -65,7 +64,7 @@ interface Props {
 /** The chat and the buttons of a game. On a small screen, the chat opens over the board. */
 export function GameScreen(props: Props) {
   const { game, news, isSmall, isChatOpen, isBlocked, isLost, error, reports } = props;
-  const { onAct, onChooseRival, onLeaveAndReport, onMovedOn, onForgetError, onChatOpen, onTryAgain, onLeave } = props;
+  const { onAct, onChooseRival, onMovedOn, onForgetError, onChatOpen, onTryAgain, onLeave } = props;
   const { i18n } = useTranslation();
   const t = useGameTexts();
   const language = useLanguage();
@@ -255,7 +254,6 @@ export function GameScreen(props: Props) {
           isSmall={isSmall}
           onSurrender={() => setDialog({ type: "surrender" })}
           onLeave={isFriend ? null : () => setDialog({ type: "leave" })}
-          onReport={isFriend ? () => setDialog({ type: "leaveAndReport" }) : null}
         />
         {isChatShown && away}
         {isLost && isSmall && <Notice text="connection.lost" className="mx-4 mt-2" />}
@@ -333,10 +331,6 @@ export function GameScreen(props: Props) {
           onSurrender={() => {
             closeDialog();
             void act({ type: "surrender" });
-          }}
-          onLeaveAndReport={(reason) => {
-            closeDialog();
-            onLeaveAndReport(reason);
           }}
           onClose={closeDialog}
         />

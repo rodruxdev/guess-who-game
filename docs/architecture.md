@@ -124,7 +124,6 @@ Inside `session` and `app`, these files hold the main jobs:
 | `app/StepClock.tsx` | The countdown of a step, for the eyes and for a screen reader |
 | `app/useActions.ts` | Sends what the person does, and keeps why the last action was refused |
 | `app/refusals.ts` | The text of each refusal |
-| `app/ReportFriendDialog.tsx` | Asks before a person reports their friend, during the game or after it |
 | `app/friend.ts` | Puts the name of the friend in the texts |
 | `app/timeLeft.ts` | Every countdown |
 | `app/answers.ts` | Which messages are answers that can be reported |
@@ -228,7 +227,7 @@ If the simple rival goes on, one line of the chat says it. The server has no mes
 |---|---|
 | `waiting` | The code and the link of the room, and its settings (`app/WaitingRoom.tsx`) |
 | `choosing` | `app/ChooseScreen.tsx`, with what the friend is doing (`app/StartGame.tsx`). Only the admin has the button to start. The settings are here too, because who joins hasn't seen them before. |
-| `playing` | The same as against a rival, or [the one for a call](#a-game-on-a-call). The only ways out are to give up, or to [leave and report](#reports-between-friends). |
+| `playing` | The same as against a rival, or [the one for a call](#a-game-on-a-call). The only way out is to give up. |
 | `ended` | The final screen, with who wants to play again (`app/Rematch.tsx`) |
 
 - **The final screen stays until the person wants something else.** If the friend leaves and somebody new joins, a new game arrives by itself. Then a line says who joined, and "Go on" goes to it. If the person had asked for a rematch and the friend accepts it, the new game comes at once.
@@ -263,7 +262,6 @@ Two friends who talk on a call don't need a chat. In this game, `view.phase` is 
 - **A wrong guess** is seen by both, and has no other cost. But [the server accepts 3 in 30 seconds](#limits), and then the page asks to wait. The dialog to guess says both things. The browser can't ask the server for that limit, so it has the same numbers in `app/GuessDialog.tsx`.
 - **The timer** isn't in the form to create this room (`app/CreateRoom.tsx`), and the server refuses a call with one.
 - **The final screen** has the guesses instead of the questions.
-- **A report** works as in the other games, but there is nothing to read. So its dialog says that we don't hear the call.
 
 ### The countdowns
 
@@ -283,24 +281,9 @@ At zero the countdown stays at 0:00, and the person can still try to send someth
 - After the second one in a row, the friend can win, and `app/AwayNotice.tsx` tells both. The friend reads "Ana isn't playing. You can claim the win", with its button. Ana reads "You didn't play in time. Ben can claim the win now", until they ask, answer or do another step. Moving cards isn't enough. The final screen also tells this from a friend who went away.
 - Not lowering cards ends the turn. Nothing is missed, so the chat says nothing.
 
-A guess is only for the turn when its dialog was opened. If the turn ends, the dialog closes and the page says that the game has moved on. The dialogs to give up and to report stay, because both are always possible.
+A guess is only for the turn when its dialog was opened. If the turn ends, the dialog closes and the page says that the game has moved on. The dialog to give up stays, because that is always possible.
 
 On a small screen the chat may be closed. Then the line over the board says whose time was over, for 8 seconds or until the next action. It takes the place of what to do next, so nothing covers the cards or moves them.
-
-### Reports between friends
-
-**Leaving and reporting** is in the menu. `leaveAndReport` of `app/GameApp.tsx` does it in this order:
-
-1. It sends `report`, which ends the game without a winner. If that fails, the person is still in the game and reads why.
-2. After the `ok`, it leaves the room and goes home, which says thank you once. If only leaving fails, it goes home anyway, and the home screen offers the room again. Nobody has to stay with who they have just reported.
-
-The screen doesn't change between both, so the end of the game isn't seen on the way home.
-
-**After the end**, "Report Ana" is on the final screen (`app/Rematch.tsx`), so nobody avoids a report by giving up first. The result stays the same. When somebody else joins, the button goes away, because the server no longer has that game.
-
-**Who was reported reads it** on the final screen: their friend reported them and left the game, and we are sorry that it ended this way. The text doesn't say that they did something wrong, because nobody has checked the report. It never tells the reason. `result.reportedBy` says which side did it, so the right person reads it, also after a reload. Who reported only reads that the game ended without a winner.
-
-**A report after the end is silent.** It doesn't end the game, so nothing changes for the other person, and nobody tells them. The page of who reported remembers it while it is open, and shows "Reported" instead of the button.
 
 ## What happens when you ask a question
 
@@ -604,7 +587,7 @@ stateDiagram-v2
   waiting --> choosing: a friend joins, with a new game
   choosing --> waiting: one of them leaves
   choosing --> playing: both have chosen, and the admin starts
-  playing --> ended: a guess, giving up, a claimed win or a report
+  playing --> ended: a guess, giving up or a claimed win
   ended --> choosing: both want a rematch, or somebody new joins
 ```
 
@@ -703,7 +686,7 @@ Redis deletes a game some time after its end. SQLite keeps two things of it for 
 | Table | What it has | Kept |
 |---|---|---|
 | `finished_games` | One line for each game: when it ended, the kind of rival, call mode, the language of the texts of the rival, who won, why and the turns. No names, chat or characters. A game that never started isn't there. The columns that start with `ai_` have the numbers of the AI: its model, the version of the prompt, the calls, the failures, the tokens, the cost in millionths of a dollar, and whether the simple rival took over. They are null if the AI didn't play. So is the language with a friend, because each person reads the game in their own. | No limit |
-| `reports` | When, the reason, the language, and an encrypted text. For a friend, it has the nickname of the reported person. For the AI, it has the question, the answer and the character. | 30 days |
+| `reports` | One line for each reported answer of the AI: when, the reason, the language, and an encrypted text with the question, the answer and the character. | 30 days |
 
 ```mermaid
 sequenceDiagram
@@ -728,11 +711,11 @@ sequenceDiagram
 
 The line of a game is written when it ends. So the calls of the AI that end later aren't in it: the last check of the answers, and a turn that was cut because the person left. The budget of the day does count them.
 
-**The totals.** The table `totals` has the wins, losses and draws of each account, against each kind of rival. A report doesn't count. The entry of a game says which accounts played and how it ended for each one. The server adds that to the totals in the same step that writes the line of the game, and only if the line isn't there yet. So an entry that arrives twice counts once. The line itself has nobody's name. If the account was deleted meanwhile, its total is ignored. The games that somebody finished as a guest don't count.
+**The totals.** The table `totals` has the wins, losses and draws of each account, against each kind of rival. The entry of a game says which accounts played and how it ended for each one. The server adds that to the totals in the same step that writes the line of the game, and only if the line isn't there yet. So an entry that arrives twice counts once. The line itself has nobody's name. If the account was deleted meanwhile, its total is ignored. The games that somebody finished as a guest don't count.
 
 **When SQLite fails**, the games go on, and a server can also start without it. The entries wait in the outbox, and any server sends them later. The log says it once, until it works again. `/health` doesn't look at SQLite, because a new server wouldn't fix it. But Redis keeps the outbox in memory, so what is waiting is lost if Redis is lost.
 
-**Encryption.** `REPORTS_KEY` encrypts a report before it leaves the game or the room, with AES-256-GCM. This also notices any change: a text can't be read if somebody changed it or moved it to another report. The key is never in the database, so a stolen database shows no text. We can read the reports with `npm run reports`, which is in `apps/server/reports`. If the key changes, the former reports can't be read any more, and everybody has to sign in again. Every hour, a server deletes the ones that are older than 30 days.
+**Encryption.** `REPORTS_KEY` encrypts a report before it leaves the game, with AES-256-GCM. This also notices any change: a text can't be read if somebody changed it or moved it to another report. The key is never in the database, so a stolen database shows no text. We can read the reports with `npm run reports`, which is in `apps/server/reports`. If the key changes, the former reports can't be read any more, and everybody has to sign in again. Every hour, a server deletes the ones that are older than 30 days.
 
 **Tables.** `data/tables.ts` and `data/accountTables.ts` describe them with Drizzle, a library that writes the SQL and knows the type of each column. After a change there, `npm run tables` compares it with the last version and writes a file with the difference in `apps/server/migrations`. Each of these files is a **migration**, and Git keeps them. Before its first query, a server applies the ones that the database doesn't have. If two servers do it at once, only one succeeds, and the other one sees it done when it tries again.
 
@@ -778,7 +761,7 @@ Two more are only for links: `GET /api/auth/magic-link/verify` from the email, a
 | `act` | to the server | One player action, such as a question or a lowered card. |
 | `start` | to the server | The admin starts the game |
 | `leave` | to the server | Gives up. When nobody is playing, leaves the room. |
-| `report` | to the server | Ends a game with a friend without a winner, and both know who did it. After its end it also works, but nobody is told. Against the AI, reports one answer, and the game goes on. |
+| `report` | to the server | Reports one answer of the AI, also after the end. The game goes on. |
 | `rivalChoice` | to the server | When the AI has stopped: asks it again, or goes on with the simple rival |
 | `rematch` | to the server | Asks your friend for another game. When both ask, the room goes back to choosing. |
 | `game` | to the browser | Your complete view, the chat, the deadline and the state of the rival |
@@ -969,7 +952,7 @@ The 3D code loads after the first screen. Without WebGL, the same props go to a 
 | `apps/server/test/store.test.ts` | What is saved in a real Redis, two servers that change the same game or room, and the limits and the budget of the AI that they share. |
 | `apps/server/test/games.test.ts` | Complete games against built servers as real processes, with real sockets. Servers stop or die in the rival's turn, connections drop, and Redis goes away. The games that end are in SQLite, also when one server can't open it. |
 | `apps/server/test/ai.test.ts` | Games against the AI, with a small fake OpenAI on the same computer: it fails three times and the simple rival goes on until the end, that game doesn't count, there is no budget, a guest has no more games, and an answer is reported. |
-| `apps/server/test/rooms.test.ts` | Two friends in two of those servers: a complete game, call mode, refusals, lost connections, rematches, an encrypted report and what time does. The test doesn't wait for minutes. It moves the times of the saved room back, and the servers do the rest. |
+| `apps/server/test/rooms.test.ts` | Two friends in two of those servers: a complete game, call mode, refusals, lost connections, rematches and what time does. The test doesn't wait for minutes. It moves the times of the saved room back, and the servers do the rest. |
 | `apps/server/test/accounts.test.ts` | With a small email server on the same computer: a guest starts a game, signs in with the link that arrives, and goes on in another browser and another server. A guest who opens the link of somebody else keeps the game. |
 | `apps/server/test/monitoring.test.ts` | Everything that a server sends to Grafana during complete games, and that nothing in it is private. Also a server that can't send it. |
 | `apps/server/test/server.test.ts` | How the process starts and ends, and a Redis that stops, hangs and returns. |

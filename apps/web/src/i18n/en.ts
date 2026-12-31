@@ -365,24 +365,6 @@ export const en = {
     sent: "We have your report.",
     tooLate: "This game was already deleted, so its answers can't be reported.",
   },
-  /** Of the friend, not of an answer. */
-  reportFriend: {
-    leave: "Leave and report",
-    leaveTitle: "Leave and report {{friend}}?",
-    ends: "The game ends and nobody wins.",
-    text: "We only receive {{friend}}'s nickname and your reason.",
-    /** In a game on a call. */
-    call: "We don't hear your call, so we don't know what {{friend}} said.",
-    reason: "Reason (optional)",
-    unfair: "Doesn't play fair",
-    noReason: "I'd rather not say",
-    thanks: "Thank you, we have your report.",
-    /** After the end. */
-    button: "Report {{friend}}",
-    title: "Report {{friend}}?",
-    confirm: "Report",
-    done: "Reported",
-  },
   chat: {
     yourTurn: "Your turn starts.",
     rivalTurn: "The rival's turn starts.",
@@ -419,8 +401,6 @@ export const en = {
     win: "You win",
     lose: "You lose",
     draw: "It's a draw",
-    /** After a report. */
-    over: "The game is over",
     rivalCharacter: "The rival's character",
     rivalCharacter_friend: "{{friend}}'s character",
     notChosen: "Not chosen",
@@ -465,9 +445,6 @@ export const en = {
       drawLeft: "The game was left unfinished.",
       drawNoCards: "The rival didn't lower any cards for {{turns}} of its turns in a row.",
       drawMessages: "The chat reached its limit of {{count}} messages.",
-      reported: "It ended without a winner.",
-      /** For who was reported. Nobody has checked the report, so it doesn't say that they did something wrong. */
-      reportedYou: "{{friend}} reported you and left the game. We're sorry that it ended this way.",
     },
   },
 };

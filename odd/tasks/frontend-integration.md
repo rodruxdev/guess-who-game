@@ -50,7 +50,7 @@ Each one is a branch on top of the previous one.
 - [x] W11 | F14 | worker | The rules, the messages and the server learn the ready-made questions, next to the free text | PR 51
 - [x] W12 | F14 | worker | The screens of a friend game use them, and the nicknames come from a list | PR 52
 - [x] W13 | F14 | worker | The free text between people goes away, with its check, its warning and its alert | PR 53
-- [ ] W14 | F17 | worker | The reports between friends go away | after W13
+- [x] W14 | F17 | worker | The reports between friends go away | PR 54
 - [ ] W15 | F15 | worker | The dialog, the filter and the code before the AI | after W14
 
 ## Log
@@ -68,3 +68,4 @@ Each one is a branch on top of the previous one.
 - FL11 (2026-12-30). W11 evidence: lint, typecheck, 2,106 unit tests, 90 with real servers and the 4 browser tests pass; 10 rules broken on purpose made a test fail. Decided: 113 questions in 7 topics; after Yes or No the asker lowers cards at once; after "I don't know" the asker keeps the turn, as before; a question that is rude, that almost names a character or that nobody fits is left out. The parent corrected six texts in English afterwards, and ran the unit tests, lint and typecheck again.
 - FL12 (2026-12-30). W12 evidence: lint, typecheck, 2,097 unit tests, 90 with real servers and the 4 browser tests pass; 26 rules broken on purpose made a test fail. A whole game in a real browser, in Spanish and Portuguese, at four sizes, without accessibility problems. Decided: one click asks; the questions already asked show their answer; the list stays where the person left it; 24 nicknames, all animals. The owner still has to read the nicknames and the questions.
 - FL13 (2026-12-30). W13 evidence: lint, typecheck, 2,046 unit tests, 90 with real servers and the 4 browser tests pass. A test sends to a friend room every action with a text and ten other tricks, at each step and on a call: all are refused, nothing is saved and the friend receives nothing. Decided: a finished game with a friend has no language (migration 0003); the limit of 10 in 10 seconds is only for the texts to a rival. The owner merged 28 and 29. GitHub showed a conflict in 30 that Git doesn't have, because it shared two bases with `main`: `main` was joined into it, and no other one has two bases.
+- FL14 (2026-12-30). W14 evidence: lint, typecheck, 1,980 unit tests, 89 with real servers and the 4 browser tests pass. A friend room refuses `report` and saves nothing. The report of an answer of the AI works as before, and one from the chat of a real browser appeared in `npm run reports`. The table of the reports didn't change.

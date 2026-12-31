@@ -142,17 +142,15 @@ interface GameMenuProps {
   onSurrender: () => void;
   /** Null with a friend, who doesn't wait. */
   onLeave: (() => void) | null;
-  /** Only with a friend: leaves the game and reports them. */
-  onReport: (() => void) | null;
 }
 
 /** The line under the header of the chat: which rival plays, the cards up and the ways out of the game. */
-export function GameMenu({ view, rivalType, mine, isSmall, onSurrender, onLeave, onReport }: GameMenuProps) {
+export function GameMenu({ view, rivalType, mine, isSmall, onSurrender, onLeave }: GameMenuProps) {
   const t = useGameTexts();
   return (
     <div className="mx-5 flex flex-none flex-wrap items-center gap-x-4 border-b border-line py-1 text-[15px] small:mx-4 tight:hidden">
       {isSmall && mine && (
-        <div className={`min-w-0 leading-tight wrap-anywhere ${view.callMode ? "basis-full" : ""}`}>
+        <div className={`min-w-0 leading-tight wrap-anywhere ${view.callMode ? "flex-1" : ""}`}>
           {t("game.yourCharacter")}: <b className="font-semibold">{mine.name}</b>
           {view.callMode ? (
             // There is no line over the board for them.
@@ -167,11 +165,6 @@ export function GameMenu({ view, rivalType, mine, isSmall, onSurrender, onLeave,
         {view.own.canSurrender && (
           <Button look="quiet" onClick={onSurrender}>
             {t("game.surrender")}
-          </Button>
-        )}
-        {onReport && (
-          <Button look="quiet" onClick={onReport}>
-            {t("reportFriend.leave")}
           </Button>
         )}
         {onLeave && (

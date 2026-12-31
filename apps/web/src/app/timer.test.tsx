@@ -273,9 +273,9 @@ describe("a missed turn", () => {
       expect(screen.getByRole("alert")).toBeEmptyDOMElement();
     });
 
-    it.each(["Give up", "Leave and report"])("leaves the others open: %s", async (name) => {
+    it("leaves the one to give up open", async () => {
       const { user, server } = await openRoom(PLAYING, MY_TURN);
-      await user.click(button(name));
+      await user.click(button("Give up"));
       await server.showRoom(PLAYING, timeOver(MY_TURN));
       expect(dialog()).toBeVisible();
     });

@@ -195,11 +195,9 @@ describe("a game", () => {
     ["chooseRival", "simple", "rivalChoice", { choice: "simple" }],
     ["chooseRival", "tryAgain", "rivalChoice", { choice: "tryAgain" }],
     ["reportAnswer", "m5", "report", { messageId: "m5", reason: "wrong_answer" }],
-    ["reportFriend", "unfair", "report", { reason: "unfair" }],
-    ["reportFriend", null, "report", {}],
   ] as const)("sends %s with %s, and gives the reply of the server", async (name, value, message, data) => {
     const session = await playing();
-    const replied = (session[name] as (value: string | null) => Promise<unknown>)(value);
+    const replied = (session[name] as (value: string) => Promise<unknown>)(value);
     expect(sent().at(-1)).toEqual([message, data]);
     const refusal = { ok: false, error: { code: "not_available" } };
     await reply(refusal);

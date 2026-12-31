@@ -100,7 +100,7 @@ it("does nothing for a guest without a room", async () => {
   await enter(rooms, BEN, code);
 });
 
-it("counts how the game ended for each account, and nothing after a report", async () => {
+it("counts how the game ended for each account", async () => {
   const { rooms, outbox } = start();
   const code = await playing(rooms, { callMode: true });
   const anas = personOfAccount("ana");
@@ -112,13 +112,6 @@ it("counts how the game ended for each account, and nothing after a report", asy
   expect(outbox).toMatchObject([
     { winner: "person", accounts: [{ account: "ana", result: "loss" }, { account: "ben", result: "win" }] },
   ]);
-
-  const { rooms: others, outbox: reported } = start();
-  const other = await playing(others);
-  await others.handOver(BEN, ACCOUNT, free);
-  expect(await others.report(ANA, other, "offensive")).toEqual(OK);
-  expect(reported[0]).toMatchObject({ type: "game", reason: "reported" });
-  expect(reported[0]).not.toHaveProperty("accounts");
 });
 
 it("counts a game of an account against a guest only for the account", async () => {
