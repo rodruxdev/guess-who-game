@@ -12,6 +12,7 @@ import {
   inTurn,
   MemoryRoomStore,
   newRooms,
+  NICKNAMES,
   OK,
   playing,
   refused,
@@ -100,7 +101,7 @@ describe("a report", () => {
     const [report] = reportsOf(outbox);
     // Ana created the room, so she is the "player" in the state.
     expect(report?.id).toBe(`${id}/${other === ANA ? "player" : "rival"}`);
-    expect(contentOf(report!)).toEqual({ name: asker === ANA ? "Ana" : "Ben", messages: ["Our little secret?"] });
+    expect(contentOf(report!)).toEqual({ name: NICKNAMES[asker], messages: ["Our little secret?"] });
     const text = JSON.stringify(outbox);
     for (const hidden of ["Our little secret?", "Who knows"]) expect(text).not.toContain(hidden);
   });

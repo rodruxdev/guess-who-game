@@ -100,12 +100,22 @@ export function actionsOf(step: Step, context: Context): StepActions {
     }
     case "answer":
     case "answerBetter": {
+      const dontKnow = reply("dontKnow", t("action.dontKnow"), { type: "dontKnow" });
+      if (view.mode === "human") {
+        return {
+          others: [
+            reply("yes", t("action.yes"), { type: "answerReady", answer: "yes" }),
+            reply("no", t("action.no"), { type: "answerReady", answer: "no" }),
+            dontKnow,
+          ],
+        };
+      }
       const clarify = t("action.clarify", { count: view.clarificationsLeft });
       return {
         others: [
           reply("yes", t("action.yes"), { type: "answer", text: tChat("action.yes") }),
           reply("no", t("action.no"), { type: "answer", text: tChat("action.no") }),
-          reply("dontKnow", t("action.dontKnow"), { type: "dontKnow" }),
+          dontKnow,
           ...(view.clarificationsLeft > 0 ? [reply("clarify", clarify, { type: "askToClarify" })] : []),
         ],
       };

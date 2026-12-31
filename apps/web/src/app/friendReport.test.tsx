@@ -14,7 +14,6 @@ import {
   openRoom,
   refused,
   ROOM,
-  said,
   WAITING,
 } from "./testing";
 
@@ -54,14 +53,15 @@ describe.each(BOTH)("leaving and reporting, in a game %s", (kind, room, state) =
     const { user, server } = app;
     expect(button("Give up").nextElementSibling).toBe(button("Leave and report"));
     await user.click(button("Leave and report"));
-    const dialog = screen.getByRole("dialog", { name: "Leave and report Ana?" });
+    const dialog = screen.getByRole("dialog", { name: "Leave and report Koala?" });
     expect(dialog).toHaveTextContent("The game ends and nobody wins.");
-    const canRead = "We can read what Ana wrote in this game.";
-    const canNotHear = "We don't hear your call, so we don't know what Ana said.";
+    const canRead = "We only receive Koala's nickname and your reason.";
+    const canNotHear = "We don't hear your call, so we don't know what Koala said.";
     expect(dialog).toHaveTextContent(kind === "on a call" ? canNotHear : canRead);
     expect(dialog).not.toHaveTextContent(kind === "on a call" ? canRead : canNotHear);
     expect(screen.getByRole("group", { name: "Reason (optional)" })).toBeVisible();
     expect(reason("I'd rather not say")).toBeChecked();
+    expect(screen.queryByText(/offensive/i)).toBeNull();
     expect(inDialog("Keep playing")).toHaveClass("bg-orange");
     await user.click(inDialog("Keep playing"));
     expect(button("Leave and report")).toHaveFocus();
@@ -69,7 +69,6 @@ describe.each(BOTH)("leaving and reporting, in a game %s", (kind, room, state) =
   });
 
   it.each([
-    ["Offensive messages", { reason: "offensive" }],
     ["Doesn't play fair", { reason: "unfair" }],
     ["I'd rather not say", {}],
   ])("sends the reason: %s", async (name, data) => {
@@ -89,7 +88,7 @@ describe.each(BOTH)("leaving and reporting, in a game %s", (kind, room, state) =
     expect(isBlocked(button("Leave and report"))).toBe(false);
     // The end arrives before the replies, but the person is going home.
     await server.showRoom({ ...room, state: "ended" }, reported(state));
-    expect(screen.getByRole("heading", { name: "Your game with Ana" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Your game with Koala" })).toBeInTheDocument();
     await server.reply();
     expect(server.names()).toEqual(["watch", "report", "leave"]);
     expect(home()).toBeNull();
@@ -145,33 +144,17 @@ describe.each(BOTH)("leaving and reporting, in a game %s", (kind, room, state) =
     await leaveAndReport(app);
     await app.server.showRoom({ ...room, state: "ended" }, play(state, ["rival", { type: "surrender" }]));
     await app.server.reply(refused("not_available"));
-    expect(screen.getByText("Ana gave up.")).toBeVisible();
+    expect(screen.getByText("Koala gave up.")).toBeVisible();
     expect(app.server.names()).toEqual(["watch", "report"]);
-  });
-});
-
-describe("from the alert", () => {
-  it("opens the same dialog, with the reason", async () => {
-    const [, room, state] = WITH_CHAT;
-    const rude = { ...said("rival", "Idiot"), status: "may_be_offensive" } as const;
-    const app = await openRoom(room, state, { game: { messages: [rude] } });
-    const inAlert = within(within(screen.getByRole("log")).getByText("Idiot").closest("div")!);
-    // It isn't read with the message.
-    expect(inAlert.getByRole("button").closest("[aria-live]")).toHaveAttribute("aria-live", "off");
-    await app.user.click(inAlert.getByRole("button", { name: "Leave and report" }));
-    expect(screen.getByRole("dialog", { name: "Leave and report Ana?" })).toBeVisible();
-    expect(reason("Offensive messages")).toBeChecked();
-    await app.user.click(inDialog("Leave and report"));
-    expect(reports(app)).toEqual([{ reason: "offensive" }]);
   });
 });
 
 describe.each(BOTH)("the end, in a game %s", (kind, room, state) => {
   const ENDED = { ...room, state: "ended", closesAt: 30 * 60_000 } as const;
   const LOST = play(state, ["player", { type: "surrender" }]);
-  const NEXT = { ...room, state: "choosing", gameId: "game-2", rival: { ...ANA, name: "Ben" } } as const;
+  const NEXT = { ...room, state: "choosing", gameId: "game-2", rival: { ...ANA, name: "lynx" } } as const;
   const open = (end = LOST) => openRoom(ENDED, end);
-  const reportAna = () => screen.queryByRole("button", { name: "Report Ana" });
+  const reportAna = () => screen.queryByRole("button", { name: "Report Koala" });
   async function report({ user }: App): Promise<void> {
     await user.click(reportAna()!);
     await user.click(inDialog("Report"));
@@ -181,8 +164,8 @@ describe.each(BOTH)("the end, in a game %s", (kind, room, state) => {
     const app = await open();
     const { user, server } = app;
     await user.click(reportAna()!);
-    const dialog = screen.getByRole("dialog", { name: "Report Ana?" });
-    expect(dialog).toHaveTextContent(kind === "on a call" ? "We don't hear your call" : "We can read what Ana wrote");
+    const dialog = screen.getByRole("dialog", { name: "Report Koala?" });
+    expect(dialog).toHaveTextContent(kind === "on a call" ? "We don't hear your call" : "We only receive Koala's nickname");
     // It has already ended.
     expect(dialog).not.toHaveTextContent(/nobody wins|leave|playing/i);
     expect(inDialog("Cancel")).toHaveClass("bg-orange");
@@ -222,8 +205,8 @@ describe.each(BOTH)("the end, in a game %s", (kind, room, state) => {
     await server.showRoom(NEXT, friendGame());
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(reportAna()).toBeNull();
-    expect(screen.queryByRole("button", { name: "Report Ben" })).toBeNull();
-    // Ben leaves too, and the server no longer has the former game.
+    expect(screen.queryByRole("button", { name: "Report Lynx" })).toBeNull();
+    // Lynx leaves too, and the server no longer has the former game.
     await server.showRoom({ ...WAITING, settings: room.settings });
     expect(reportAna()).toBeNull();
   });
@@ -253,25 +236,25 @@ describe.each(BOTH)("the end, in a game %s", (kind, room, state) => {
     {
       language: "en",
       title: "The game is over",
-      toReported: "Ana reported you and left the game. We're sorry that it ended this way.",
+      toReported: "Koala reported you and left the game. We're sorry that it ended this way.",
       toReporter: "It ended without a winner.",
     },
     {
       language: "es",
       title: "La partida terminó",
-      toReported: "Ana te reportó y salió de la partida. Lamentamos que haya terminado así.",
+      toReported: "Koala te reportó y salió de la partida. Lamentamos que haya terminado así.",
       toReporter: "Acabó sin ganador.",
     },
     {
       language: "pt",
       title: "O jogo terminou",
-      toReported: "Ana denunciou você e saiu do jogo. Lamentamos que tenha terminado assim.",
+      toReported: "Coala denunciou você e saiu do jogo. Lamentamos que tenha terminado assim.",
       toReporter: "Acabou sem vencedor.",
     },
   ] as const)("after a report, in $language", ({ language, title, toReported, toReporter }) => {
     const byThem = play(state, ["rival", { type: "report" }]);
     /** All that the final screen says, without the button to report. */
-    const words = () => screen.getByRole("main").textContent.replace(/Report Ana|Reportar a Ana|Denunciar Ana/, "");
+    const words = () => screen.getByRole("main").textContent.replace(/Report Koala|Reportar a Koala|Denunciar Coala/, "");
 
     it("tells who was reported what happened and that we are sorry, and nothing else", async () => {
       const { server } = await openRoom(room, state, { language });

@@ -11,7 +11,6 @@ import type { z } from "zod";
 import { createPublisher } from "./publisher";
 import type { ErrorReport } from "./types";
 
-/** OpenAI's check of a text can take 2 of these seconds. */
 const REPLY_LIMIT_MS = 10_000;
 const TRY_AGAIN_MS = 3_000;
 

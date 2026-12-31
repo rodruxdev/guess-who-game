@@ -5,6 +5,8 @@ const LOOKS = {
   primary: "bg-orange px-5 text-ink",
   blue: "bg-blue px-5 text-white",
   outline: "border-2 border-blue bg-paper px-4 text-blue",
+  /** One of many, such as the questions for a friend. */
+  list: "border border-edge bg-white px-3 text-left text-[15px]",
   quiet: "px-1 text-blue underline decoration-2 underline-offset-4",
 } as const;
 

@@ -18,7 +18,6 @@ afterEach(async () => {
 
 interface Options {
   readonly proxies?: number;
-  readonly mayBeOffensive?: (text: string) => Promise<boolean>;
   /** What the AI has already spent today. Without it, there is no AI. */
   readonly spent?: number;
   /** Who has the cookie "session". Without one, everyone is a guest. */
@@ -42,7 +41,6 @@ const AI_LIMITS = { newGames: 1_000_000, calls: 2_000_000 };
 
 function start({
   proxies,
-  mayBeOffensive = () => Promise.resolve(false),
   spent,
   account = null,
   totals,
@@ -56,7 +54,7 @@ function start({
   const { counts, limits } = newLimits();
   const giveBack = (countedIn: readonly string[]) => limits.giveBack(countedIn);
   const { games } = newGames({ store, ai, budget, aiLimits: AI_LIMITS, giveBack });
-  const { rooms } = newRooms({ store: new MemoryRoomStore(places), mayBeOffensive });
+  const { rooms } = newRooms({ store: new MemoryRoomStore(places) });
   const app = createApp({ logLevel: "trace", logTo: { write: (line) => void lines.push(line) }, proxies, parts: {} });
   addGames(app, {
     games,
@@ -224,12 +222,12 @@ describe("POST /api/rooms", () => {
   it("creates a room, which is where the person goes back to", async () => {
     const { rooms, create, idOf, returnTo } = start();
 
-    const response = await create({ ...NEW_ROOM, timerMinutes: 2, nickname: " Ana " });
+    const response = await create({ ...NEW_ROOM, timerMinutes: 2, nickname: "koala" });
 
     expect(response.statusCode).toBe(200);
     const [code, cookie] = [codeOf(response), cookieOf(response)];
     const { room } = (await rooms.messagesFor(idOf(cookie), code))!;
-    expect(room).toMatchObject({ player: { name: "Ana" }, settings: { language: "en", timerMinutes: 2, callMode: false } });
+    expect(room).toMatchObject({ player: { name: "koala" }, settings: { language: "en", timerMinutes: 2, callMode: false } });
     expect(await returnTo(cookie)).toEqual({ roomCode: code });
   });
 
@@ -237,7 +235,7 @@ describe("POST /api/rooms", () => {
     ["nothing", undefined],
     ["an unknown field", { ...NEW_ROOM, SECRET: "SECRET" }],
     ["a call with a timer", { ...NEW_ROOM, callMode: true, timerMinutes: 1 }],
-    ["a long nickname", { ...NEW_ROOM, nickname: "SECRET".repeat(4) }],
+    ["a nickname that isn't in the list", { ...NEW_ROOM, nickname: "SECRET" }],
   ])("refuses %s", async (_what, payload) => {
     const { create } = start();
 
@@ -253,11 +251,11 @@ describe("POST /api/rooms/:code/join", () => {
     const { rooms, lines, create, join, idOf, returnTo } = start();
     const code = codeOf(await create(NEW_ROOM));
 
-    const response = await join(` ${code.toLowerCase()} `, {}, { nickname: "Ben" });
+    const response = await join(` ${code.toLowerCase()} `, {}, { nickname: "lynx" });
 
     expect(codeOf(response)).toBe(code);
     const cookie = cookieOf(response);
-    expect((await rooms.messagesFor(idOf(cookie), code))?.room).toMatchObject({ state: "choosing", player: { name: "Ben" } });
+    expect((await rooms.messagesFor(idOf(cookie), code))?.room).toMatchObject({ state: "choosing", player: { name: "lynx" } });
     expect(await returnTo(cookie)).toEqual({ roomCode: code });
     expect(lines.length).toBeGreaterThan(2);
     expect(lines.join("").toUpperCase()).not.toContain(code);
@@ -281,7 +279,7 @@ describe("POST /api/rooms/:code/join", () => {
 
     expectError(third, 409, "room_full");
     expect(third.headers).not.toHaveProperty("set-cookie");
-    expectError(await join(code, {}, { nickname: "SECRET\nSECRET" }), 400, "invalid_request");
+    expectError(await join(code, {}, { nickname: "SECRET" }), 400, "invalid_request");
   });
 });
 
@@ -386,28 +384,6 @@ describe("a person who enters another place", () => {
   });
 });
 
-describe("a nickname that may be offensive or has a link", () => {
-  it.each(["SECRET", "Ben.gg"])("such as %s is refused before the person enters", async (nickname) => {
-    const mayBeOffensive = (text: string) => Promise.resolve(text.includes("SECRET"));
-    const { rooms, lines, create, join, post, returnTo } = start({ mayBeOffensive });
-    const code = codeOf(await create({ ...NEW_ROOM, nickname: "Ana" }));
-    const game = await post(NEW);
-    const cookie = cookieOf(game);
-    const saving = vi.spyOn(rooms, "create");
-
-    for (const response of [await create({ ...NEW_ROOM, nickname }, { cookie }), await join(code, { cookie }, { nickname })]) {
-      expectError(response, 422, "offensive_nickname");
-      expect(response.headers).not.toHaveProperty("set-cookie");
-    }
-
-    expect(saving).not.toHaveBeenCalled();
-    expect(await returnTo(cookie)).toEqual(game.json());
-    expect(lines.join("")).not.toContain(nickname);
-    // Nobody took the place.
-    expect((await join(code, { cookie }, { nickname: "Ben" })).statusCode).toBe(200);
-  });
-});
-
 describe("a person with an account", () => {
   const ANA = { id: "ana", name: "Ana" };
   const cookie = "session=1";
@@ -443,23 +419,18 @@ describe("a person with an account", () => {
     expect(lines.join("")).not.toContain("SECRET");
   });
 
-  it.each([
-    ["their nickname", "Anita", ANA, "Anita"],
-    ["the name of the account without one", undefined, ANA, "Ana"],
-    ["no name if the one of the account may be offensive", undefined, { ...ANA, name: "Rude" }, null],
-    ["no name if the one of the account has a link", undefined, { ...ANA, name: "ana.gg" }, null],
-    ["no name if there is none", undefined, { ...ANA, name: null }, null],
-  ])("shows a friend %s", async (_what, nickname, account, expected) => {
-    const mayBeOffensive = (text: string) => Promise.resolve(text === "Rude");
-    const { rooms, create, join, idOf } = start({ account, mayBeOffensive });
+  it("is a guest for a friend without a nickname, who never sees the name of the account", async () => {
+    const { rooms, create, join, idOf } = start({ account: ANA });
     const guest = await create(NEW_ROOM);
     const code = codeOf(guest);
 
-    expect((await join(code, { cookie }, { nickname })).statusCode).toBe(200);
-    expect((await rooms.messagesFor(idOf(cookieOf(guest)), code))?.room.rival?.name).toBe(expected);
+    expect((await join(code, { cookie })).statusCode).toBe(200);
 
-    const own = codeOf(await create({ ...NEW_ROOM, nickname }, { cookie }));
-    expect((await rooms.messagesFor(personOfAccount(account.id), own))?.room.player.name).toBe(expected);
+    const seen = await rooms.messagesFor(idOf(cookieOf(guest)), code);
+    expect(seen?.room.rival?.name).toBeNull();
+    expect(JSON.stringify(seen)).not.toContain("Ana");
+    const own = codeOf(await create({ ...NEW_ROOM, nickname: "panda" }, { cookie }));
+    expect((await rooms.messagesFor(personOfAccount(ANA.id), own))?.room.player.name).toBe("panda");
   });
 });
 

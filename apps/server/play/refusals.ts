@@ -5,11 +5,10 @@ import { cardOf } from "./situation";
 type Refusal = Extract<Reply, { ok: false }>["error"];
 
 const ERRORS: Record<Exclude<ErrorCode, "rejected">, string> = {
-  invalid_request: `The server can't accept that. A message can have ${MAX_MESSAGE_LENGTH} characters at most, and a nickname 20.`,
+  invalid_request: `The server can't accept that. A message can have ${MAX_MESSAGE_LENGTH} characters at most.`,
   game_not_found: "The server doesn't have that game.",
   room_not_found: "There is no open room with that code, or you aren't in it.",
   room_full: "That room already has two people.",
-  offensive_nickname: "That nickname may be offensive. Choose another one.",
   no_ai_games_left: "You have no more games against the AI today. A guest only has one, and a network has some each day.",
   ai_budget_spent: "Nobody can play against the AI until tomorrow.",
   too_many_requests: "You, or somebody in your network, have started or joined too much. Wait some minutes.",

@@ -44,7 +44,7 @@ const bothSee = (after: number, { ana, ben }: Friends) =>
 
 /** Two people in a new room, each one connected to their own server. They have to choose. */
 async function twoFriends(settings: object = {}, servers: readonly [Server, Server] = [one, two]): Promise<Friends> {
-  const [ana, ben] = [new Browser("Quiet Ana"), new Browser("Loud Ben")];
+  const [ana, ben] = [new Browser("quetzal"), new Browser("kraken")];
   const code = await ana.newRoom(servers[0], settings);
   await ana.open(servers[0], code);
   await ben.join(servers[1], code);
@@ -113,7 +113,7 @@ describe.concurrent("a game with a friend, each one in another server", { timeou
     const friends = await twoFriends();
     const { ana, ben, code } = friends;
     const here = { connected: true, hasChosen: false, wantsRematch: false };
-    const [ofAna, ofBen] = [{ ...here, name: "Quiet Ana" }, { ...here, name: "Loud Ben" }];
+    const [ofAna, ofBen] = [{ ...here, name: "quetzal" }, { ...here, name: "kraken" }];
     expect(ana.room).toMatchObject({ code, state: "choosing", player: ofAna, rival: ofBen, admin: "player" });
     expect(ben.room).toMatchObject({ code, state: "choosing", player: ofBen, rival: ofAna, admin: "rival" });
 
@@ -194,7 +194,7 @@ describe.concurrent("a room refuses", { timeout: 20_000 }, () => {
     const friends = await playing();
     const { ana, code } = friends;
     const { version } = ana.game;
-    const eve = new Browser("Nosy Eve");
+    const eve = new Browser("axolotl");
     const gameId = await eve.enter(two);
 
     expect(await eve.cantJoin(two, code)).toEqual({ status: 409, code: "room_full" });
@@ -217,7 +217,7 @@ describe.concurrent("a room refuses", { timeout: 20_000 }, () => {
 });
 
 describe.concurrent("a server refuses", { timeout: 20_000 }, () => {
-  it("a link in a text or in a nickname, also without OpenAI, and nothing changes", async () => {
+  it("a link in a text, also without OpenAI, and nothing changes", async () => {
     const friends = await playing();
     const { ana, ben } = friends;
     const { version } = ana.game;
@@ -225,8 +225,6 @@ describe.concurrent("a server refuses", { timeout: 20_000 }, () => {
     const question = { action: { type: "ask", text: "Is it in example.com?" }, sendAnyway: true };
 
     expect(await send(asker.socket, "act", question)).toEqual(refused("link_not_allowed"));
-    const eve = new Browser("eve.example.com");
-    expect(await eve.cantJoin(two, await new Browser().newRoom(one))).toEqual({ status: 422, code: "offensive_nickname" });
 
     await asker.act({ type: "ask", text: "Is it very tall?" });
     await bothSee(version, friends);
@@ -238,7 +236,7 @@ describe.concurrent("a server refuses", { timeout: 20_000 }, () => {
   });
 
   it("a person who tries many codes, in all the servers together, and Redis doesn't learn their address", async () => {
-    const eve = new Browser("Nosy Eve");
+    const eve = new Browser("axolotl");
     await eve.newGame(one);
     for (let times = 0; times < 10; times++) {
       for (const server of [one, two]) {
@@ -297,7 +295,7 @@ describe.concurrent("a friend who loses the connection", { timeout: 40_000 }, ()
 
     // It was saved and announced before the end of the process, so nobody has to notice it.
     await until(() => expect(ana.game.view.other.connected).toBe(false), 3_000);
-    expect(ana.room.rival).toMatchObject({ name: "Loud Ben", connected: false });
+    expect(ana.room.rival).toMatchObject({ name: "kraken", connected: false });
     expect(ana.game.view.claimWinAt).not.toBeNull();
     expect(ben.closed).toEqual([]);
     ben.socket.disconnect();
@@ -431,16 +429,16 @@ describe.concurrent("after a game", { timeout: 40_000 }, () => {
     await ben.press("leave");
     const { length } = ben.rooms;
 
-    const eve = new Browser("New Eve");
+    const eve = new Browser("unicorn");
     await eve.join(two, code);
     await eve.open(two, code);
 
     const next = { ana, ben: eve, code };
     await until(() => expectSameGame(next));
-    expect(ana.room).toMatchObject({ state: "choosing", rival: { name: "New Eve", connected: true }, admin: "player" });
+    expect(ana.room).toMatchObject({ state: "choosing", rival: { name: "unicorn", connected: true }, admin: "player" });
     await start(next);
     const received = JSON.stringify([eve.rooms, eve.games]);
-    for (const hidden of [former, "Our little secret?", "Loud Ben"]) expect(received).not.toContain(hidden);
+    for (const hidden of [former, "Our little secret?", "kraken"]) expect(received).not.toContain(hidden);
     // And Ben receives nothing of the new one.
     expect(ben.rooms).toHaveLength(length);
     expect((await ben.me(two)).returnTo).toBeNull();
@@ -466,7 +464,7 @@ describe.concurrent("after a game", { timeout: 40_000 }, () => {
     // What SQLite wrote last is still in the second file. The last test looks at the logs.
     const saved = await Promise.all([DATABASE, `${DATABASE}-wal`].map((file) => readFile(file, "latin1")));
     for (const place of [...saved, await redisCli("HGETALL", "outbox")]) {
-      for (const hidden of ["awful", "Quiet Ana", "Loud Ben"]) expect(place).not.toContain(hidden);
+      for (const hidden of ["awful", "quetzal", "kraken"]) expect(place).not.toContain(hidden);
     }
     // It is really there.
     expect(saved.join("")).toContain(report.text);

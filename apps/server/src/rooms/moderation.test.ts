@@ -132,14 +132,3 @@ describe("a link", () => {
     expect(mayBeOffensive).not.toHaveBeenCalled();
   });
 });
-
-it("a person can have any nickname that isn't offensive and has no link, or none", async () => {
-  const { rooms, mayBeOffensive } = start();
-
-  expect(await rooms.canBeCalled("Ana")).toBe(true);
-  expect(await rooms.canBeCalled(null)).toBe(true);
-  expect(await rooms.canBeCalled("rude Ben")).toBe(false);
-  expect(await rooms.canBeCalled("ben.gg")).toBe(false);
-
-  expect(mayBeOffensive.mock.calls).toEqual([["Ana"], ["rude Ben"]]);
-});

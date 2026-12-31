@@ -137,6 +137,6 @@ describe.each(["en", "es", "pt"] as const)("the numbers of the rules in %s", (la
 
   it("warn about messages that aren't part of the game", () => {
     const message = { id: "m1", role: "rival", key: "chat.invalidMessage", params: {} } as const;
-    expect(messageText(i18n.t, message)).toBe(sentences.invalid);
+    expect(messageText(i18n.t, language, message)).toBe(sentences.invalid);
   });
 });

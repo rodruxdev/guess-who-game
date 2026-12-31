@@ -8,8 +8,8 @@ The board is a 3D scene drawn for this game. It works on desktop and phones, in 
 
 - A full game against an **AI**: questions, answers, guesses, surrender, draws and rematches. It needs a server with a [key of OpenAI](#the-server), and each person has a limit of games. You can report an answer that is wrong.
 - The same against the **simple rival**, without a limit. It follows a script and isn't an AI, so it only understands questions about looks, home, abilities and similar facts. If the AI stops in the middle of a game, the simple rival can go on.
-- A game with a **friend**, in a room with a code or a link. The chat has the language that you choose, and each step can have a limit of 1, 2 or 5 minutes. If you talk on a call, you can play without the chat and without turns. If your friend goes away, you can wait or claim the win, and after the end you can play again.
-- If a message to a friend may be offensive, you get a warning first. If you send it anyway, your friend gets an alert, and can leave and report you. The check needs the key of OpenAI too.
+- A game with a **friend**, in a room with a code or a link. Nobody writes: one of you chooses a question from a list, and the other one answers "Yes", "No" or "I don't know". Each one reads it in their language. Each step can have a limit of 1, 2 or 5 minutes. If you talk on a call, you can play without the questions and without turns. If your friend goes away, you can wait or claim the win, and after the end you can play again.
+- A friend has a nickname from a list of animals. You can leave a game and report a friend who doesn't play fair.
 - The server runs the game, so nobody can find the rival's character in the browser. An unfinished game waits there for 24 hours, and a lost connection comes back by itself.
 - Without WebGL, a flat board replaces the 3D scene. Without pictures, the cards show names.
 
@@ -60,7 +60,7 @@ The server reads these variables, and the ones to [let people sign in](#let-peop
 | `HOST` | The address where it listens | `127.0.0.1` |
 | `REDIS_URL` | Where Redis is. Give it a maximum of memory (`maxmemory`), as `compose.yaml` does: then the server stops new games [before it is full](docs/architecture.md#limits), and the open ones go on. | `redis://127.0.0.1:6379` |
 | `LOG_LEVEL` | How much it logs: `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent` | `info` |
-| `OPENAI_API_KEY` | A secret. With it, the AI can play, which costs money. OpenAI also checks if the messages between friends and their nicknames may be offensive, for free. `docker compose up` also takes it from the file `.env`. | The AI doesn't play, and nobody checks the messages |
+| `OPENAI_API_KEY` | A secret. With it, the AI can play, which costs money. OpenAI also checks if the texts between friends may be offensive, for free, but only `npm run play` can still write one. `docker compose up` also takes it from the file `.env`. | The AI doesn't play, and nobody checks the messages |
 | `AI_DAILY_USD` | How many dollars the AI can spend each day, in all the games together. After that, new games can't have it until the next day in UTC. The ones that have already started can go on until twice this amount. With `0`, the AI doesn't play. Each person also has [a limit of games](docs/architecture.md#ai-games-of-each-person). | `0.16`, about $5 per month |
 | `OPENAI_BASE_URL` | Where OpenAI is. The tests put a fake one there. | `https://api.openai.com/v1` |
 | `PROXIES` | How many proxies of ours are in front of the server, from 0 to 9. Some [limits](docs/architecture.md#limits) need the address of each person, and a proxy hides it. With a wrong number, everybody shares those limits, or anybody can avoid them. | `0` |
@@ -194,7 +194,7 @@ The summary goes to the screen, and everything else to a file in `apps/server/ev
 
 ### Read the reports
 
-`npm run reports` shows the reports of the last 30 days: the date, the reason, the language and what was reported. For a friend, that is their nickname and what they wrote. For an answer of the AI, it is the question, the answer and the character that the AI had. Without anything else, it reads the database of `npm run dev:server`. To read the real ones, put the `DATABASE_URL` and the `REPORTS_KEY` of that server in a file `.env` at the root, and remove them afterwards. The first line says which database it is reading. If no server has used that database yet, the answer is `no such table`.
+`npm run reports` shows the reports of the last 30 days: the date, the reason, the language and what was reported. For a friend, that is their nickname, and what they wrote if they used `npm run play`. For an answer of the AI, it is the question, the answer and the character that the AI had. Without anything else, it reads the database of `npm run dev:server`. To read the real ones, put the `DATABASE_URL` and the `REPORTS_KEY` of that server in a file `.env` at the root, and remove them afterwards. The first line says which database it is reading. If no server has used that database yet, the answer is `no such table`.
 
 ### See how the server works
 
@@ -237,7 +237,8 @@ If step 4 comes before the server sends anything, the alert "The server is down"
 - **Title:** `apps/web/src/app/title.ts` is the only place with the name of the game.
 - **Texts:** `apps/web/src/i18n` has one file for each language. The type check fails if a text is missing.
 - **Numbers of the rules:** `packages/core/src/game/limits.ts` has all of them, and the texts take them from there. Another number of cards also needs other grids in `apps/web/src/scene`; the type check fails until both agree.
-- **Questions between friends:** `packages/core/src/shared/questions.ts` has the ready-made ones, by topic, in the three languages. Today only the server and `npm run play` use them. A new one is one more line, with a code made from the facts of the characters.
+- **Questions between friends:** `packages/core/src/shared/questions.ts` has the ready-made ones, by topic, in the three languages. A new one is one more line, with a code made from the facts of the characters.
+- **Nicknames:** `packages/core/src/shared/nicknames.ts` has the list. Many animals are an insult in some country, so ask somebody from there before adding one.
 - **Characters:** a character set is an adapter that turns any source into one common format.
   1. Write an adapter that implements `CharacterSetAdapter`. `packages/core/src/characters/testing/inventedAdapter.ts` is a small example.
   2. Give it at least 24 characters.
@@ -253,7 +254,7 @@ If step 4 comes before the server sends anything, the alert "The server is down"
 | `packages/core/src/game` | The rules, without any interface |
 | `packages/core/src/rival` | The simple rival, which follows a script |
 | `packages/core/src/characters` | The common format and the character set |
-| `packages/core/src/shared` | What several folders use: the languages, the ready-made questions and how to compare words |
+| `packages/core/src/shared` | What several folders use: the languages, the ready-made questions, the nicknames and how to compare words |
 | `apps/web/src/session` | All that the screens know of the server: the requests, the connection and the last game that arrived |
 | `apps/web/src/i18n` | The texts in the three languages |
 | `apps/web/src/scene` | The 3D board and the flat one |

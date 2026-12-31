@@ -1,6 +1,14 @@
 import type { TFunction } from "i18next";
 import { createContext, useContext, useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { type Language, type Nickname, nicknameText } from "@whox-that/core/shared";
+
+/** The one of the screens. Each person reads everything in theirs. */
+export const useLanguage = () => useTranslation().i18n.language as Language;
+
+/** How a person of a room is called. */
+export const nameText = (t: TFunction, language: Language, nickname: Nickname | null): string =>
+  nickname === null ? t("guest") : nicknameText(nickname, language);
 
 /** The name of the friend, in a game with one. */
 export const FriendName = createContext<string | null>(null);

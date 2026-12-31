@@ -5,7 +5,7 @@ import { createRequests, type Fetch } from "./requests";
 
 const ME = { type: "guest", name: null, aiGamesLeft: 1, returnTo: { gameId: "game-1" }, signIn: [], totals: null };
 const GAME = { opponent: "simple", language: "en" } as const;
-const ROOM = { language: "pt", timerMinutes: 2, callMode: false, nickname: "Ana" } as const;
+const ROOM = { language: "pt", timerMinutes: 2, callMode: false, nickname: "koala" } as const;
 const UNREACHABLE = { ok: false, code: "unreachable" };
 
 const answering = (body: unknown, status = 200) => vi.fn<Fetch>(() => Promise.resolve(Response.json(body, { status })));
@@ -44,9 +44,9 @@ describe("each request", () => {
 
   it("joins a room with the code as a person types it", async () => {
     const fetch = answering({ roomCode: "AB2XYZ" });
-    const joined = await createRequests(fetch).joinRoom(" ab2xyz ", { nickname: "Ana" });
+    const joined = await createRequests(fetch).joinRoom(" ab2xyz ", { nickname: "koala" });
     expect(joined).toEqual({ ok: true, value: { roomCode: "AB2XYZ" } });
-    expect(sentWith(fetch)).toEqual(post("/api/rooms/AB2XYZ/join", { nickname: "Ana" }));
+    expect(sentWith(fetch)).toEqual(post("/api/rooms/AB2XYZ/join", { nickname: "koala" }));
   });
 
   it.each(["", "..", "AB2XY", "AB2XYZ/../../me"])("doesn't send the code %j, which no room can have", async (code) => {

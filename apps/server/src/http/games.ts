@@ -55,12 +55,6 @@ export function addGames(app: FastifyInstance, options: GamesOptions) {
     return (await fits(visitor.isNew ? undefined : visitor.person.id, request.ip, ...wanted)) ? visitor : null;
   }
 
-  /** What a friend sees. The name of an account is checked as a nickname, but it doesn't stop anybody. */
-  async function nameFor({ account }: Person, nickname: string | null): Promise<string | null> {
-    const name = nickname ?? account?.name ?? null;
-    return name === nickname || (await rooms.canBeCalled(name)) ? name : null;
-  }
-
   /** Null for a guest. Also when SQLite fails, because a person whom their cookie recognizes can still play. */
   async function totalsFor(account: Person["account"], request: FastifyRequest): Promise<Totals | null> {
     if (!account) return null;
@@ -155,11 +149,9 @@ export function addGames(app: FastifyInstance, options: GamesOptions) {
     if (await isFull()) return sendError(reply, "server_full");
     const visitor = await visitorIn(request, ENTERING);
     if (!visitor) return sendError(reply, "too_many_requests");
-    if (!(await rooms.canBeCalled(data.nickname))) return sendError(reply, "offensive_nickname");
-    const nickname = await nameFor(visitor.person, data.nickname);
     return enter(request, reply, visitor, async (personId) => ({
       type: "room",
-      id: await rooms.create(personId, { ...data, nickname }),
+      id: await rooms.create(personId, data),
     }));
   });
 
@@ -170,10 +162,8 @@ export function addGames(app: FastifyInstance, options: GamesOptions) {
     if (!code) return sendError(reply, "room_not_found");
     const visitor = await visitorIn(request, JOINING, ENTERING);
     if (!visitor) return sendError(reply, "too_many_requests");
-    if (!(await rooms.canBeCalled(data.nickname))) return sendError(reply, "offensive_nickname");
-    const nickname = await nameFor(visitor.person, data.nickname);
     return enter(request, reply, visitor, async (personId) => {
-      const joined = await rooms.join(personId, code, nickname);
+      const joined = await rooms.join(personId, code, data.nickname);
       if (joined.ok) return { type: "room", id: code };
       return joined.error.code === "room_full" ? "room_full" : "room_not_found";
     });

@@ -1,6 +1,6 @@
 import { type KeyboardEvent, useId } from "react";
+import { useTranslation } from "react-i18next";
 import { MAX_MESSAGE_LENGTH } from "@whox-that/core/game";
-import { useGameTexts } from "../friend";
 import { type Step, writingAt } from "../step";
 import type { ErrorKey } from "../refusals";
 import { ArrowUp } from "../ui/icons";
@@ -35,7 +35,7 @@ const PLACEHOLDERS = {
 } as const satisfies Record<Step, string>;
 
 export function Composer({ step, draft, error: refusal, isBlocked, onDraft, onSend }: Props) {
-  const t = useGameTexts();
+  const { t } = useTranslation();
   // Some keyboards on phones go past the limit of the field.
   const isTooLong = draft.trim().length > MAX_MESSAGE_LENGTH;
   const error = isTooLong ? "error.tooLong" : refusal;

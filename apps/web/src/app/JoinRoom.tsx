@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ROOM_CODE_LENGTH } from "@whox-that/core/protocol";
+import type { Nickname } from "@whox-that/core/shared";
 import { isRoomCode } from "./roomCode";
 import { RoomCodeField } from "./RoomCodeField";
 import { type RoomEntry, RoomForm } from "./RoomForm";
@@ -11,7 +12,7 @@ interface Props {
   entry: RoomEntry;
   /** From the home screen or from a link. It can be wrong. */
   code: string;
-  onJoin: (code: string, nickname: string) => void;
+  onJoin: (code: string, nickname: Nickname | null) => void;
 }
 
 export function JoinRoom({ entry, code: written, onJoin }: Props) {

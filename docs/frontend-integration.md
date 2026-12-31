@@ -8,7 +8,7 @@ Paths that start with `app/`, `session/` or `i18n/`, and `App.tsx`, are in `apps
 
 ## 1. The step that is missing
 
-Only step 8 is missing. Nobody has played yet with a key of OpenAI. The AI and its check of offensive messages were small fake ones, so both wait for [the owner](#3-what-to-check-at-the-end). The game needs the server now, so don't run `npm run deploy`: GitHub Pages only has files, and there the game couldn't start.
+Only step 8 is missing. Nobody has played yet with a key of OpenAI. The AI was a small fake one, so it waits for [the owner](#3-what-to-check-at-the-end). The game needs the server now, so don't run `npm run deploy`: GitHub Pages only has files, and there the game couldn't start.
 
 Step 8 also has the checks of [`CLAUDE.md`](../CLAUDE.md), and updates `docs/architecture.md` and the README if they say something else.
 
@@ -44,7 +44,7 @@ Everything about accounts is here, except their lines in [section 2](#2-the-erro
 | Signed in | The name, or "Your account" without one, the games against the AI that are left today, and the wins, losses and draws against each kind of rival. A game that ended with a report doesn't count. | "Sign out" |
 | Delete the account | A dialog: "This deletes your name, your email and your totals. You can't undo it." | "Keep it", "Delete my account" |
 
-In a room without a nickname, the friend sees the name of the account.
+A friend never sees the name of the account: only the nickname, or "Guest".
 
 **It is finished when** a guest starts a game, signs in in each of the three ways and goes on with it, also in another browser. The first browser then says that the game is open in another place. The totals grow when the game ends.
 
@@ -72,12 +72,12 @@ With `docker compose up --build`, a key of OpenAI, and two browsers that don't s
 **With a friend**
 
 - [ ] Create a room, send the link, join, choose, start, and play until somebody guesses. Each one sees their own side: "You" is always the one who looks.
-- [ ] A wrong code, a full room, and a nickname with a link.
+- [ ] One in Spanish and the other in Portuguese: each one reads the questions, the answers and the nicknames in their language.
+- [ ] A wrong code and a full room.
 - [ ] Close one browser while playing. The other one sees it, and can claim the win after 2 minutes. If the first one comes back before, it can't. Close the admin's browser before the start: after 2 minutes, the friend can start.
 - [ ] With a timer of 1 minute, do nothing. Change the clock of one computer by an hour: the countdown is still right.
 - [ ] A game in call mode, with a wrong guess that both see.
-- [ ] A rude message, with the real key of OpenAI: the warning, change it, send it anyway, the alert, and leaving with a report. Without a key, the server checks nothing.
-- [ ] A report after the end. `npm run reports` shows both, with the server of `npm run dev:server`.
+- [ ] Leave with a report, and a report after the end. `npm run reports` shows both, with the server of `npm run dev:server`.
 - [ ] Give up, a rematch, and a friend who leaves the final screen.
 - [ ] Open the same room in a second tab. It asks first, and with "Play here" the first tab stops. The friend notices nothing for more than a moment.
 

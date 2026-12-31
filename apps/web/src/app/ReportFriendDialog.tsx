@@ -11,8 +11,6 @@ interface Props {
   isLeaving: boolean;
   /** On a call, nobody writes anything that we could read. */
   isCall: boolean;
-  /** Already chosen. */
-  reason?: FriendReason | null;
   isBlocked: boolean;
   isLost: boolean;
   onReport: (reason: FriendReason | null) => void;
@@ -21,9 +19,9 @@ interface Props {
 
 /** Asks before it reports the friend. The reason is optional. */
 export function ReportFriendDialog(props: Props) {
-  const { isLeaving, isCall, reason: firstReason = null, isBlocked, isLost, onReport, onClose } = props;
+  const { isLeaving, isCall, isBlocked, isLost, onReport, onClose } = props;
   const t = useGameTexts();
-  const [reason, setReason] = useState(firstReason);
+  const [reason, setReason] = useState<FriendReason | null>(null);
   return (
     <Dialog
       title={t(isLeaving ? "reportFriend.leaveTitle" : "reportFriend.title")}
@@ -46,7 +44,6 @@ export function ReportFriendDialog(props: Props) {
       <Choices<FriendReason | null>
         label={t("reportFriend.reason")}
         options={[
-          { value: "offensive", text: t("reportFriend.offensive") },
           { value: "unfair", text: t("reportFriend.unfair") },
           { value: null, text: t("reportFriend.noReason") },
         ]}

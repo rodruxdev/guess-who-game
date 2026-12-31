@@ -1,7 +1,7 @@
 import type { Character, CharacterSetAdapter } from "@whox-that/core/characters";
 import type { PlayerAction } from "@whox-that/core/game";
 import type { newGameSchema, ToServer } from "@whox-that/core/protocol";
-import type { Language } from "@whox-that/core/shared";
+import type { Language, Nickname } from "@whox-that/core/shared";
 import type { z } from "zod";
 import { createCardMoves } from "./cardMoves";
 import {
@@ -22,7 +22,7 @@ export type Opponent = z.input<typeof newGameSchema>["opponent"];
 export type NewRoom = Parameters<Requests["newRoom"]>[0];
 
 /** Why a person reports their friend. */
-export type FriendReason = "offensive" | "unfair";
+export type FriendReason = "unfair";
 
 const NO_AI = ["no_ai_games_left", "ai_budget_spent", "not_available"] as const;
 /** Why a new game can't have the AI. */
@@ -191,7 +191,7 @@ export function createGameSession({ adapter, random = Math.random, fetch, io, on
     newRoom: (room: NewRoom): Promise<boolean> => enter(() => requests.newRoom(room)),
 
     /** With the code as the person typed it. */
-    joinRoom: (code: string, nickname: string): Promise<boolean> =>
+    joinRoom: (code: string, nickname: Nickname | null): Promise<boolean> =>
       enter(() => requests.joinRoom(code, { nickname })),
 
     /** Goes back to what `me` says. */
@@ -210,11 +210,8 @@ export function createGameSession({ adapter, random = Math.random, fetch, io, on
 
     // The next ones never fail: they give a code.
 
-    /** With `sendAnyway`, only after `may_be_offensive`: the friend gets the text with a mark. */
-    act: (action: PlayerAction, sendAnyway = false): Promise<SendReply> =>
-      action.type === "setCard" && canSend()
-        ? moveCard(action)
-        : send("act", sendAnyway ? { action, sendAnyway } : { action }),
+    act: (action: PlayerAction): Promise<SendReply> =>
+      action.type === "setCard" && canSend() ? moveCard(action) : send("act", { action }),
 
     /** When the AI has stopped: asks it again, or goes on with the simple rival until the end. */
     chooseRival: (choice: "simple" | "tryAgain"): Promise<SendReply> => send("rivalChoice", { choice }),

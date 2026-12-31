@@ -18,14 +18,14 @@ function collectErrors(context: BrowserContext, errors: string[]): void {
 
 interface Fixtures {
   pageErrors: string[];
-  /** Another person, who shares nothing with the one of `page`. */
+  /** Another person, who shares nothing with the one of `page` and has the browser in Spanish. */
   friendPage: Page;
 }
 
 /** Any other error, in any tab, fails the test, even if the game goes on. */
 export const test = base.extend<Fixtures>({
-  friendPage: async ({ browser, contextOptions, viewport, baseURL, locale, pageErrors }, run) => {
-    const context = await browser.newContext({ ...contextOptions, viewport, baseURL, locale });
+  friendPage: async ({ browser, contextOptions, viewport, baseURL, pageErrors }, run) => {
+    const context = await browser.newContext({ ...contextOptions, viewport, baseURL, locale: "es-MX" });
     collectErrors(context, pageErrors);
     await run(await context.newPage());
     await context.close();

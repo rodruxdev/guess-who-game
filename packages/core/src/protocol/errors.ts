@@ -10,8 +10,6 @@ export const ERROR_CODES = [
   "room_not_found",
   /** The room already has two people. */
   "room_full",
-  /** The nickname may be offensive or has a link, so the person has to type another one. */
-  "offensive_nickname",
   /**
    * This person has no AI games left: an account until tomorrow, and a guest until they sign in. Also when their
    * network has used all of today. The simple rival has no limit.
@@ -52,7 +50,6 @@ export const HTTP_STATUS = {
   game_not_found: 404,
   room_not_found: 404,
   room_full: 409,
-  offensive_nickname: 422,
   no_ai_games_left: 429,
   ai_budget_spent: 503,
   not_available: 409,

@@ -1,9 +1,9 @@
 import { z } from "zod";
-import { idSchema, nameSchema, roomCodeSchema, roomSettingsSchema, sentAtSchema } from "./fields";
+import { idSchema, nicknameSchema, roomCodeSchema, roomSettingsSchema, sentAtSchema } from "./fields";
 import { countSchema, sideSchema } from "./view";
 
 const personSchema = z.strictObject({
-  name: nameSchema,
+  name: nicknameSchema,
   connected: z.boolean(),
   /** Their character, never which one. */
   hasChosen: z.boolean(),

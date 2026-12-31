@@ -144,7 +144,7 @@ export const roomMessage = (changes: Partial<RoomMessage> = {}): RoomMessage => 
   state: "choosing",
   gameId: "game-1",
   player: PERSON,
-  rival: { ...PERSON, name: "Ana" },
+  rival: { ...PERSON, name: "koala" },
   admin: "player",
   adminChangeAt: null,
   closesAt: null,

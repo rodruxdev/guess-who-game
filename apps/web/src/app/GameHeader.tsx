@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next";
 import type { Character } from "@whox-that/core/characters";
 import { type GameView, RESUME_HOURS } from "@whox-that/core/game";
 import type { GameMessage } from "@whox-that/core/protocol";
@@ -11,6 +12,15 @@ const TURNS = {
   player: { text: "game.yourTurn", colors: "border-blue bg-blue text-white" },
   rival: { text: "game.rivalTurn", colors: "border-orange bg-paper text-ink" },
 } as const;
+
+/** What to do now. After the answer of a friend it is there too, because the chat of a small screen may be closed. */
+function stepText(t: TFunction, { history }: GameView, step: Step): string {
+  const last = history.at(-1);
+  if (step === "lower" && last?.type === "ready" && last.answer) {
+    return t("step.lowerAfter", { answer: t(`action.${last.answer}`) });
+  }
+  return t(`step.${step}`, { hours: RESUME_HOURS });
+}
 
 interface BoardHeaderProps {
   view: GameView;
@@ -47,7 +57,7 @@ export function BoardHeader({ view, step, timeOver, isCovered }: BoardHeaderProp
         )}
         {/* A long name between the buttons and the clock would leave no board. A screen reader still says it all. */}
         <span className={timeOver ? "sr-only" : `text-[15px] ${isFriend ? "land:line-clamp-3" : ""}`}>
-          {t(`step.${step}`, { hours: RESUME_HOURS })}
+          {stepText(t, view, step)}
         </span>
       </p>
       <div className="flex flex-none flex-col items-end gap-0.5">
@@ -82,7 +92,7 @@ export function ChatHeader({ view, step, mine, isShown, onClose }: ChatHeaderPro
           <b className="block text-2xl leading-tight font-semibold uppercase small:text-base land:flex-none">
             {t(text)}
           </b>
-          <span className="small:text-[15px]">{t(`step.${step}`, { hours: RESUME_HOURS })}</span>
+          <span className="small:text-[15px]">{stepText(t, view, step)}</span>
         </p>
       </div>
       {mine && <OwnCharacter character={mine} />}

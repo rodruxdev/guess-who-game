@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 
 export interface Account {
   readonly id: string;
-  /** Null if they have none, or if it can't be a nickname. Nobody has checked if it is offensive. */
+  /** Null if they have none. Only for themselves: a friend sees their nickname. */
   readonly name: string | null;
 }
 

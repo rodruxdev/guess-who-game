@@ -46,17 +46,17 @@ it("tells what happens in a room before the start, and shows the cards once", ()
     "You are the admin, who starts the game.",
     waiting,
   ]);
-  expect(entered).toEqual(["Ana is in the room, but isn't connected."]);
+  expect(entered).toEqual(["Koala is in the room, but isn't connected."]);
   // The title, 8 rows of 3 cards, how many are up, and what to do.
   expect(dealt).toHaveLength(11);
   expect(dealt[1]).toMatch(/^ 1 {3}Mira Vale +2 {3}Bram Oldfield +3 {3}ExtraA$/);
   expect(dealt.at(-1)).toBe("Choose your character with /choose and the number of its card.");
   expect(others).toEqual([
     [],
-    ["Your character is Mira Vale (card 1).", "Ana has to choose a character."],
-    ["Ana is connected.", "Ana has chosen a character.", "Both have chosen. Start with /start."],
+    ["Your character is Mira Vale (card 1).", "Koala has to choose a character."],
+    ["Koala is connected.", "Koala has chosen a character.", "Both have chosen. Start with /start."],
     [],
-    ["Ana has left the room.", waiting],
+    ["Koala has left the room.", waiting],
   ]);
 });
 
@@ -81,12 +81,12 @@ it("tells each step of a turn once, with the time that is left", () => {
 
   expect(start.slice(-2)).toEqual(["Turn 1: yours.", "Write a question, or use /guess. Time left: 2:00."]);
   expect(steps).toEqual([
-    ['You asked: "Tall?"', "Ana has to answer. Time left: 1:30."],
-    ['Ana answered: "Yes"', "Use /accept if the answer is good, or /better to ask for a better one. Time left: 2:00."],
+    ['You asked: "Tall?"', "Koala has to answer. Time left: 1:30."],
+    ['Koala answered: "Yes"', "Use /accept if the answer is good, or /better to ask for a better one. Time left: 2:00."],
     ["Lower cards with /lower, and end your turn with /end. Time left: 2:00."],
     ["You lowered ExtraA (card 3)."],
-    ["Turn 2: Ana's.", "Ana has to ask. Time left: 2:00."],
-    ["Ana lowered 1 card, and has 23 up."],
+    ["Turn 2: Koala's.", "Koala has to ask. Time left: 2:00."],
+    ["Koala lowered 1 card, and has 23 up."],
   ]);
 });
 
@@ -101,9 +101,9 @@ it("tells the ready-made questions and their answers in words", () => {
   ];
 
   expect(tell(GAME, gameOf(first), gameOf(asked, { version: 2, messages: chat }))[1]).toEqual([
-    'Ana asked: "Does your character have a beard or a mustache?"',
+    'Koala asked: "Does your character have a beard or a mustache?"',
     'You answered: "No"',
-    'Ana answered: "Yes"',
+    'Koala answered: "Yes"',
     "Answer with /yes, /no or /dontknow.",
   ]);
 });
@@ -115,11 +115,11 @@ it("tells when a friend stops playing, and when the win can be claimed", () => {
   const away = play(started(), ["rival", { type: "disconnect" }]);
 
   expect(tell(GAME, before, { ...before, version: 2, sentAt: 5, view: missed })[1]).toEqual([
-    "The time of Ana is over.",
-    "Ana doesn't play. You can win now with /claim.",
+    "The time of Koala is over.",
+    "Koala doesn't play. You can win now with /claim.",
   ]);
   expect(tell(GAME, before, gameOf(away, { version: 2, sentAt: 30_000 }))[1]).toEqual([
-    "If Ana doesn't come back, you can win with /claim in 1:30.",
+    "If Koala doesn't come back, you can win with /claim in 1:30.",
   ]);
 });
 
@@ -143,8 +143,8 @@ it("tells the cards of the simple rival, who won and both characters", () => {
 });
 
 it.each([
-  ["rival", "surrender", "The game has ended. Ana won! You gave up."],
-  ["player", "claimed", "The game has ended. You won! Ana stopped playing."],
+  ["rival", "surrender", "The game has ended. Koala won! You gave up."],
+  ["player", "claimed", "The game has ended. You won! Koala stopped playing."],
   ["none", "abandoned", "The game has ended, and nobody won. You didn't finish it."],
 ] as const)("tells why the game ended: %s, %s", (winner, reason, line) => {
   const ended: ChatMessage = { id: "m1", role: "system", key: "event.ended", params: { winner, reason } };
@@ -153,8 +153,8 @@ it.each([
 });
 
 it.each([
-  ["rival", "Ana reported you and left the game. We're sorry that it ended this way."],
-  ["player", "You reported Ana."],
+  ["rival", "Koala reported you and left the game. We're sorry that it ended this way."],
+  ["player", "You reported Koala."],
 ] as const)("tells who reported: %s", (side, why) => {
   const params = { winner: "none", reason: "reported" } as const;
   const ended: ChatMessage = { id: "m1", role: "system", key: "event.ended", params };

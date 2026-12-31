@@ -46,7 +46,7 @@ describe("leaving", () => {
     expect(await rooms.leave(BEN, code)).toEqual(OK);
 
     expect((await gameSeen(rooms, BEN, code)).summary?.result).toEqual({ winner: "rival", reason: "surrender" });
-    expect((await seen(rooms, ANA, code)).room).toMatchObject({ state: "ended", rival: { name: "Ben", connected: true } });
+    expect((await seen(rooms, ANA, code)).room).toMatchObject({ state: "ended", rival: { name: "lynx", connected: true } });
     expect(await rooms.openRoomOf(BEN)).toBe(code);
 
     expect(await rooms.leave(BEN, code)).toEqual(OK);
@@ -66,7 +66,7 @@ describe("leaving", () => {
     await enter(rooms, EVE, code);
 
     const { room, game } = await seen(rooms, EVE, code);
-    expect(room).toMatchObject({ state: "waiting", gameId: null, player: { name: "Eve" }, rival: null, admin: "player" });
+    expect(room).toMatchObject({ state: "waiting", gameId: null, player: { name: "panda" }, rival: null, admin: "player" });
     expect(game).toBeNull();
   });
 });
@@ -94,9 +94,9 @@ describe("another person who joins after the end", () => {
       expect(game?.id).not.toBe(former);
       expect(game).toMatchObject({ messages: [], summary: null, view: { history: [], own: { secret: null } } });
     }
-    expect(eve.room).toMatchObject({ rival: { name: "Ben" }, admin: "rival" });
+    expect(eve.room).toMatchObject({ rival: { name: "lynx" }, admin: "rival" });
     const text = JSON.stringify(eve);
-    for (const hidden of [former, "Our little secret?", "Ana"]) expect(text).not.toContain(hidden);
+    for (const hidden of [former, "Our little secret?", "koala"]) expect(text).not.toContain(hidden);
   });
 });
 

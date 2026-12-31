@@ -278,8 +278,7 @@ describe("GitHub", () => {
   it.each([
     ["Ana", "Ana"],
     [" José ", "José"],
-    ["a".repeat(21), null],
-    ["Ana\u202e", null],
+    [" ", null],
   ])("gives the name %j, and the account has %j", async (name, expected) => {
     stubGitHub({ name });
     const { accounts, signInWith } = await newAccounts({ github: APP });

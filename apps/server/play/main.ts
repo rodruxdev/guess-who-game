@@ -16,6 +16,7 @@ import {
   roomPlaceSchema,
   toBrowserSchemas,
 } from "@whox-that/core/protocol";
+import { NICKNAMES } from "@whox-that/core/shared";
 import { io, type Socket } from "socket.io-client";
 import type { z } from "zod";
 import { type Message, read } from "./commands";
@@ -135,7 +136,10 @@ async function newGame(opponent: "ai" | "simple", previous: GameMessage | null):
   return request(gamePlaceSchema, "/api/games", { opponent, language, previousGameId: previous?.id });
 }
 
-const askNickname = () => ask("Your nickname, or Enter for none: ");
+async function askNickname() {
+  const typed = await choose("Your nickname", ["none", ...NICKNAMES]);
+  return typed === "none" ? null : typed;
+}
 
 async function newRoom(): Promise<Place | null> {
   const language = await askLanguage();

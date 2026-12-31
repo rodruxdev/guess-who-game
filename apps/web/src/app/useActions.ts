@@ -72,7 +72,7 @@ export function useActions(session: GameSession, situation: Situation) {
   }
 
   return {
-    act: (action: PlayerAction, sendAnyway?: boolean) => follow(() => session.act(action, sendAnyway), action.type),
+    act: (action: PlayerAction) => follow(() => session.act(action), action.type),
     chooseRival: (choice: "simple" | "tryAgain") => follow(() => session.chooseRival(choice)),
     start: () => follow(session.start),
     rematch: () => follow(session.rematch),

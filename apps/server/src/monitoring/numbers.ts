@@ -85,7 +85,7 @@ export function createNumbers(meter: Meter) {
   // service, operation
   const callSeconds = seconds("whox.call.duration", "How long those calls take");
   // result ("fine", "flagged" or "not_checked")
-  const texts = counter("whox.texts", "Texts and nicknames, and what OpenAI says of them");
+  const texts = counter("whox.texts", "Texts between friends, and what OpenAI says of them");
   // ai_job, model, result
   const aiCalls = counter("whox.ai.calls", "Calls to the AI that plays");
   // ai_job, model, kind

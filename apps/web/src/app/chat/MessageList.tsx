@@ -1,7 +1,6 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
-import { useGameTexts } from "../friend";
-import { Button } from "../ui/Button";
-import { Alert, FallingTile } from "../ui/icons";
+import { useGameTexts, useLanguage } from "../friend";
+import { FallingTile } from "../ui/icons";
 import { type ChatLine, markText, messageText } from "./messageText";
 
 interface Props {
@@ -12,17 +11,17 @@ interface Props {
   isTyping: boolean;
   /** What goes next to a message. */
   noteFor?: (messageId: string) => ReactNode;
-  /** For the alert under a message of the friend. */
-  onReport?: () => void;
 }
 
 const NEAR_THE_END_PX = 48;
 
-export function MessageList({ label, intro, messages, isTyping, noteFor, onReport }: Props) {
+export function MessageList({ label, intro, messages, isTyping, noteFor }: Props) {
   const t = useGameTexts();
+  const language = useLanguage();
   const list = useRef<HTMLDivElement>(null);
   /** Someone reading older messages is not moved. */
   const followsEnd = useRef(true);
+  const height = useRef(0);
 
   const toEnd = () => {
     if (followsEnd.current && list.current) list.current.scrollTop = list.current.scrollHeight;
@@ -31,7 +30,10 @@ export function MessageList({ label, intro, messages, isTyping, noteFor, onRepor
   useEffect(() => {
     if (!list.current || typeof ResizeObserver === "undefined") return;
     // The on-screen keyboard and longer controls make the list shorter.
-    const observer = new ResizeObserver(toEnd);
+    const observer = new ResizeObserver(() => {
+      height.current = list.current?.clientHeight ?? 0;
+      toEnd();
+    });
     observer.observe(list.current);
     return () => observer.disconnect();
   }, []);
@@ -44,6 +46,8 @@ export function MessageList({ label, intro, messages, isTyping, noteFor, onRepor
       aria-live="polite"
       tabIndex={0}
       onScroll={({ currentTarget: { scrollHeight, scrollTop, clientHeight } }) => {
+        // With another height, the browser moved it and not the person, such as after turning the phone.
+        if (clientHeight !== height.current) return;
         followsEnd.current = scrollHeight - scrollTop - clientHeight < NEAR_THE_END_PX;
       }}
       className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-5 pt-3 pb-2 -outline-offset-3 small:px-4"
@@ -55,7 +59,7 @@ export function MessageList({ label, intro, messages, isTyping, noteFor, onRepor
           if (role === "system") {
             return (
               <p key={message.id} className="mt-3 self-center px-4 text-center text-sm text-muted">
-                {messageText(t, message)}
+                {messageText(t, language, message)}
               </p>
             );
           }
@@ -65,10 +69,9 @@ export function MessageList({ label, intro, messages, isTyping, noteFor, onRepor
               isMine={role === "player"}
               isFirst={messages[index - 1]?.role !== role}
               isLast={messages[index + 1]?.role !== role && !(isTyping && !messages[index + 1])}
-              text={messageText(t, message)}
+              text={messageText(t, language, message)}
               mark={markText(t, message)}
               note={noteFor?.(message.id)}
-              onReport={onReport}
             />
           );
         })}
@@ -104,13 +107,12 @@ interface BubbleProps {
   isFirst: boolean;
   isLast: boolean;
   text: string;
-  /** Under the text, and read with it. On the side of the friend, it is an alert. */
+  /** Under the text, and read with it. */
   mark: string | null;
   note: ReactNode;
-  onReport: (() => void) | undefined;
 }
 
-function Bubble({ isMine, isFirst, isLast, text, mark, note, onReport }: BubbleProps) {
+function Bubble({ isMine, isFirst, isLast, text, mark, note }: BubbleProps) {
   const t = useGameTexts();
   const gap = isFirst ? "mt-3" : "mt-[3px]";
   return (
@@ -125,20 +127,7 @@ function Bubble({ isMine, isFirst, isLast, text, mark, note, onReport }: BubbleP
       >
         <span className="sr-only">{t(isMine ? "game.you" : "game.rival")}: </span>
         <span>{text}</span>
-        {mark && isMine && <span className="mt-1 block border-t border-white/50 pt-1 text-sm">{mark}</span>}
-        {mark && !isMine && (
-          <span className="mt-1.5 flex gap-2 border-t border-edge pt-1.5 text-sm">
-            <Alert className="size-5 flex-none text-error" />
-            <span>
-              {mark}
-              <span aria-live="off" className="block">
-                <Button look="quiet" className="-ml-1" onClick={onReport}>
-                  {t("reportFriend.leave")}
-                </Button>
-              </span>
-            </span>
-          </span>
-        )}
+        {mark && <span className="mt-1 block border-t border-white/50 pt-1 text-sm">{mark}</span>}
       </div>
       {/* A screen reader finds it, but doesn't read it with each new message. */}
       {note && (

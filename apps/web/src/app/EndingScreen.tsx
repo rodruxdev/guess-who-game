@@ -9,8 +9,9 @@ import {
   UNKNOWN_DRAW,
 } from "@whox-that/core/game";
 import type { GameMessage } from "@whox-that/core/protocol";
+import { questionText } from "@whox-that/core/shared";
 import { answersToReport, type RivalAnswer } from "./answers";
-import { useGameTexts } from "./friend";
+import { useGameTexts, useLanguage } from "./friend";
 import type { ErrorKey } from "./refusals";
 import { ReportButton } from "./ReportButton";
 import { ReportDialog } from "./ReportDialog";
@@ -171,6 +172,7 @@ interface EntryProps {
 
 function Entry({ entry, nameOf, noteFor }: EntryProps) {
   const t = useGameTexts();
+  const language = useLanguage();
   const isMine = entry.side === "player";
   const frame = `border-t border-line py-3 wrap-anywhere`;
   if (entry.type === "guess") {
@@ -185,12 +187,20 @@ function Entry({ entry, nameOf, noteFor }: EntryProps) {
       </li>
     );
   }
-  // The screens don't have the ready-made questions yet.
-  if (entry.type === "ready") return null;
+  const asker = <span className="block text-[15px] text-muted">{t(isMine ? "end.youAsked" : "end.rivalAsked")}</span>;
+  if (entry.type === "ready") {
+    return (
+      <li className={frame}>
+        {asker}
+        <span className="block font-semibold">{questionText(entry.question, language)}</span>
+        {entry.answer === null ? t("end.unanswered") : `${t("end.answer")}: ${t(`action.${entry.answer}`)}`}
+      </li>
+    );
+  }
   const { outcome } = entry;
   return (
     <li className={`${frame} ${entry.markedAsNotMatching ? "border-l-4 border-l-error pl-3" : ""}`}>
-      <span className="block text-[15px] text-muted">{t(isMine ? "end.youAsked" : "end.rivalAsked")}</span>
+      {asker}
       <span className="block font-semibold">{entry.text}</span>
       {entry.answers.map((answer, index) => (
         <span key={index} className="flex items-center justify-between gap-3">

@@ -13,16 +13,15 @@ const ERRORS: Record<Exclude<ErrorCode, "rejected"> | RequestFailure, ErrorKey |
   game_not_found: null,
   room_not_found: "error.noRoom",
   room_full: "error.roomFull",
-  offensive_nickname: "error.nickname",
   no_ai_games_left: "error.notPossible",
   ai_budget_spent: "error.notPossible",
   not_available: "error.notPossible",
   too_many_requests: "error.tooManyTries",
   server_full: "error.full",
   server_error: "error.server",
-  // Its dialog says it.
-  may_be_offensive: null,
-  link_not_allowed: "error.link",
+  // Only about a text for a friend, and this page has none.
+  may_be_offensive: "error.notPossible",
+  link_not_allowed: "error.notPossible",
   too_many_messages: "error.tooFast",
   // The connection says it to the server again.
   not_watching: null,
