@@ -33,6 +33,8 @@ Open the address that the last one prints. It ends in `/guess-who-game/`. The na
 
 ### Everything with Docker
 
+[Try everything on your computer](docs/try-it.md) is a guide with each step, also for the AI and the emails, and with a list of what to try.
+
 ```sh
 docker compose up --build
 ```
