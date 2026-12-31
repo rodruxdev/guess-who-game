@@ -1,6 +1,6 @@
 # Architecture
 
-How the game is built and which patterns it uses. The game is only a frontend, with a scripted rival. The [server](#server) exists, but it doesn't run games yet.
+How the game is built and which patterns it uses. The web app plays alone in the browser, against a scripted rival. The [server](#server) can already run the same games, but the web app doesn't use it yet.
 
 ## The main idea
 
@@ -15,7 +15,7 @@ One repository with three private npm packages. `npm ci` links them to each othe
 |---|---|
 | `packages/core` | The rules, the characters, the rival and the messages between the browser and the server. It works without a browser, so a server can use it too. |
 | `apps/web` | The web app: screens, board, texts and session, with its browser tests |
-| `apps/server` | The server. It only answers `/health` for now. |
+| `apps/server` | The server. It runs games against the scripted rival, and saves them in Redis. |
 
 The apps import the core by its name, such as `@whox-that/core/game`, and never import each other. The list `exports` in `packages/core/package.json` has everything that others can import.
 
@@ -66,7 +66,7 @@ In `packages/core/src`:
 | `game` | Rules: turns, answers, guesses, endings. Plain TypeScript; its only package is zod. | `applyAction.ts` |
 | `characters` | One common character format, the draw of 24, and the adapter for the current API. | `character.ts`, `adapter.ts` |
 | `rival` | What any opponent must do (`Rival`), and the scripted one. | `rival.ts` |
-| `protocol` | Every message between the browser and the server. Nothing uses it yet. | `sockets.ts`, `http.ts` |
+| `protocol` | Every message between the browser and the server. Only the server uses it for now. | `sockets.ts`, `http.ts` |
 | `shared` | What several folders use: the list of languages and how to compare words. | `index.ts` |
 
 In `apps/web/src`:
@@ -86,7 +86,9 @@ There are no circular imports. `scene` doesn't import any other folder, and `gam
 - The core imports from an app, or an app imports the other one.
 - An app imports the core with a path instead of its name.
 - The core or `session` uses the browser. The only exception is where the session saves the game.
-- A folder of the server that isn't `data` imports `redis`, or a file that isn't `main.ts` or `config.ts` uses `process.env`.
+- In the server, a folder that isn't `data` imports `redis`, or one that isn't `sockets` imports `socket.io`.
+- `games` of the server imports something that isn't the core or part of Node.
+- In the server, a file that isn't `main.ts` or `config.ts` uses `process.env`.
 
 `scene` has four groups. Each one imports only from the ones after it:
 
@@ -136,25 +138,92 @@ Every change follows the same path: **action, rules, new state, new snapshot, ne
 
 ## Server
 
-`apps/server` is a Node process with Fastify. In `apps/server/src`:
+`apps/server` is a Node process with Fastify and Socket.IO. It runs complete games against the scripted rival, with the rules of the core. The web app doesn't use it yet.
 
-| Place | What it does |
-|---|---|
-| `main.ts` | Puts the pieces together and listens. It is the only file that picks the real ones. |
-| `config.ts` | Checks the variables of the environment. If one is wrong, the server doesn't start and says its name, never its value. |
-| `stop.ts` | Closes everything in order when the server must stop |
-| `http` | Creates the Fastify app from what it receives: `/health` and the logs |
-| `data` | The connection with Redis. The only folder that knows it. |
+Two ideas help to read the rest:
 
-**Build.** Vite puts the server and the parts of the core that it uses in one file, `dist/main.js`, because Node can't run the source files of the core. The npm packages stay outside that file.
+- **Redis** is a small database that lives in memory. The games in progress are there and not inside the server, so a server can stop and another one goes on with its games. That is how a game survives an update.
+- **A socket** is a connection that stays open, so the server can send a message when nobody asked for it. Socket.IO adds what a plain one doesn't have: it connects again by itself, and it can reply to a message.
 
-**`GET /health`** answers 200 when Redis works. If not, it answers 503 with the name of the part that fails. It waits 1 second at most, also when Redis hangs. The server can start before Redis, and connects again by itself. It also checks the connection every 5 seconds, because Redis can disappear without closing it.
+In `apps/server/src`:
 
-**Stopping.** After SIGTERM or Ctrl+C, the server takes no new requests and cuts the connections that haven't sent a complete one. It gives the others 5 seconds to get their answer, and Redis 1 second to close. Then it exits with 0. It exits with 1 only if something fails or takes more than 10 seconds.
+| Place | What it does | Start reading at |
+|---|---|---|
+| `games` | Runs a game: loads it, applies the rules, saves it and plays the rival's turn. It receives everything else: where the games are, the rival, the clock and the random numbers. | `games.ts` |
+| `data` | Everything about Redis. The only folder that knows it. | `gameStore.ts` |
+| `sockets` | Socket.IO: who is connected here, and which game they watch | `sockets.ts` |
+| `http` | The Fastify app: its routes, the format of the errors and the logs | `app.ts` |
+| `players` | Says who is asking. For now, everyone is a guest. | `guests.ts` |
+| `main.ts` | Puts the pieces together and listens. It is the only file that picks the real ones. | |
+| `config.ts` | Checks the variables of the environment. If one is wrong, the server doesn't start and says its name, never its value. | |
+| `stop.ts` | Closes everything in order when the server must stop | |
 
-**Logs** are JSON lines in the standard output, one for each request: method, route, status and time. The route is the pattern, such as `/api/rooms/:code`, because the code of a room is private. An error only shows its type, its code and where it happened. Its text could repeat what a person wrote. `/health` has a line only when it fails.
+### A question, with two servers
 
-**Images.** The one of the server has Node, `dist/main.js` and the packages it needs. It has no shell and no npm, and runs without administrator rights. `apps/web/Dockerfile` serves the built web app with nginx. `compose.yaml` starts both with Redis. The three containers can't write on their disk or get more permissions.
+Any number of servers can share one Redis. Here you ask in server A, lose the connection and come back in server B.
+
+```mermaid
+sequenceDiagram
+  actor You
+  participant A as server A
+  participant Redis
+  participant B as server B
+
+  You->>A: act (ask, "Do they have a beard?")
+  A->>Redis: load the game
+  Redis-->>A: version 7
+  Note over A: the rules accept the question
+  A->>Redis: save version 8, only if 7 is still the last one
+  A-->>You: accepted
+  Redis-->>A: this game changed
+  Redis-->>B: this game changed
+  A-->>You: game: version 8, the rival is typing
+  Note over A: the rival thinks
+  You--xA: the connection drops
+  You->>B: connect again, and watch
+  B->>Redis: load the game
+  B-->>You: game: version 8, complete
+  A->>Redis: save version 9, with the answer
+  Redis-->>A: this game changed
+  Redis-->>B: this game changed
+  B-->>You: game: version 9
+```
+
+**Saving.** Each game is one text in Redis, with a version that grows by one. Each save says which version it started from. If another change came first, the server loads the game again and repeats the action, 5 times at most. The check, the save, the changes in the pending work and the announcement are one script, and Redis does nothing else in the middle of a script. So there is never a half-saved game.
+
+**Announcements.** After each save, Redis tells every server the id of the game. Each one loads it and sends the complete view to its own connections that watch it. It is a few KB, and whoever comes back after losing the connection receives the same message. Redis doesn't repeat an announcement, so a server that loses Redis sends everything again when it comes back.
+
+**The rival's turn.** The server that saves your action also starts the rival. What you write waits with the game until the rival says if it is a valid message, as in the browser. You can move cards meanwhile. The rival's reply is applied to the newest version of the game, and only if the game still waits for that reply. If the rival fails, the server asks it again after 1 second and after 3 more. Then it leaves the game as it was, and tries again when you act or watch.
+
+**Pending work** is one list in Redis: what to do, in which game and when. It has the rival's turns and the end of the 24 hours. Every second, each server takes what is due, and nobody else gets that work for 25 seconds. The rival has 20 seconds at most, so this is enough. If the server dies, another one takes the work afterwards. When two servers do the same work anyway, the check of the version drops the second result.
+
+**The end of a game.** Each person has one unfinished game. Starting another one ends it as a loss, and so do 24 hours without an action. Redis deletes a game 10 minutes after those 24 hours, so who is still there can see the end. If the server can't read a saved game because its format changed (`GAME_FORMAT` in `games/game.ts`), it deletes it, and the person gets `game_not_found`.
+
+**Who is asking.** The first game gives the browser a cookie with a long random secret. The rest of the server and Redis only have a hash of it, which can't be turned back into the secret. Browsers don't send this cookie for a page of another site, but they do for another port or subdomain of the same one. So the server also refuses a `POST` or a socket that comes from another address. The web app and the server must share the same one.
+
+**One connection for each person.** A new connection is announced to every server. The one that has the old connection sends it `closed` and cuts it.
+
+**Messages and errors.** A schema of `protocol` checks each thing that arrives, and 16 KB is the maximum. An error is only a code, also for an unknown address, broken JSON or a failure inside the server. The parts that don't exist yet, such as the AI, answer `not_available`.
+
+**Pictures.** The server asks for the links of all the characters when it starts, and keeps them in memory. No game waits for them: a card without a link shows the name. If some didn't arrive, it tries again 10 minutes later, at the next new game.
+
+### Running it
+
+**Build.** Vite puts the server and the parts of the core that it uses in `dist`, because Node can't run the source files of the core. `dist/main.js` has the code, and the list of characters is in a file next to it. The npm packages stay outside.
+
+**`GET /health`** answers 200 when Redis works. If not, it answers 503 with the name of the part that fails. It waits 1 second at most, also when Redis hangs. The server uses two connections with Redis, because one that listens to announcements can't do anything else, and `/health` checks both. The server can start before Redis, and connects again by itself. It also checks the connections every 5 seconds, because Redis can disappear without closing them.
+
+**Stopping.** After SIGTERM or Ctrl+C, the server does this in order:
+
+1. It takes no more pending work, stops its rivals and gives their turns back to the list, so another server takes them in a second. At the same time it cuts the sockets. The browsers connect again by themselves. This takes 1 second at most.
+2. It takes no new requests and cuts the connections that haven't sent a complete one. The others have 5 seconds to get their answer.
+3. It closes Redis, in 1 second at most, and exits with 0.
+
+It exits with 1 only if something fails or takes more than 10 seconds.
+
+**Logs** are JSON lines in the standard output, one for each request: method, route, status and time. The route is the pattern, such as `/api/rooms/:code`, because the code of a room is private. An error only shows its type, its code and where it happened. Its text could repeat what a person wrote. `/health` has a line only when it fails. When Redis doesn't answer, there is one line for each new reason.
+
+**Images.** The one of the server has Node, `dist` and the packages it needs. It has no shell and no npm, and runs without administrator rights. `apps/web/Dockerfile` serves the built web app with nginx. `compose.yaml` starts both with Redis. The three containers can't write on their disk or get more permissions.
 
 ## AI rival
 
@@ -202,7 +271,7 @@ The rules, the saved game, the rival and the texts all take the limits of the ga
 The game is always in one phase: choosing, asking, answering, reviewing, lowering or ended. Call mode has no turns, so a single phase, calling, replaces the four in the middle. An AI game starts by itself once both sides have chosen. A game between people waits for the action `start`. `applyAction` receives the state and an action, and returns either a new state or a rejection. It is like a `useReducer`, but outside React, so it can be tested without a screen.
 
 **View projection** (`game/view.ts`).
-The full state includes both hidden characters. Nobody receives it. `viewFor(state, side)` builds what one side may see, field by field. Tests search the views for leaks. In a game between people, the second person is `rival` in the state but `player` on their own screen, so `game/sides.ts` turns their view and their summary around. The saved game is the exception: it stays in the browser with the whole state, so a curious player could find the character there.
+The full state includes both hidden characters. Nobody receives it. `viewFor(state, side)` builds what one side may see, field by field. Tests search the views for leaks. In a game between people, the second person is `rival` in the state but `player` on their own screen, so `game/sides.ts` turns their view and their summary around. The saved game of the web app is the exception: it stays in the browser with the whole state, so a curious player could find the character there. The server keeps the state for itself.
 
 **Ports and adapters** (`characters/adapter.ts`, `rival/rival.ts`).
 The game depends on an interface, not on a specific API or AI. A series of characters is a `CharacterSetAdapter`, and an opponent is a `Rival`. The app has one of each.
@@ -214,8 +283,8 @@ The session keeps the state outside React and exposes `subscribe` and `getSnapsh
 Data from outside is checked before use: the API, the rival's replies, the saved game and what the player sends. Player actions are checked inside the rules (`applyPlayerAction`).
 
 **One description of every message** (`protocol`).
-The browser and the server will talk in two ways. With HTTP, the browser asks for something and gets one reply. A socket is a connection that stays open, so the server can also send a message when nobody asked, such as when the rival moves a card.
-Each message has a zod schema, and its TypeScript type comes from it, so both sides use the same one. A message with an unknown field is refused. So is a game that shows the rival's character before the end. The server will check everything it receives, and its tests will check everything it sends.
+There are two ways to talk. With HTTP, the browser asks for something and gets one reply. With a socket, the server can also send a message when nobody asked, such as when the rival moves a card.
+Each message has a zod schema, and its TypeScript type comes from it, so both sides use the same one. A message with an unknown field is refused. So is a game that shows the rival's character before the end. The server checks everything it receives, and its tests check everything it sends.
 
 **Safe failures** (`session/types.ts`).
 Every failure becomes a short code, such as `rival_timeout`. The code goes to one reporter in `App.tsx`, and never includes names, messages or the hidden character. If the rival takes more than 20 seconds, the player gets a retry button. If the app crashes, they get a page with a reload button.
@@ -224,7 +293,7 @@ Every failure becomes a short code, such as `rival_timeout`. The code goes to on
 All tabs share one saved game, so only one can play. The browser gives a lock to one tab (Web Locks), and the others show a message with a "Play here" button. When a tab loses the lock, its session closes and the game stays saved. When the playing tab closes, a waiting one goes on. Without https, browsers don't offer locks, and then every tab can play.
 
 **Dependency injection.**
-Time, randomness, storage and the rival are passed in. Tests can replay the same game with a fixed seed. `App.tsx` is the only place that picks the real pieces.
+Time, randomness, storage and the rival are passed in. Tests can replay the same game with a fixed seed. Only `App.tsx`, and `main.ts` in the server, pick the real pieces.
 
 **Declarative shell, imperative core** (`scene`).
 `BoardScene` is a normal React component with props. Inside, a class (`engine/stage.ts`) moves the cards directly, because updating React on every frame would be too slow.
@@ -242,6 +311,8 @@ The 3D code loads after the first screen. Without WebGL, the same props go to a 
 | `apps/web/src/session` | How a game runs, is saved and is resumed. They also run in Node. |
 | `apps/web/src` | The texts and the calculations of the board, in a simulated browser. |
 | `apps/web/src/app/*.test.tsx` | The screens and dialogs, with the flat board. |
-| `apps/server/src` | The variables, `/health`, the logs and stopping, without Redis. |
-| `apps/server/test` | The built server as a real process, with a real Redis that stops, hangs and returns. |
+| `apps/server/src` | How the server runs a game, with a store in memory and a clock that the test moves. Also the routes, the cookie, the logs and stopping. Without Redis or network. |
+| `apps/server/test/store.test.ts` | What is saved in a real Redis, and two servers that change the same game. |
+| `apps/server/test/games.test.ts` | Complete games against built servers as real processes, with real sockets. Servers stop or die in the rival's turn, connections drop, and Redis goes away. Everything that arrives is checked with the schemas and searched for the rival's character. |
+| `apps/server/test/server.test.ts` | How the process starts and ends, and a Redis that stops, hangs and returns. |
 | `apps/web/e2e` | Three tests in a real browser, with the built game, the 3D board and the real rival: a turn with the mouse, a phone with reload and a second tab, and a whole game with the keyboard. They also check accessibility. |

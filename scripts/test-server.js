@@ -60,7 +60,7 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
 const steps = [
   ["npm", "run", "build", "--workspace=@whox-that/server"],
   ["docker", "compose", "up", "--detach", "--wait", "redis"],
-  ["npx", "vitest", "run", "--root", "apps/server", "--dir", "apps/server/test", ...process.argv.slice(2)],
+  ["npx", "vitest", "run", "--root", "apps/server", "--dir", "apps/server/test", "--no-file-parallelism", ...process.argv.slice(2)],
 ];
 let code = 0;
 for (const step of steps) {

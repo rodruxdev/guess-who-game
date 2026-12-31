@@ -1,7 +1,13 @@
+import { randomInt } from "node:crypto";
+import { createAvatarAdapter } from "@whox-that/core/characters";
+import { createScriptedRival } from "@whox-that/core/rival";
 import { readConfig } from "./config";
 import { createRedis } from "./data";
-import { createApp } from "./http";
-import { createStop } from "./stop";
+import { createGames } from "./games";
+import { addGames, createApp } from "./http";
+import { createGuests } from "./players";
+import { createSockets } from "./sockets";
+import { atMost, createStop } from "./stop";
 
 function fail(message: string): never {
   console.error(message);
@@ -16,15 +22,45 @@ function configOrExit() {
   }
 }
 
+const RANDOM_VALUES = 2 ** 32;
+
 const config = configOrExit();
 const redis = createRedis(config.redisUrl);
 const app = createApp({ logLevel: config.logLevel, parts: { redis: redis.ping } });
+const players = createGuests();
+const games = createGames({
+  store: redis.gameStore(app.log),
+  rival: createScriptedRival(),
+  adapter: createAvatarAdapter(),
+  now: Date.now,
+  // With Math.random, a player could work out the rival's character from the order of the cards.
+  random: () => randomInt(RANDOM_VALUES) / RANDOM_VALUES,
+  log: app.log,
+});
+addGames(app, { games, players });
+const sockets = createSockets({
+  server: app.server,
+  games,
+  players,
+  announcements: redis.announcements,
+  log: app.log,
+});
 
-const stop = createStop([() => app.close(), redis.close], app.log, (code) => process.exit(code));
+const stop = createStop(
+  [
+    // Before the app, which cuts the sockets when it closes.
+    atMost(1_000, () => Promise.all([games.stop(), sockets.close()])),
+    () => app.close(),
+    atMost(1_000, redis.close),
+  ],
+  app.log,
+  (code) => process.exit(code),
+);
 process.on("SIGTERM", stop);
 process.on("SIGINT", stop);
 
 redis.connect(app.log);
+games.run();
 try {
   await app.listen({ host: config.host, port: config.port });
 } catch (error) {
