@@ -14,12 +14,15 @@ export interface Person {
 }
 
 const SECRET_BYTES = 32;
-/** The cookie "guest", only with a value that `randomBytes` could give: 32 bytes are 43 characters. */
-const GUEST = /(?:^|;) *guest=([\w-]{43}) *(?:;|$)/;
 /** In seconds: 30 days. Each new game starts it again. */
 const MAX_AGE = 30 * 24 * 60 * 60;
 
-const secretIn = (cookies = "") => GUEST.exec(cookies)?.[1];
+/** With "__Host-", the browser refuses this cookie from another subdomain. It only accepts that name with https. */
+const nameOf = (isHttps: boolean) => (isHttps ? "__Host-guest" : "guest");
+
+/** Only a value that `randomBytes` could give: 32 bytes are 43 characters. */
+const secretIn = (cookies = "", isHttps: boolean) =>
+  new RegExp(`(?:^|;) *${nameOf(isHttps)}=([\\w-]{43}) *(?:;|$)`).exec(cookies)?.[1];
 
 /** The rest of the server and Redis only have this, so nobody can enter with what they see there. */
 const personWith = (secret: string): Person => ({
@@ -28,14 +31,14 @@ const personWith = (secret: string): Person => ({
 });
 
 /** The guest of a `Cookie` header: whoever has the secret of the cookie is that person. Null without one. */
-export function guestIn(cookies: string | undefined): Person | null {
-  const secret = secretIn(cookies);
+export function guestIn(cookies: string | undefined, isHttps: boolean): Person | null {
+  const secret = secretIn(cookies, isHttps);
   return secret === undefined ? null : personWith(secret);
 }
 
 /** The same guest, or a new one, with the `Set-Cookie` that makes the browser remember them. */
 export function enterAsGuest(cookies: string | undefined, isHttps: boolean): { person: Person; setCookie: string } {
-  const secret = secretIn(cookies) ?? randomBytes(SECRET_BYTES).toString("base64url");
-  const setCookie = `guest=${secret}; Max-Age=${MAX_AGE}; Path=/; HttpOnly; SameSite=Lax${isHttps ? "; Secure" : ""}`;
-  return { person: personWith(secret), setCookie };
+  const secret = secretIn(cookies, isHttps) ?? randomBytes(SECRET_BYTES).toString("base64url");
+  const attributes = `Max-Age=${MAX_AGE}; Path=/; HttpOnly; SameSite=Lax${isHttps ? "; Secure" : ""}`;
+  return { person: personWith(secret), setCookie: `${nameOf(isHttps)}=${secret}; ${attributes}` };
 }

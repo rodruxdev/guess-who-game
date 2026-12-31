@@ -474,6 +474,14 @@ The hash never has a colon, so nobody can make the id of an account from a guest
 
 Browsers don't send these cookies for a page of another site, but they do for another port or subdomain of the same one. So the server also refuses a `POST` or a socket that comes from another address. The web app and the server must share the same one.
 
+**The names of the cookies** protect them too. A page of another subdomain could write a cookie for this one, and then the person would play as somebody else. A browser refuses that if the name starts in a special way, and it only accepts these names with https. So the server chooses them once, with [`PUBLIC_URL`](#signing-in), and never looks for the other name:
+
+| Cookie | With `https` | With `http`, on a computer |
+|---|---|---|
+| The guest | `__Host-guest`: only this address can write it | `guest` |
+| [`asked`](#a-guest-who-signs-in) | `__Secure-asked`: only a page with https can write it. The other one needs the path `/`, and this cookie is only for `/api/auth`. | `asked` |
+| The ones of Better Auth | It adds `__Secure-` by itself, with the path `/` and without a domain | `better-auth.…` |
+
 ### Signing in
 
 There are three ways, and each one exists only if the server has [its variables](../README.md#let-people-sign-in): Google, GitHub and a link by email. There are no passwords. Without any of them, everyone is a guest. [Better Auth](https://better-auth.com), a library, does this work, and `players/accounts.ts` is the only file that uses it.

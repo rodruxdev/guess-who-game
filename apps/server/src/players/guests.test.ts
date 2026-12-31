@@ -6,11 +6,17 @@ import { enterAsGuest, guestIn } from "./index";
 const cookieOf = (setCookie: string) => setCookie.split(";", 1)[0]!;
 const secretOf = (setCookie: string) => cookieOf(setCookie).split("=")[1]!;
 
-describe("a guest", () => {
-  it("is recognized later by the cookie, with an id that doesn't have the secret and isn't the one of an account", () => {
-    const { person, setCookie } = enterAsGuest(undefined, false);
+describe.each([
+  ["with https", true, "__Host-guest"],
+  ["with http, on this computer", false, "guest"],
+])("a guest %s", (_how, isHttps, NAME) => {
+  const enter = (cookies?: string) => enterAsGuest(cookies, isHttps);
+  const find = (cookies?: string) => guestIn(cookies, isHttps);
 
-    expect(guestIn(`theme=dark; ${cookieOf(setCookie)}`)).toEqual(person);
+  it("is recognized later by the cookie, with an id that doesn't have the secret and isn't the one of an account", () => {
+    const { person, setCookie } = enter();
+
+    expect(find(`theme=dark; ${cookieOf(setCookie)}`)).toEqual(person);
     expect(secretOf(setCookie).length).toBeGreaterThanOrEqual(22);
     expect(person.id).not.toContain(secretOf(setCookie));
     expect(person).toEqual({ id: expect.stringMatching(/^[\w-]{43}$/) as string, account: null });
@@ -18,58 +24,69 @@ describe("a guest", () => {
   });
 
   it("stays the same person when they enter again, and is another one in another browser", () => {
-    const first = enterAsGuest(undefined, false);
+    const first = enter();
 
-    expect(enterAsGuest(cookieOf(first.setCookie), false).person).toEqual(first.person);
-    expect(cookieOf(enterAsGuest(cookieOf(first.setCookie), false).setCookie)).toBe(cookieOf(first.setCookie));
-    expect(enterAsGuest(undefined, false).person).not.toEqual(first.person);
+    expect(enter(cookieOf(first.setCookie)).person).toEqual(first.person);
+    expect(cookieOf(enter(cookieOf(first.setCookie)).setCookie)).toBe(cookieOf(first.setCookie));
+    expect(enter().person).not.toEqual(first.person);
   });
 
   it("has a cookie that scripts and other sites can't use, and that needs https if the page has it", () => {
-    const attributes = (isHttps: boolean) =>
-      enterAsGuest(undefined, isHttps).setCookie.split("; ").slice(1).filter((part) => !part.startsWith("Max-Age="));
+    const [cookie, ...attributes] = enter().setCookie.split("; ");
 
-    expect(attributes(false).sort()).toEqual(["HttpOnly", "Path=/", "SameSite=Lax"]);
-    expect(attributes(true).sort()).toEqual(["HttpOnly", "Path=/", "SameSite=Lax", "Secure"]);
+    expect(cookie).toMatch(new RegExp(`^${NAME}=[\\w-]{43}$`));
+    // Without a `Domain`, and with this path, the browser accepts the name that starts with "__Host-".
+    const always = ["Max-Age=2592000", "Path=/", "HttpOnly", "SameSite=Lax"];
+    expect(attributes).toEqual(isHttps ? [...always, "Secure"] : always);
+  });
+
+  it("isn't recognized by the name of the other way, which another page could have written", () => {
+    const other = isHttps ? "guest" : "__Host-guest";
+    const written = `${other}=${"b".repeat(43)}`;
+    const { person, setCookie } = enter();
+
+    expect(find(written)).toBeNull();
+    expect(find(`${written}; ${cookieOf(setCookie)}`)).toEqual(person);
+    expect(cookieOf(enter(written).setCookie)).not.toContain("b".repeat(43));
   });
 
   it.each([
     ["among others", (cookie: string) => `theme=dark; ${cookie}; lang=es`],
     ["without spaces", (cookie: string) => `theme=dark;${cookie};lang=es`],
     ["with more spaces", (cookie: string) => `  theme=dark ;  ${cookie}  ; lang=es`],
-    ["next to a name that only ends the same", (cookie: string) => `not-guest=${"b".repeat(43)}; ${cookie}`],
-    ["after one that isn't valid", (cookie: string) => `guest=short; ${cookie}`],
+    ["next to a name that only ends the same", (cookie: string) => `not-${NAME}=${"b".repeat(43)}; ${cookie}`],
+    ["after one that isn't valid", (cookie: string) => `${NAME}=short; ${cookie}`],
   ])("is found %s", (_where, header) => {
-    const { person, setCookie } = enterAsGuest(undefined, false);
+    const { person, setCookie } = enter();
 
-    expect(guestIn(header(cookieOf(setCookie)))).toEqual(person);
+    expect(find(header(cookieOf(setCookie)))).toEqual(person);
   });
 
   it("is the first one if the cookie is repeated", () => {
-    const [first, second] = [enterAsGuest(undefined, false), enterAsGuest(undefined, false)];
+    const [first, second] = [enter(), enter()];
 
     const header = [first, second].map(({ setCookie }) => cookieOf(setCookie)).join("; ");
 
-    expect(guestIn(header)).toEqual(first.person);
+    expect(find(header)).toEqual(first.person);
   });
 
   const valid = "a".repeat(43);
   it.each([
     undefined,
     "",
-    "guest",
-    "guest=",
-    "guest=account:1",
-    `guest=${valid.slice(1)}`,
-    `guest=${valid}a`,
-    `guest=${valid.slice(1)}!`,
-    `guest="${valid}"`,
-    `guest=${valid} b`,
-    `not-guest=${valid}`,
-    `not guest=${valid}`,
-    `Guest=${valid}`,
-    `other=guest=${valid}`,
+    NAME,
+    `${NAME}=`,
+    `${NAME}=account:1`,
+    `${NAME}=${valid.slice(1)}`,
+    `${NAME}=${valid}a`,
+    `${NAME}=${valid.slice(1)}!`,
+    `${NAME}="${valid}"`,
+    `${NAME}=${valid} b`,
+    `not-${NAME}=${valid}`,
+    `not ${NAME}=${valid}`,
+    `${NAME.replace("guest", "Guest")}=${valid}`,
+    `other=${NAME}=${valid}`,
   ])("is nobody with the cookies %j", (cookies) => {
-    expect(guestIn(cookies)).toBeNull();
+    expect(find(cookies)).toBeNull();
   });
 });

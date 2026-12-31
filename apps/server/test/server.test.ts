@@ -142,6 +142,19 @@ describe("the server", { timeout: 60_000 }, () => {
     await healthBecomes(started, FINE);
   });
 
+  it.each([
+    ["https", "https://localhost:3000", /^__Host-guest=[^;]+; .*; Path=\/; .*; Secure$/],
+    ["http", "http://localhost:3000", /^guest=(?!.*Secure)/],
+  ])("remembers a guest with the safest cookie of an address with %s", async (_how, PUBLIC_URL, cookie) => {
+    const { address } = await startedServer({ PUBLIC_URL });
+    const newGame = { opponent: "simple", language: "en" };
+    const headers = { "content-type": "application/json" };
+
+    const response = await fetch(`${address}/api/games`, { method: "POST", headers, body: JSON.stringify(newGame) });
+
+    expect(response.headers.get("set-cookie")).toMatch(cookie);
+  });
+
   it("ends with 1 and names a wrong variable", async () => {
     const { output, exitCode } = await startServer({ PORT: "secret" });
 

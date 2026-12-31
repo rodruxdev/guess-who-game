@@ -94,7 +94,7 @@ Without these variables, everyone plays as a guest. Each way to sign in needs it
 
 | Variable | What it is |
 |---|---|
-| `PUBLIC_URL` | The address of the web app in the browser, without a path, such as `https://game.example`. With `docker compose up` it is already `http://localhost:8080`. For `npm run dev`, write `http://localhost:5173`. Always open the game with this address: with `127.0.0.1` instead of `localhost`, signing in fails. |
+| `PUBLIC_URL` | The address of the web app in the browser, without a path, such as `https://game.example`. With `docker compose up` it is already `http://localhost:8080`. For `npm run dev`, write `http://localhost:5173`. Always open the game with this address: with `127.0.0.1` instead of `localhost`, signing in fails. On the internet, write it also if nobody can sign in: with `https`, [the cookies](docs/architecture.md#who-is-asking) are safer. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | From Google. The second one is a secret. |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | From GitHub. The second one is a secret. |
 | `EMAIL_URL` | A secret: the email server with its user and password, such as `smtps://user:password@smtp.example`. Write `@` as `%40` inside the user or the password, and other symbols in the same way. |

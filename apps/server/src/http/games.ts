@@ -27,10 +27,6 @@ interface GamesOptions {
   readonly now: () => number;
 }
 
-/** The hosting receives the https connection, and tells it with this header. */
-const isHttps = ({ protocol, headers }: FastifyRequest) =>
-  protocol === "https" || headers["x-forwarded-proto"] === "https";
-
 /** One header for each cookie. */
 function setCookies(reply: FastifyReply, { setCookies }: Visitor): void {
   for (const setCookie of setCookies) reply.header("set-cookie", setCookie);
@@ -51,7 +47,7 @@ export function addGames(app: FastifyInstance, options: GamesOptions) {
    * is only in the limits of their network.
    */
   async function visitorIn(request: FastifyRequest, ...wanted: Limit[]): Promise<Visitor<Person> | null> {
-    const visitor = await players.enter(request.headers.cookie, isHttps(request));
+    const visitor = await players.enter(request.headers.cookie);
     return (await fits(visitor.isNew ? undefined : visitor.person.id, request.ip, ...wanted)) ? visitor : null;
   }
 

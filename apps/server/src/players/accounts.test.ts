@@ -9,8 +9,8 @@ const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 const APP = { clientId: "id", clientSecret: "SECRET-APP" };
 
-const newGuest = () => {
-  const { person, setCookie } = enterAsGuest(undefined, true);
+const newGuest = (isHttps = true) => {
+  const { person, setCookie } = enterAsGuest(undefined, isHttps);
   return { id: person.id, cookie: setCookie.split(";", 1)[0]! };
 };
 const reasonOf = ({ headers }: Response) => new URL(headers.get("location")!, PUBLIC_URL).searchParams.get("error");
@@ -32,7 +32,10 @@ describe("a link by email", () => {
 
     const first = await open(link);
     expect([first.status, first.headers.get("location")]).toEqual([302, `${PUBLIC_URL}/play`]);
-    for (const setCookie of first.headers.getSetCookie()) expect(setCookie).toMatch(/^__Secure-.*HttpOnly.*Secure/);
+    for (const setCookie of first.headers.getSetCookie()) {
+      expect(setCookie).toMatch(/^__Secure-.*; Path=\/; HttpOnly; Secure; SameSite=Lax$/);
+      expect(setCookie).not.toContain("Domain");
+    }
     const { person } = await accounts.recognize(cookiesOf(first), true);
     const [row] = await rowsOf("accounts");
     const id = row?.id as string;
@@ -138,19 +141,19 @@ describe("the session of an account", () => {
   it("wins over the cookie of a guest, who is there again when it ends", async () => {
     const guest = newGuest();
     const { accounts, signIn, post } = await newAccounts();
-    const players = createPlayers(accounts);
+    const players = createPlayers(accounts, true);
     const cookies = await signIn(EMAIL, guest.cookie);
     const both = `${guest.cookie}; ${cookies}`;
     const { person } = await players.recognize(both, true);
     expect(person?.account).not.toBeNull();
-    expect(await players.enter(both, true)).toMatchObject({ person, isNew: false });
+    expect(await players.enter(both)).toMatchObject({ person, isNew: false });
 
     const answer = await post("sign-out", {}, both);
 
     expect(cookiesOf(answer)).toBe("");
     const ended = `${guest.cookie}; ${withoutCache(cookies)}`;
     expect((await players.recognize(ended, true)).person).toEqual({ id: guest.id, account: null });
-    const entered = await players.enter(ended, true);
+    const entered = await players.enter(ended);
     expect(entered).toMatchObject({ person: { id: guest.id }, isNew: false });
     // It also deletes the cookies of the session.
     expect(entered.setCookies.at(-1)).toContain(guest.cookie);
@@ -168,13 +171,13 @@ describe("the session of an account", () => {
     const emailKey = Buffer.alloc(32);
     const options = { publicUrl: PUBLIC_URL, secret, emailKey, google: null, github: null, sendLink: null, handOver: nothing };
     const log = { info: () => undefined, error: () => undefined };
-    const without = createPlayers(createAccounts({ ...options, database: missing.accounts, forgetTotals: nothing, log }));
+    const without = createPlayers(createAccounts({ ...options, database: missing.accounts, forgetTotals: nothing, log }), true);
 
     expect((await without.recognize(`${guest.cookie}; ${cookies}`, true)).person).toEqual(person);
 
     const later = `${guest.cookie}; ${withoutCache(cookies)}`;
     await expect(without.recognize(later, true)).rejects.toThrow();
-    await expect(without.enter(later, true)).rejects.toThrow();
+    await expect(without.enter(later)).rejects.toThrow();
     // A guest needs nothing of SQLite.
     expect((await without.recognize(guest.cookie, true)).person?.id).toBe(guest.id);
   });
@@ -205,8 +208,8 @@ describe("a guest who signs in", () => {
   const askedIn = ({ headers }: Response) =>
     headers
       .getSetCookie()
-      .filter((setCookie) => setCookie.startsWith("asked="))
-      .map((setCookie) => setCookie.replace(/^asked=[^;]+/, "asked=..."));
+      .filter((setCookie) => /^[^=]*asked=/.test(setCookie))
+      .map((setCookie) => setCookie.replace(/asked=[^;]+/, "asked=..."));
 
   it("is handed over to the account by the link that the same browser asked for, and nobody else is", async () => {
     const handOver = vi.fn(() => Promise.resolve());
@@ -214,15 +217,15 @@ describe("a guest who signs in", () => {
     const guest = newGuest();
     // The account has it in small letters.
     const { link, cookies, response } = await ask("Ana@Example.com", guest.cookie);
-    expect(askedIn(response)).toEqual(["asked=...; Max-Age=600; Path=/api/auth; HttpOnly; Secure; SameSite=Lax"]);
-    expect(cookies).toMatch(/^asked=[\w-]{43}$/);
+    expect(askedIn(response)).toEqual(["__Secure-asked=...; Max-Age=600; Path=/api/auth; HttpOnly; Secure; SameSite=Lax"]);
+    expect(cookies).toMatch(/^__Secure-asked=[\w-]{43}$/);
     expect(handOver).not.toHaveBeenCalled();
 
     const back = await open(link, together(guest.cookie, cookies));
 
     const { person } = await accounts.recognize(cookiesOf(back), true);
     expect(handOver.mock.calls).toEqual([[guest.id, person?.id]]);
-    expect(askedIn(back)).toEqual(["asked=; Max-Age=0; Path=/api/auth; HttpOnly; Secure; SameSite=Lax"]);
+    expect(askedIn(back)).toEqual(["__Secure-asked=; Max-Age=0; Path=/api/auth; HttpOnly; Secure; SameSite=Lax"]);
     await signIn(EMAIL);
     expect(handOver).toHaveBeenCalledOnce();
   });
@@ -235,9 +238,13 @@ describe("a guest who signs in", () => {
     const elsewhere = await askElsewhere("eve@example.com");
     const signature = "a".repeat(43);
 
-    for (const cookies of ["", own.cookies, elsewhere.cookies, `asked=${signature}`, "asked=eve@example.com", "asked=%zz"]) {
-      const { link } = await ask("eve@example.com");
-      const back = await open(link, together(newGuest().cookie, cookies));
+    const wrong = [signature, "eve@example.com", "%zz"].map((value) => `__Secure-asked=${value}`);
+    const all = ["", own.cookies, elsewhere.cookies, ...wrong].map((cookies) => () => cookies);
+    // The right value with the name that another page could write.
+    const renamed = (right: string) => right.replace("__Secure-", "");
+    for (const cookiesFrom of [...all, renamed]) {
+      const { link, cookies: right } = await ask("eve@example.com");
+      const back = await open(link, together(newGuest().cookie, cookiesFrom(right)));
 
       expect((await accounts.recognize(cookiesOf(back), true)).person?.account).not.toBeNull();
       // The cookie is still there for the link that this browser asked for.
@@ -247,10 +254,19 @@ describe("a guest who signs in", () => {
     expect(logs).toEqual([]);
   });
 
-  it("needs no https for the cookie on this computer", async () => {
-    const { response } = await (await newAccounts({ publicUrl: "http://localhost:3000" })).ask(EMAIL, "", "http://localhost:3000");
-
+  it("is also handed over with http on this computer, where no cookie needs https", async () => {
+    const publicUrl = "http://localhost:3000";
+    const handOver = vi.fn(() => Promise.resolve());
+    const { accounts, ask, open } = await newAccounts({ publicUrl, handOver });
+    const guest = newGuest(false);
+    const { link, cookies, response } = await ask(EMAIL, guest.cookie, publicUrl);
     expect(askedIn(response)).toEqual(["asked=...; Max-Age=600; Path=/api/auth; HttpOnly; SameSite=Lax"]);
+
+    const back = await open(link, together(guest.cookie, cookies));
+
+    const { person } = await accounts.recognize(cookiesOf(back), true);
+    expect(handOver.mock.calls).toEqual([[guest.id, person?.id]]);
+    for (const setCookie of back.headers.getSetCookie()) expect(setCookie).not.toMatch(/^__|Secure|Domain/);
   });
 
   it("signs in although the hand-over fails", async () => {

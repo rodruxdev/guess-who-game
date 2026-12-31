@@ -139,7 +139,7 @@ const accounts =
         log: app.log,
       })
     : null;
-const players = createPlayers(accounts);
+const players = createPlayers(accounts, publicUrl.startsWith("https:"));
 const limiting = { players, limits: redis.limits, networksKey: keyFor("networks") };
 if (accounts) addAccounts(app, { accounts, ...limiting });
 addGames(app, {
