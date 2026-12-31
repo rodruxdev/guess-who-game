@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { createAvatarAdapter } from "@whox-that/core/characters";
 import type { Reply } from "@whox-that/core/protocol";
 import { createScriptedRival } from "@whox-that/core/rival";
-import { type AiCall, createModerator, createOpenAiRival, DEFAULT_MODEL } from "./ai";
+import { type AiCall, createOpenAiRival, DEFAULT_MODEL } from "./ai";
 import { readConfig } from "./config";
 import { createArchive, createRedis } from "./data";
 import { createCards, createGames, type NewAi } from "./games";
@@ -70,20 +70,20 @@ const countLost = (type: "game" | "room") => ({
 const ifOk = (add: () => void) => (reply: Reply) => {
   if (reply.ok) add();
 };
-/** All that uses OpenAI, or null without a key. */
-const openAi = config.openAiKey === null ? null : { apiKey: config.openAiKey, baseURL: config.openAiUrl };
-if (!openAi) app.log.warn("There is no OPENAI_API_KEY: nobody checks if a message is offensive, and the AI doesn't play");
+const { openAiKey: apiKey, openAiUrl: baseURL } = config;
+if (apiKey === null) app.log.warn("There is no OPENAI_API_KEY: the AI doesn't play");
 const adapter = createAvatarAdapter();
 const { name: series } = await adapter.loadSet();
 const newAi: NewAi | null =
-  openAi &&
-  (({ reserve, onCall }) => {
-    const countedCall = (call: AiCall) => {
-      count.aiCall(call);
-      onCall(call);
-    };
-    return monitor.watch("rival", createOpenAiRival({ ...openAi, series, reserve, onCall: countedCall }));
-  });
+  apiKey === null
+    ? null
+    : ({ reserve, onCall }) => {
+        const countedCall = (call: AiCall) => {
+          count.aiCall(call);
+          onCall(call);
+        };
+        return monitor.watch("rival", createOpenAiRival({ apiKey, baseURL, series, reserve, onCall: countedCall }));
+      };
 if (newAi) count.aiStarts(DEFAULT_MODEL);
 /** In millionths of a dollar. */
 const aiDaily = Math.round(config.aiDailyUsd * 1_000_000);
@@ -109,9 +109,6 @@ const rooms = monitor.after(
     store: monitor.after(redis.roomStore(app.log), countLost("room")),
     cards,
     newCode,
-    mayBeOffensive: monitor.moderator((fetch) =>
-      openAi ? createModerator({ ...openAi, log: app.log, fetch }) : () => Promise.resolve(false),
-    ),
     aliveAmong: redis.aliveAmong,
     deliver,
     newReport: createReporter(config.reportsKey),

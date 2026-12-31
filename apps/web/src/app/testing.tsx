@@ -107,7 +107,7 @@ function createServer() {
       if (!state) return;
       const rival = { type: "person", name: room.rival?.name ?? null } as const;
       version--;
-      await this.show(state, { id: room.gameId!, sentAt: room.sentAt, rival, rivalTyping: false, ...game });
+      await this.show(state, { id: room.gameId!, sentAt: room.sentAt, language: null, rival, rivalTyping: false, ...game });
     },
 
     /** To the last message of the page. */

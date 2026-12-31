@@ -43,7 +43,7 @@ services:
       # The one of scripts/development.js. It isn't secret: a server on the internet needs its own.
       REPORTS_KEY: ${REPORTS_KEY:-bm90LXNlY3JldC1vbmx5LWZvci1kZXZlbG9wbWVudCE=}
       # Docker also looks for all the others in the file .env.
-      # Without a key, the AI doesn't play and nobody checks if a message is offensive.
+      # Without a key, the AI doesn't play.
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       AI_DAILY_USD: ${AI_DAILY_USD:-0.16}
       # The ways to sign in. Without any, everyone is a guest.

@@ -370,7 +370,7 @@ it.each([
   expect(Number(await redisCli("PTTL", `game:${id}`))).toBeGreaterThan(0);
 });
 
-const NEW_ROOM = { language: "en", timerMinutes: null, callMode: false, nickname: null } as const;
+const NEW_ROOM = { timerMinutes: null, callMode: false, nickname: null } as const;
 const ROOM_NOT_FOUND = { ok: false, error: { code: "room_not_found" } };
 
 /** Two people who have just entered a new room. */

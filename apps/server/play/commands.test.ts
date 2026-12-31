@@ -19,6 +19,7 @@ const friendAsked = play(started(), ["player", { type: "endTurn" }], ["rival", {
 const answeringReady = situationOf({ room, game: gameOf(friendAsked) });
 
 const simple = started({ mode: "ai" });
+const askingSimple = situationOf({ game: gameOf(simple) });
 const simpleAsked = play(simple, ["player", { type: "endTurn" }], ["rival", { type: "ask", text: "Tall?" }]);
 const answering = situationOf({ game: gameOf(simpleAsked) });
 const stopped = situationOf({ game: gameOf(simpleAsked, { rival: { type: "ai", hasStopped: true, isResting: false } }) });
@@ -31,19 +32,19 @@ const message = (name: "leave" | "rematch" | "start") => ({ send: [{ name, data:
 const says = (words: string | RegExp): Step => ({ say: [expect.stringMatching(words) as string] });
 
 describe("a text without a command", () => {
-  it("is a question or an answer, as the game expects", () => {
-    expect(read(" Are they tall? ", asking)).toEqual(act({ type: "ask", text: "Are they tall?" }));
+  it("is a question or an answer for the rival, as the game expects", () => {
+    expect(read(" Are they tall? ", askingSimple)).toEqual(act({ type: "ask", text: "Are they tall?" }));
     expect(read("Yes", answering)).toEqual(act({ type: "answer", text: "Yes" }));
   });
 
-  it("isn't sent at another moment, or in call mode", () => {
-    expect(read("Hello", choosing)).toEqual(says(/^You can't write a message now\. Choose your character/));
+  it("isn't sent at another moment, and never to a friend", () => {
     expect(read("Hello", over)).toEqual(says(/^You can't write a message now\. Play again/));
-    expect(read("Hello", calling)).toEqual(says(/no chat in call mode/));
+    for (const now of [choosing, asking, answeringReady, calling]) expect(read("Hello", now)).toEqual(says(/nobody writes/));
   });
 
   it("tells what the game waits for if it is empty", () => {
-    expect(read("", asking)).toEqual(says(/^Write a question/));
+    expect(read("", askingSimple)).toEqual(says(/^Write a question/));
+    expect(read("", asking)).toEqual(says(/^Ask with \/questions/));
   });
 });
 
@@ -51,7 +52,7 @@ describe("a command", () => {
   it.each<[string, Situation, Step]>([
     ["/choose 1", choosing, act({ type: "choose", character: MIRA.id })],
     ["/guess 2", asking, act({ type: "guess", character: BRAM.id })],
-    ["/better More, please", asking, act({ type: "requestBetter", text: "More, please" })],
+    ["/better More, please", askingSimple, act({ type: "requestBetter", text: "More, please" })],
     ["/dontknow", answering, act({ type: "dontKnow" })],
     ["/yes", answeringReady, act({ type: "answerReady", answer: "yes" })],
     ["/no", answeringReady, act({ type: "answerReady", answer: "no" })],
@@ -132,14 +133,6 @@ describe("a command", () => {
     expect(read("/report", against(messages.slice(0, 2)))).toEqual(says(/no answer to report/));
   });
 
-  it("sends anyway only a message that may be offensive", () => {
-    const action = { type: "ask", text: "Hey" } as const;
-    expect(read("/anyway", { ...asking, offensive: action })).toEqual({
-      send: [{ name: "act", data: { action, sendAnyway: true } }],
-    });
-    expect(read("/anyway", asking)).toEqual(says(/no such message/));
-  });
-
   it.each(["/dance", "/toString", "/"])("%s doesn't exist", (line) => {
     expect(read(line, asking)).toEqual(says(/^There is no command/));
   });
@@ -149,7 +142,7 @@ it.each<[string, Situation, string]>([
   ["choosing in a room", choosing, "/choose /lower /cards /leave /help /quit"],
   ["my turn with a friend", asking, "/questions /ask /guess /lower /end /cards /report /giveup /help /quit"],
   ["answering a friend", answeringReady, "/yes /no /dontknow /lower /cards /report /giveup /help /quit"],
-  ["my turn with the simple rival", situationOf({ game: gameOf(simple) }), "/guess /lower /end /cards /giveup /help /quit"],
+  ["my turn with the simple rival", askingSimple, "/guess /lower /end /cards /giveup /help /quit"],
   ["answering the simple rival", answering, "/dontknow /clarify /lower /cards /giveup /help /quit"],
   ["an AI that has stopped", stopped, "/dontknow /clarify /lower /cards /tryagain /simple /giveup /help /quit"],
   ["call mode", calling, "/guess /lower /cards /report /giveup /help /quit"],
@@ -161,5 +154,5 @@ it.each<[string, Situation, string]>([
 
 it("explains that a question with a name is a guess", () => {
   const rejection = { code: "guess_needs_confirmation", characters: [BRAM.id] } as const;
-  expect(explain({ code: "rejected", rejection }, asking.game)).toMatch(/names Bram Oldfield \(card 2\).* \/guess/);
+  expect(explain({ code: "rejected", rejection }, askingSimple.game)).toMatch(/names Bram Oldfield \(card 2\).* \/guess/);
 });

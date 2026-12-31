@@ -20,7 +20,6 @@ const VALID: Record<Name, object[]> = {
   watch: [{ gameId: "game-1" }, { roomCode: "AB2XYZ" }],
   act: [
     { action: ask },
-    { action: ask, sendAnyway: true },
     { action: { type: "accept" } },
     { action: { type: "askReady", question: "roles:royal+roles:ruler" } },
     { action: { type: "answerReady", answer: "no" } },
@@ -43,7 +42,6 @@ const INVALID: Record<Name, unknown[]> = {
     { action: { type: "askReady", question: "Is your character bald?" } },
     { action: { type: "answerReady", answer: "Yes, of course" } },
     { action: { type: "answerReady", answer: "dontKnow" } },
-    { action: ask, sendAnyway: false },
   ],
   start: [],
   leave: [],

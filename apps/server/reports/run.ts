@@ -31,12 +31,7 @@ function describe(report: Report, key: Buffer): string[] {
     const { character, question, answer } = content;
     return [title, `  Character: ${character}`, `  Question: ${safe(question)}`, `  Answer: ${safe(answer)}`];
   }
-  const { name, messages } = content;
-  return [
-    title,
-    `  Nickname: ${name === null ? "none" : safe(name)}`,
-    ...(messages.length > 0 ? messages.map((text) => `  > ${safe(text)}`) : ["  They wrote nothing."]),
-  ];
+  return [title, `  Nickname: ${content.name === null ? "none" : safe(content.name)}`];
 }
 
 async function run({ env, print }: ReportsOptions) {

@@ -140,7 +140,7 @@ export const roomMessage = (changes: Partial<RoomMessage> = {}): RoomMessage => 
   code: "AB2XYZ",
   version: 1,
   sentAt: 0,
-  settings: { language: "en", timerMinutes: null, callMode: false },
+  settings: { timerMinutes: null, callMode: false },
   state: "choosing",
   gameId: "game-1",
   player: PERSON,

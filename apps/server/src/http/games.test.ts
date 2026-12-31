@@ -95,7 +95,7 @@ function start({
 
 const NEW = { opponent: "simple", language: "en" };
 const NEW_AI = { ...NEW, opponent: "ai" };
-const NEW_ROOM = { language: "en", timerMinutes: null, callMode: false };
+const NEW_ROOM = { timerMinutes: null, callMode: false };
 const cookieOf = (response: { headers: Record<string, unknown> }) =>
   String(response.headers["set-cookie"]).split(";", 1)[0]!;
 const codeOf = (response: { json: () => unknown }) => roomPlaceSchema.parse(response.json()).roomCode;
@@ -227,13 +227,14 @@ describe("POST /api/rooms", () => {
     expect(response.statusCode).toBe(200);
     const [code, cookie] = [codeOf(response), cookieOf(response)];
     const { room } = (await rooms.messagesFor(idOf(cookie), code))!;
-    expect(room).toMatchObject({ player: { name: "koala" }, settings: { language: "en", timerMinutes: 2, callMode: false } });
+    expect(room).toMatchObject({ player: { name: "koala" }, settings: { timerMinutes: 2, callMode: false } });
     expect(await returnTo(cookie)).toEqual({ roomCode: code });
   });
 
   it.each<[string, InjectOptions["payload"]]>([
     ["nothing", undefined],
     ["an unknown field", { ...NEW_ROOM, SECRET: "SECRET" }],
+    ["a language", { ...NEW_ROOM, language: "en" }],
     ["a call with a timer", { ...NEW_ROOM, callMode: true, timerMinutes: 1 }],
     ["a nickname that isn't in the list", { ...NEW_ROOM, nickname: "SECRET" }],
   ])("refuses %s", async (_what, payload) => {
@@ -374,7 +375,7 @@ describe("a person who enters another place", () => {
     const { rooms, create, join, idOf, returnTo } = start();
     const created = await create(NEW_ROOM);
     const [code, cookie] = [codeOf(created), cookieOf(created)];
-    const other = await rooms.create(idOf(cookie), { language: "en", timerMinutes: null, callMode: false, nickname: null });
+    const other = await rooms.create(idOf(cookie), { ...NEW_ROOM, nickname: null });
     expect(await returnTo(cookie)).toEqual({ roomCode: other });
 
     await join(code, { cookie });

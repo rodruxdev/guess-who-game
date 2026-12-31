@@ -42,19 +42,8 @@ interface Move {
 
 type Verdict = Rejection | null;
 
-/** Taking one of these steps shows the player is there. */
-const STEPS: readonly Action["type"][] = [
-  "ask",
-  "guess",
-  "answer",
-  "askReady",
-  "answerReady",
-  "dontKnow",
-  "requestBetter",
-  "askToClarify",
-  "accept",
-  "endTurn",
-];
+/** Between two people, taking one of these steps shows that they are there. Nobody misses a turn against the AI. */
+const STEPS: readonly Action["type"][] = ["guess", "askReady", "answerReady", "dontKnow", "endTurn"];
 
 const isBlank = (text: string): boolean => text.trim() === "";
 
@@ -121,6 +110,8 @@ function mismatch({ issues: [issue] }: z.ZodError): Rejection {
 }
 
 function perform(move: Move, action: Action): Verdict {
+  // Nothing that a person writes can reach another one, whatever the action is.
+  if (move.state.mode === "human" && "text" in action) return reject("ai_games_only");
   switch (action.type) {
     case "choose":
       return choose(move, action.character);
@@ -214,7 +205,6 @@ function answer(move: Move, text: string): Verdict {
   const { state, side, events } = move;
   const rejection = outOfTurn(move, "answering");
   if (rejection) return rejection;
-  if (openReady(state)) return reject("wrong_phase");
   if (isBlank(text)) return reject("empty_message");
   // Only the answerer's own name is blocked: "she is Aang's friend" is a fair answer.
   if (mentions(text, namesOf(state, state.sides[side].secret))) return reject("names_secret");
@@ -366,20 +356,10 @@ function tick(move: Move): Verdict {
   const late = sideToAct(state);
   if (late === null || state.deadline === null || now < state.deadline) return reject("not_due");
   events.push({ type: "timedOut", side: late, phase: state.phase });
-  // Only not asking or not answering is a missed turn. Not reviewing or not
-  // lowering cards has a harmless default: accept the answer, end the turn.
-  if (state.phase === "asking") {
-    state.sides[late].missedTurns += 1;
-    passTurn(move);
-  } else if (state.phase === "answering") {
-    state.sides[late].missedTurns += 1;
-    if (openQuestion(state)?.answers.length) acceptAnswer(move);
-    else {
-      // The asker shouldn't lose the turn because the other side is away.
-      if (!openReady(state)) closeQuestion(state, "unanswered");
-      enter(move, "asking");
-    }
-  } else if (state.phase === "reviewing") acceptAnswer(move);
+  // Not lowering cards is harmless, so it isn't a missed turn.
+  if (state.phase !== "lowering") state.sides[late].missedTurns += 1;
+  // The asker shouldn't lose the turn because the other side is away.
+  if (state.phase === "answering") enter(move, "asking");
   else passTurn(move);
   return null;
 }

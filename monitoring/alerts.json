@@ -151,7 +151,7 @@
           "uid": "whox-openai",
           "title": "OpenAI fails",
           "annotations": {
-            "summary": "In the last 15 minutes, more than half of the calls to OpenAI have failed. Is there money left, and is the key right? Meanwhile, nobody checks if a message is offensive."
+            "summary": "In the last 15 minutes, more than half of the calls to OpenAI have failed. Is there money left, and is the key right?"
           },
           "for": "0s",
           "noDataState": "OK",

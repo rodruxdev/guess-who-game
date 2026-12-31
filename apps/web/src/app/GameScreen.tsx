@@ -160,7 +160,7 @@ export function GameScreen(props: Props) {
 
   const actions = actionsOf(step, {
     t,
-    tChat: i18n.getFixedT(game.language),
+    tChat: i18n.getFixedT(game.language ?? language),
     view,
     characters,
     onAct: (action) => void act(action),

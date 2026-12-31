@@ -99,7 +99,7 @@ describe("choosing", () => {
       deadline: null,
       other: { hasChosen: true },
     });
-    game.rejects("player", { type: "ask", text: "Tall?" }, "wrong_phase");
+    game.rejects("player", { type: "askReady", question: "kind:human" }, "wrong_phase");
     game.rejects("player", choose("id-06"), "already_chosen");
 
     game.do("rival", start);
@@ -118,7 +118,7 @@ describe("choosing", () => {
       .rejects("player", { type: "choose", character: "nobody" }, "unknown_character")
       .do("player", { type: "choose", character: "id-04" })
       .rejects("player", { type: "choose", character: "id-05" }, "already_chosen")
-      .rejects("player", { type: "ask", text: "Tall?" }, "wrong_phase")
+      .rejects("player", { type: "askReady", question: "kind:human" }, "wrong_phase")
       .rejects("player", { type: "guess", character: "id-05" }, "wrong_phase");
     started().rejects("player", { type: "choose", character: "id-05" }, "wrong_phase");
   });

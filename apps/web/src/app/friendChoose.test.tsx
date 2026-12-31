@@ -66,11 +66,9 @@ describe("choosing with a friend", () => {
     ["a timer", { timerMinutes: 5, callMode: false }, "Time for each step: 5 minutes"],
     ["a call", { timerMinutes: null, callMode: true }, "You talk on a call. No chat, turns or timer."],
   ] as const)("shows the settings to who has joined, before and after choosing: %s", async (_, settings, text) => {
-    const more = { settings: { language: "pt", ...settings } } as const;
-    const { server } = await openRoom(room("rival", {}, {}, more), NOBODY);
+    const { server } = await openRoom(room("rival", {}, {}, { settings }), NOBODY);
     expect(screen.getByRole("main")).toHaveTextContent(text);
-    expect(screen.getByRole("main")).not.toHaveTextContent(/language|Português/i);
-    await server.showRoom(room("rival", CHOSEN, {}, more), ONLY_ME);
+    await server.showRoom(room("rival", CHOSEN, {}, { settings }), ONLY_ME);
     expect(screen.getByRole("main")).toHaveTextContent(text);
   });
 

@@ -25,7 +25,7 @@ describe("asking for a clearer question", () => {
   });
 
   it("is capped at 2 per turn, then only an answer or I don't know is left", () => {
-    const game = started().do("player", ask).do("rival", clarify);
+    const game = started({ mode: "ai" }).do("player", ask).do("rival", clarify);
     game.do("player", ask).do("rival", { type: "askToClarify" }).do("player", ask);
     expect(viewFor(game.state, "rival").clarificationsLeft).toBe(0);
     game.rejects("rival", clarify, "clarify_not_available");
@@ -38,7 +38,7 @@ describe("asking for a clearer question", () => {
   });
 
   it("is only for the answering side, before its first answer", () => {
-    const game = started()
+    const game = started({ mode: "ai" })
       .rejects("rival", clarify, "wrong_phase")
       .do("player", ask)
       .rejects("player", clarify, "not_your_turn")
@@ -49,7 +49,7 @@ describe("asking for a clearer question", () => {
   });
 
   it("blocks the answerer's own name", () => {
-    started()
+    started({ mode: "ai" })
       .do("player", ask)
       .rejects("rival", { type: "askToClarify", text: "About Katara?" }, "names_secret");
   });

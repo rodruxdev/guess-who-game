@@ -230,7 +230,7 @@ describe("a game", () => {
 });
 
 describe("a friend room", () => {
-  const SETTINGS = { language: "pt", timerMinutes: null, callMode: false, nickname: "koala" } as const;
+  const SETTINGS = { timerMinutes: null, callMode: false, nickname: "koala" } as const;
 
   /** In a room where the friend is too, and the server has accepted it. */
   async function inRoom() {

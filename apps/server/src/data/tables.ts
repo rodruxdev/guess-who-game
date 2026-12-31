@@ -19,7 +19,7 @@ export const finishedGames = sqliteTable("finished_games", {
   endedAt: integer("ended_at").notNull(),
   rival: text("rival").$type<FinishedGame["rival"]>().notNull(),
   callMode: integer("call_mode", { mode: "boolean" }).notNull(),
-  language: text("language").$type<FinishedGame["language"]>().notNull(),
+  language: text("language").$type<NonNullable<FinishedGame["language"]>>(),
   winner: text("winner").$type<NonNullable<FinishedGame["winner"]>>(),
   reason: text("reason").$type<FinishedGame["reason"]>().notNull(),
   turns: integer("turns").notNull(),

@@ -19,15 +19,14 @@ import {
 
 afterEach(() => vi.unstubAllGlobals());
 
-const settings = { language: "en", timerMinutes: null } as const;
 const WITH_CHAT = [
   "with chat",
-  { state: "playing", settings: { ...settings, callMode: false } } satisfies Partial<RoomMessage>,
+  { state: "playing", settings: { timerMinutes: null, callMode: false } } satisfies Partial<RoomMessage>,
   friendStarted(),
 ] as const;
 const ON_A_CALL = [
   "on a call",
-  { state: "playing", settings: { ...settings, callMode: true } } satisfies Partial<RoomMessage>,
+  { state: "playing", settings: { timerMinutes: null, callMode: true } } satisfies Partial<RoomMessage>,
   friendStarted({ callMode: true }),
 ] as const;
 const BOTH = [WITH_CHAT, ON_A_CALL];

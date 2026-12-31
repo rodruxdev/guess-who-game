@@ -17,13 +17,13 @@ export function sideToAct({ phase, turn }: GameState): Side | null {
   return phase === "answering" ? otherSide(turn) : turn;
 }
 
-/** The written question being answered or reviewed, if any. */
+/** The question being answered or reviewed against the AI, if any. */
 export function openQuestion({ history }: GameState): QuestionEntry | null {
   const last = history.at(-1);
   return last?.type === "question" && last.outcome === "open" ? last : null;
 }
 
-/** The ready-made question being answered, if any. */
+/** The ready-made question being answered between two people, if any. */
 export function openReady({ phase, history }: GameState): ReadyEntry | null {
   const last = history.at(-1);
   return phase === "answering" && last?.type === "ready" ? last : null;

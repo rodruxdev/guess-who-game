@@ -80,7 +80,7 @@ it.each([
   const at = (phase: string, result: object | null) =>
     ({ id: "1", state: { phase, result, callMode: false, turnNumber: 9 } }) as unknown as Match;
   const people = { player: "account:ana", rival: "guest" };
-  const about = { rival: "friend", language: "en", endedAt: 1, people } as const;
+  const about = { rival: "friend", language: null, endedAt: 1, people } as const;
 
   const [entry] = finishedGame(at("asking", null), at("ended", { winner: null, reason }), about);
 

@@ -1,4 +1,5 @@
 import type { IncomingMessage, Server as HttpServer } from "node:http";
+import type { PlayerAction } from "@whox-that/core/game";
 import {
   type GameMessage,
   type Reply,
@@ -9,7 +10,7 @@ import {
 } from "@whox-that/core/protocol";
 import { Server, type Socket } from "socket.io";
 import type { z } from "zod";
-import { type Games, isMessage, type Place } from "../games";
+import { type Games, type Place, textOf } from "../games";
 import { addressOf, isSameHost } from "../http";
 import type { Person, Players } from "../players";
 import type { Rooms } from "../rooms";
@@ -285,13 +286,13 @@ export function createSockets(options: SocketsOptions) {
       return reply;
     }
 
-    async function actInRoom(code: string, { action, sendAnyway }: z.output<typeof toServerSchemas.act>): Promise<Reply> {
+    async function actInRoom(code: string, action: PlayerAction): Promise<Reply> {
       if (action.type === "guess") {
         // With turns, each wrong guess already costs one.
         const isCall = (await rooms.messagesFor(personId, code))?.room.settings.callMode;
         if (isCall && !rates.guess()) return tooMany();
       }
-      return rooms.act(personId, code, action, sendAnyway);
+      return rooms.act(personId, code, action);
     }
 
     on("watch", toServerSchemas.watch, async (sent) => {
@@ -304,11 +305,11 @@ export function createSockets(options: SocketsOptions) {
       await stopCounting(connection);
       return isThere ? reply : failed(isGame ? "game_not_found" : "room_not_found");
     });
-    on("act", toServerSchemas.act, (sent) => {
-      if (isMessage(sent.action) && !rates.text()) return tooMany();
+    on("act", toServerSchemas.act, ({ action }) => {
+      if (textOf(action) !== null && !rates.text()) return tooMany();
       return inPlace(
-        (id) => games.act(personId, id, sent.action),
-        (code) => actInRoom(code, sent),
+        (id) => games.act(personId, id, action),
+        (code) => actInRoom(code, action),
       );
     });
     on("leave", toServerSchemas.leave, () => inPlace((id) => games.leave(personId, id), leaveRoom));

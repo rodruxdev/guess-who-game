@@ -88,8 +88,8 @@ function askReady(typed: string, { game }: Situation): Step {
     : say("Write the number of a question, such as /ask 12. See them with /questions.");
 }
 
-/** Only a friend asks them. */
-const isReadyAsked = (now: Situation) => isMyStep("answering")(now) && now.game?.view.history.at(-1)?.type === "ready";
+/** For the commands that only a game with a friend has. */
+const isMyStepWithFriend = (phase: Phase) => (now: Situation) => now.room !== null && isMyStep(phase)(now);
 
 function giveUp(typed: string, now: Situation): Step {
   if (!isPlaying(now)) return say("Nobody is playing now. To go out, use /leave.");
@@ -149,18 +149,26 @@ const COMMANDS: Record<string, Command> = {
   },
   questions: {
     use: "<topic>",
-    help: "Show the questions that you can ask without writing",
-    isUseful: (now) => now.room !== null && isMyStep("asking")(now),
+    help: "Show the questions about a topic",
+    isUseful: isMyStepWithFriend("asking"),
     run: showQuestions,
   },
   ask: {
     use: "<number>",
     help: "Ask one of them",
-    isUseful: (now) => now.room !== null && isMyStep("asking")(now),
+    isUseful: isMyStepWithFriend("asking"),
     run: askReady,
   },
-  yes: { help: "Answer yes", isUseful: isReadyAsked, run: () => act({ type: "answerReady", answer: "yes" }) },
-  no: { help: "Answer no", isUseful: isReadyAsked, run: () => act({ type: "answerReady", answer: "no" }) },
+  yes: {
+    help: "Answer yes",
+    isUseful: isMyStepWithFriend("answering"),
+    run: () => act({ type: "answerReady", answer: "yes" }),
+  },
+  no: {
+    help: "Answer no",
+    isUseful: isMyStepWithFriend("answering"),
+    run: () => act({ type: "answerReady", answer: "no" }),
+  },
   accept: { help: "Accept the answer", isUseful: isMyStep("reviewing"), run: () => act({ type: "accept" }) },
   better: {
     use: "[text]",
@@ -214,12 +222,6 @@ const COMMANDS: Record<string, Command> = {
     isUseful: (now) => (now.room ? isPlaying(now) || hasEnded(now) : !!now.game?.hasAiAnswers && lastAnswer(now) !== null),
     run: report,
   },
-  anyway: {
-    help: "Send the message that may be offensive, with a mark",
-    isUseful: ({ offensive }) => offensive !== null,
-    run: (_, { offensive }) =>
-      offensive ? { send: [{ name: "act", data: { action: offensive, sendAnyway: true } }] } : say("There is no such message."),
-  },
   tryagain: { help: "Ask the AI again", isUseful: hasStopped, run: () => choose("tryAgain") },
   simple: { help: "Go on with the simple rival", isUseful: hasStopped, run: () => choose("simple") },
   giveup: { help: "Lose the game", isUseful: isPlaying, run: giveUp },
@@ -241,11 +243,9 @@ function showHelp(now: Situation): Step {
   );
 }
 
-/** Without a command, the text is a question or an answer. */
+/** Without a command, the text is a question or an answer for the rival. */
 function write(text: string, now: Situation): Step {
-  if (now.room?.settings.callMode) {
-    return say("There is no chat in call mode. Talk in your call, and see the commands with /help.");
-  }
+  if (now.room) return say("With a friend, nobody writes. See the commands with /help.");
   if (isMyStep("asking")(now)) return act({ type: "ask", text });
   if (isMyStep("answering")(now)) return act({ type: "answer", text });
   return say(`You can't write a message now. ${status(now)}`);

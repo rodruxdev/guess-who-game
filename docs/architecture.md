@@ -241,7 +241,7 @@ If the simple rival goes on, one line of the chat says it. The server has no mes
 
 **The name of the friend** is a nickname of a list, `shared/nicknames.ts`. Without one, it is "Guest". Two people can have the same, because each one only reads "You" and the name of the other. A text about the rival can have another version that ends in `_friend`, with the name in it: `step.rivalThinks` is "The rival is choosing what to do", and `step.rivalThinks_friend` is "Dolphin is choosing what to do". `useGameTexts` of `app/friend.ts` chooses the right one. The nickname of the person stays in `localStorage`, for the next form.
 
-**Each person reads the whole game in their language**, also the questions, the answers and the nicknames, because they arrive as codes. The server still wants a language for each room, so the page sends its own, and no screen shows it.
+**Each person reads the whole game in their language**, also the questions, the answers and the nicknames, because they arrive as codes. So a room has no language of its own.
 
 ### Questions for a friend
 
@@ -348,7 +348,7 @@ In `apps/server/src`:
 | `data` | Everything about Redis and SQLite. The only folder that knows them. Games and rooms are saved in Redis in the same way, by `saved.ts`. SQLite has `tables.ts`, `accountTables.ts` and `archive.ts`. | `saved.ts`, `archive.ts` |
 | `sockets` | Socket.IO: who is connected here, which game or room they watch, and how much they send | `sockets.ts` |
 | `http` | The Fastify app: its routes, the limits of the requests and of the [AI games](#ai-games-of-each-person), the format of the errors and the logs | `app.ts` |
-| `ai` | Everything about OpenAI, and the only folder that knows it. It has the [rival](#ai-rival) and the check of offensive messages. | `openAiRival.ts`, `moderator.ts` |
+| `ai` | Everything about OpenAI, and the only folder that knows it. It has the [rival](#ai-rival). | `openAiRival.ts` |
 | `players` | Says [who is asking](#who-is-asking): a guest, or a person with an account. The only folder that knows Better Auth and sends emails. | `players.ts`, `accounts.ts` |
 | `monitoring` | Measures the other parts from outside, and sends it to Grafana. The only folder that knows OpenTelemetry. The [section below](#monitoring) explains it. | `numbers.ts`, `monitoring.ts` |
 | `main.ts` | Puts the pieces together and listens. It is the only file that picks the real ones. | |
@@ -627,49 +627,19 @@ Every change calls `settle` before its own step. So when the time of a step is o
 
 ### Ready-made questions
 
-Two friends play without writing. One chooses a question, and the other one answers yes, no or "I don't know". [The screens](#questions-for-a-friend) have nothing else. The server and `npm run play` still accept a free text too, until that part goes away. Each question is of one kind: a text can't answer a ready-made one.
+Two friends play without writing. One chooses a question, and the other one answers yes, no or "I don't know". [The screens](#questions-for-a-friend) have nothing else.
+
+**No text of a person reaches another one.** Between two people, the rules refuse every action with a text, also if somebody has changed their browser. And against the AI or the simple rival they refuse the ready-made questions, because there everybody writes.
 
 **Only codes travel.** `shared/questions.ts` has each question with its topic and its text in three languages. Its code is made from the facts of the characters, such as `hairColor:brown`, or `roles:royal+roles:ruler` for any of the two. The browser sends `askReady` with the code, and `answerReady` with `yes` or `no`. The chat and the history also have codes, so each person reads the game in their own language. The schemas refuse a code that isn't in the list.
 
 **The rules** (`game/applyAction.ts`):
 
 - After a yes or a no, the person who asked lowers cards. There is nothing to accept, and nothing to ask better.
-- After "I don't know", or if the time to answer ends, the person who asked keeps the turn and asks another one. It is the same as with a text.
+- After "I don't know", or if the time to answer ends, the person who asked keeps the turn and asks another one.
 - A code never names a character, so it is never a guess. A test checks it in the texts.
 
 **Which ones to show.** `questionsFor` of `characters/knowledge.ts` gives the ones that are true for at least one of the 24 characters. The simple rival uses the same data and the same words, in `rival/vocabulary.ts`. It also understands some things that aren't in the list, because they name a character, are rude about a body or are too close to another question.
-
-### Offensive messages and links
-
-Only for the texts between friends. The web app no longer sends any, but `npm run play` can, so the server keeps this until the free text goes away. A [ready-made question](#ready-made-questions), its answer and a nickname are codes, so nothing checks them. The chat with the simple rival has nobody to protect.
-
-```mermaid
-sequenceDiagram
-  actor Ana
-  participant Server as server
-  participant OpenAI
-  actor Ben
-
-  Ana->>Server: act (ask, a rude question)
-  Note over Server: has it a link?
-  Server->>OpenAI: may this be offensive?
-  OpenAI-->>Server: yes
-  Server-->>Ana: may_be_offensive, and nothing is saved
-  Note over Ana: a warning: edit it, or send it anyway
-  Ana->>Server: the same, with sendAnyway
-  Server->>OpenAI: may this be offensive?
-  OpenAI-->>Server: yes
-  Server-->>Ana: accepted
-  Server->>Ben: game, where the text has the mark may_be_offensive
-```
-
-**The server decides the mark.** It asks OpenAI each time, so a browser that sends `sendAnyway` from the start gets the mark too.
-
-**Before changing the room.** OpenAI can take up to 2 seconds. Meanwhile the next messages of that connection wait, so their order stays the same, and nobody else waits. OpenAI only receives a text that the game would accept at that moment.
-
-**When OpenAI fails** or takes longer, the text is delivered without a mark, because a chat must not stop for this. The server doesn't ask again for 10 seconds, so a broken OpenAI doesn't delay every message. The log has the code of the failure once, until it works again, and never the text. A server without `OPENAI_API_KEY` checks nothing, and says so in the log when it starts.
-
-**Links** (`rooms/links.ts`) are always refused, without asking OpenAI: `http://`, `www.`, an address with a path such as `t.me/abc`, and one without a path only if it has a common ending, such as `.com`. People often forget the space after a dot, so "She is old.Is he bald?" isn't a link.
 
 ### Who is connected
 
@@ -683,7 +653,7 @@ When Redis comes back after a failure, each server tells the rooms again who is 
 
 | What | At most | The error |
 |---|---|---|
-| Texts, ready-made questions and their answers, of a person | 10 in 10 seconds | `too_many_messages` |
+| Texts of a person, because each one is work for the rival, and the AI costs money | 10 in 10 seconds | `too_many_messages` |
 | Guesses of a person in call mode, so nobody tries the 24 cards. With turns, a wrong guess already costs the turn. | 3 in 30 seconds | `too_many_messages` |
 | All the messages of a connection | 200 in 10 seconds | `too_many_messages` |
 | Messages of a connection that wait for their turn | 50 | `too_many_messages` |
@@ -695,7 +665,7 @@ When Redis comes back after a failure, each server tells the rooms again who is 
 | Open connections of a network in one server | 100 | The same answer as somebody without a cookie |
 | Time for a request to arrive complete | 30 seconds | The connection is cut |
 
-**The messages** are counted in the memory of each server (`sockets/rate.ts`). The limits of a person stay for 30 seconds after they leave, so connecting again doesn't reset them.
+**The messages** are counted in the memory of each server (`sockets/rate.ts`). The limits of a person stay for 30 seconds after they leave, so connecting again doesn't reset them. A ready-made question doesn't need a limit, because it has to wait for the answer to the one before.
 
 **The requests** are counted in Redis (`http/limits.ts`), for all the servers together. Somebody without a cookie is a new person each time, so only the limit of the network stops them. When one of these limits refuses a new game, a room or a join, it counts in none of them.
 
@@ -732,8 +702,8 @@ Redis deletes a game some time after its end. SQLite keeps two things of it for 
 
 | Table | What it has | Kept |
 |---|---|---|
-| `finished_games` | One line for each game: when it ended, the kind of rival, call mode, language, who won, why and the turns. No names, chat or characters. A game that never started isn't there. The columns that start with `ai_` have the numbers of the AI: its model, the version of the prompt, the calls, the failures, the tokens, the cost in millionths of a dollar, and whether the simple rival took over. They are null if the AI didn't play. | No limit |
-| `reports` | When, the reason, the language, and an encrypted text. For a friend, it has the nickname of the reported person and the free texts that they wrote in that game, at most the last 100. In a game of the web app there are none. For the AI, it has the question, the answer and the character. | 30 days |
+| `finished_games` | One line for each game: when it ended, the kind of rival, call mode, the language of the texts of the rival, who won, why and the turns. No names, chat or characters. A game that never started isn't there. The columns that start with `ai_` have the numbers of the AI: its model, the version of the prompt, the calls, the failures, the tokens, the cost in millionths of a dollar, and whether the simple rival took over. They are null if the AI didn't play. So is the language with a friend, because each person reads the game in their own. | No limit |
+| `reports` | When, the reason, the language, and an encrypted text. For a friend, it has the nickname of the reported person. For the AI, it has the question, the answer and the character. | 30 days |
 
 ```mermaid
 sequenceDiagram
@@ -793,7 +763,7 @@ The exact data of each message is in [`packages/core/src/protocol`](../packages/
 | `GET /health` | Tells the hosting that the server and Redis work |
 | `GET /api/me` | Who you are, how many AI games you have left, the game or room you can return to, the ways to sign in, and the totals of your account |
 | `POST /api/games` | Starts a game against the AI or the simple rival. With the id of the previous game, the first turn alternates. |
-| `POST /api/rooms` | Creates a room: language, timer, call mode, nickname |
+| `POST /api/rooms` | Creates a room: timer, call mode, nickname |
 | `POST /api/rooms/:code/join` | Joins a room with a nickname |
 | `POST /api/auth/sign-in/magic-link` | Sends a link by email |
 | `POST /api/auth/sign-in/social` | Gives the address of Google or GitHub, where the browser has to go |
@@ -805,7 +775,7 @@ Two more are only for links: `GET /api/auth/magic-link/verify` from the email, a
 | Socket message | Direction | What it does |
 |---|---|---|
 | `watch` | to the server | Enters your game or room, and receives everything again after a reconnection |
-| `act` | to the server | One player action, such as a question or a lowered card. With `sendAnyway`, a text that may be offensive is delivered. |
+| `act` | to the server | One player action, such as a question or a lowered card. |
 | `start` | to the server | The admin starts the game |
 | `leave` | to the server | Gives up. When nobody is playing, leaves the room. |
 | `report` | to the server | Ends a game with a friend without a winner, and both know who did it. After its end it also works, but nobody is told. Against the AI, reports one answer, and the game goes on. |
@@ -840,7 +810,6 @@ It answers two questions: does the server work well now, and what happened when 
 | Rooms | Created, joined | |
 | Saves | The ones that started again because another change came first | Game or room |
 | Calls to Redis, SQLite, OpenAI and the rival | How many, and how long | The service and the operation, such as `gameStore.save`; for how many, also `ok` or `failed` |
-| Texts between friends | How many, by what OpenAI says | `fine`, `flagged` or `not_checked` |
 | Outbox | Entries that wait for SQLite | |
 | Redis | The used part of its memory, from 0 to 1 | |
 | Process | Memory, and the longest pause of each minute | |
@@ -853,14 +822,12 @@ These divisions are called **labels**. Each combination of labels is one more li
 **A trace.** This is what Grafana shows when a person asks a question to a friend:
 
 ```text
-socket act                          212 ms
-├─ redis roomStore.load               1 ms
-├─ openai moderation                205 ms
+socket act                            4 ms
 ├─ redis roomStore.load               1 ms
 └─ redis roomStore.save               2 ms
 ```
 
-Here the slow part is OpenAI. A request, a message and each call to the rival are a trace of their own. What a message leaves running after its answer isn't in its trace. Work that nobody asked for, such as the look at the pending work each second, has numbers and no trace, or it would hide the others. `/health` isn't measured, for the same reason.
+Here almost all the time is for Redis. A request, a message and each call to the rival are a trace of their own. What a message leaves running after its answer isn't in its trace. Work that nobody asked for, such as the look at the pending work each second, has numbers and no trace, or it would hide the others. `/health` isn't measured, for the same reason.
 
 **What is never sent.** No messages, nicknames, room codes, ids of people, cookies, addresses, emails or characters. Three rules make it so:
 
@@ -909,7 +876,7 @@ It exits with 1 only if something fails or takes more than 10 seconds.
 
 ## AI rival
 
-`apps/server/src/ai` has `createOpenAiRival`, a `Rival` that thinks with OpenAI. The server uses it in the [games against the AI](#games-against-the-ai). Only this folder can import `openai`, and lint enforces it. It also has the check of [offensive messages](#offensive-messages-and-links), in `moderator.ts`.
+`apps/server/src/ai` has `createOpenAiRival`, a `Rival` that thinks with OpenAI. The server uses it in the [games against the AI](#games-against-the-ai). Only this folder can import `openai`, and lint enforces it.
 
 | File | Its job |
 |---|---|
@@ -951,7 +918,7 @@ Before each request, the evals check that the limit has room for the most it can
 The rules, the rival, the server and the texts all take the limits of the game from there.
 
 **State machine with a reducer** (`game/applyAction.ts`).
-The game is always in one phase: choosing, asking, answering, reviewing, lowering or ended. Call mode has no turns, so a single phase, calling, replaces the four in the middle. An AI game starts by itself once both sides have chosen. A game between people waits for the action `start`. `applyAction` receives the state and an action, and returns either a new state or a rejection. It is like a `useReducer`, but outside React, so it can be tested without a screen.
+The game is always in one phase: choosing, asking, answering, reviewing, lowering or ended. Between two people nothing is reviewed, because a yes or a no is always clear. Call mode has no turns, so a single phase, calling, replaces the four in the middle. An AI game starts by itself once both sides have chosen. A game between people waits for the action `start`. `applyAction` receives the state and an action, and returns either a new state or a rejection. It is like a `useReducer`, but outside React, so it can be tested without a screen.
 
 **View projection** (`game/view.ts`).
 The full state includes both hidden characters. Nobody receives it. `viewFor(state, side)` builds what one side may see, field by field. Tests search the views for leaks. In a game between people, the second person is `rival` in the state but `player` on their own screen, so `game/sides.ts` turns their view and their summary around. The server keeps the state for itself.

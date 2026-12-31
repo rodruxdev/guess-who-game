@@ -59,7 +59,7 @@ function say(...lines: readonly string[]): void {
   moveCursor(stdout, 0, -rows);
   cursorTo(stdout, 0);
   clearScreenDown(stdout);
-  // A friend could send characters that control the terminal.
+  // A text of the AI could have characters that control the terminal.
   const safe = lines.map((line) => line.replace(/\p{Cc}/gu, " "));
   stdout.write(`${safe.join("\n")}\n${"\n".repeat(rows)}`);
   if (isAsking) terminal.prompt(true);
@@ -128,11 +128,9 @@ async function request<T>(schema: z.ZodType<T>, path: string, body?: object): Pr
 
 /* ---- The menu ---- */
 
-const askLanguage = () => choose("Language of the chat", ["en", "es", "pt"]);
-
 /** After another game, it is its rematch. */
 async function newGame(opponent: "ai" | "simple", previous: GameMessage | null): Promise<Place | null> {
-  const language = previous?.language ?? (await askLanguage());
+  const language = previous?.language ?? (await choose("Language of the chat", ["en", "es", "pt"]));
   return request(gamePlaceSchema, "/api/games", { opponent, language, previousGameId: previous?.id });
 }
 
@@ -142,11 +140,10 @@ async function askNickname() {
 }
 
 async function newRoom(): Promise<Place | null> {
-  const language = await askLanguage();
   const callMode = (await choose("Call mode, without chat or turns", ["no", "yes"])) === "yes";
   const timer = callMode ? "none" : await choose("Minutes for each step", ["none", ...TIMER_MINUTES.map(String)]);
   const timerMinutes = TIMER_MINUTES.find((minutes) => String(minutes) === timer) ?? null;
-  return request(roomPlaceSchema, "/api/rooms", { language, callMode, timerMinutes, nickname: await askNickname() });
+  return request(roomPlaceSchema, "/api/rooms", { callMode, timerMinutes, nickname: await askNickname() });
 }
 
 async function joinRoom(): Promise<Place | null> {
@@ -266,8 +263,6 @@ async function sendAll(messages: readonly Message[]): Promise<boolean> {
       return false;
     }
     const reply = await send(message);
-    const isOffensive = !reply.ok && reply.error.code === "may_be_offensive";
-    now = { ...now, offensive: isOffensive && message.name === "act" ? message.data.action : null };
     if (reply.ok) continue;
     say(explain(reply.error, now.game));
     return false;
@@ -277,7 +272,7 @@ async function sendAll(messages: readonly Message[]): Promise<boolean> {
 
 /** Until the person goes out. Returns the next place after a rematch against the simple rival. */
 async function play(place: Place): Promise<Place | null> {
-  now = { place, room: null, game: null, offensive: null, at: 0 };
+  now = { place, room: null, game: null, at: 0 };
   playing = new AbortController();
   const { signal } = playing;
   socket.io.opts.extraHeaders = { cookie };

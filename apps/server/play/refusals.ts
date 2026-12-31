@@ -15,8 +15,6 @@ const ERRORS: Record<Exclude<ErrorCode, "rejected">, string> = {
   server_full: "The server has no room for new games now. The open ones go on. Wait some minutes.",
   not_available: "The game or the room doesn't allow that now. To start, for example, both people must be connected.",
   server_error: "The server failed or didn't answer in time. Check that Redis runs, and try again.",
-  may_be_offensive: "That message may be offensive, so it wasn't sent. Write it in another way, or send it with /anyway.",
-  link_not_allowed: "A message can't have a link.",
   too_many_messages: "You have sent too many messages. Wait some seconds.",
   not_watching: "The server doesn't know which game you are in. Go out with /quit, and start again.",
   not_admin: "Only the admin of the room can start the game.",

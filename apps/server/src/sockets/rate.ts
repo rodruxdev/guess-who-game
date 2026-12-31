@@ -30,6 +30,7 @@ export function createPersonRates(now: () => number) {
     /** With each new connection. */
     enter(personId: string): Pick<Person, "text" | "guess"> {
       const person = people.get(personId) ?? {
+        // Each one is work for the rival, and the AI costs money.
         text: createRate(10, TEXTS_MS, now),
         // So nobody tries the 24 cards.
         guess: createRate(3, GUESSES_MS, now),

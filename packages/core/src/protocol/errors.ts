@@ -30,10 +30,6 @@ export const ERROR_CODES = [
 
   /** The rules refused the action. The error also has their `rejection`. */
   "rejected",
-  /** The text may be offensive and wasn't delivered. The person edits it or sends it anyway. */
-  "may_be_offensive",
-  /** The text has a link. */
-  "link_not_allowed",
   /** This person has sent too many messages in a few seconds. */
   "too_many_messages",
   /** The browser sent something else before `watch`. */

@@ -48,7 +48,6 @@ describe("home", () => {
     expect(dialog).toHaveTextContent("A game that you leave ends after 24 hours.");
     expect(dialog).toHaveTextContent("we delete them after 30 days");
     expect(dialog).toHaveTextContent("Your friend only sees your nickname, your questions and your answers.");
-    expect(dialog).not.toHaveTextContent(/offensive|checks/);
     await user.click(within(dialog).getByRole("button", { name: "Close" }));
     expect(link).toHaveFocus();
   });

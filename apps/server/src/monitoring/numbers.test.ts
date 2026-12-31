@@ -1,14 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { DataPointType, type MetricData } from "@opentelemetry/sdk-metrics";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { type AiCall, createModerator } from "../ai";
-import { breaks, fails, fakeOpenAi, KEY, moderates } from "../ai/testing";
+import { describe, expect, it, vi } from "vitest";
+import type { AiCall } from "../ai";
 import type { FinishedGame, Report } from "../records";
 import { newMonitor } from "./testing";
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
 
 const LANGUAGE = { language: "en" } as const;
 const GAME: FinishedGame = {
@@ -136,44 +131,4 @@ it("the dashboard and the alerts only use numbers that exist", async () => {
     expect(used.length).toBeGreaterThanOrEqual(5);
     expect(used.filter((name) => !names.includes(name))).toEqual([]);
   }
-});
-
-describe("the moderator", () => {
-  it("is counted by what it says, also when OpenAI doesn't answer", async () => {
-    const { monitor, valueOf } = newMonitor();
-    const openAi = fakeOpenAi(
-      () => moderates(true),
-      () => moderates(false),
-      () => fails(500, "SECRET"),
-    );
-    vi.stubGlobal("fetch", openAi.fetch);
-    const log = { error: vi.fn() };
-    const check = monitor.moderator((request) => createModerator({ apiKey: KEY, log, fetch: request }));
-
-    const said = [];
-    // After the failure, it doesn't even ask for a while.
-    for (const text of ["one", "two", "three", "four"]) said.push(await check(text));
-    await monitor.stop();
-
-    expect(said).toEqual([true, false, false, false]);
-    expect(log.error.mock.calls).toEqual([[{ reason: "server_error" }, "OpenAI doesn't check the messages"]]);
-    const texts = ["flagged", "fine", "not_checked"].map((result) => valueOf("whox.texts", { result }));
-    expect(texts).toEqual([1, 1, 2]);
-    const calls = ["ok", "failed"].map((result) => valueOf("whox.calls", { operation: "moderation", result }));
-    expect(calls).toEqual([2, 1]);
-  });
-
-  it("hasn't checked a text when the answer stops in the middle", async () => {
-    const { monitor, valueOf } = newMonitor();
-    vi.stubGlobal("fetch", fakeOpenAi(breaks).fetch);
-    const log = { error: vi.fn() };
-    const check = monitor.moderator((request) => createModerator({ apiKey: KEY, log, fetch: request }));
-
-    expect(await check("one")).toBe(false);
-    await monitor.stop();
-
-    expect(log.error).toHaveBeenCalledTimes(1);
-    expect(valueOf("whox.texts", { result: "not_checked" })).toBe(1);
-    expect(valueOf("whox.texts", { result: "fine" })).toBe(0);
-  });
 });

@@ -9,8 +9,6 @@ import { connect, newPerson, newServer, NOT_WATCHING, OK, refused } from "./test
 
 const TOO_MANY = refused("too_many_messages");
 const ASK = { action: { type: "ask", text: "Is it bald?" } };
-const ASK_READY = { action: { type: "askReady", question: "hairPresent:no" } };
-const ANSWER_READY = { action: { type: "answerReady", answer: "yes" } };
 
 const take = (rate: Rate, times: number) => Array.from({ length: times }, rate);
 
@@ -127,20 +125,21 @@ describe("the open connections of a network", () => {
 });
 
 describe("the server refuses", () => {
-  it("the 11th text or code of a person in 10 seconds, also in another connection, and nothing else", async () => {
+  it("the 11th text of a person in 10 seconds, also in another connection, and nothing else", async () => {
     let time = 0;
     const server = await newServer({ now: () => time });
     const [ana, ben] = [newPerson(), newPerson()];
     const first = await connect(server, ana);
     const other = await connect(server, ben);
-    for (const message of [ASK, ASK_READY, ANSWER_READY, ASK, ASK_READY, ANSWER_READY, ASK, ASK, ASK, ASK]) {
-      expect(await first.send("act", message)).toEqual(NOT_WATCHING);
-    }
+    for (let times = 0; times < 10; times++) expect(await first.send("act", ASK)).toEqual(NOT_WATCHING);
 
-    for (const message of [ASK, ASK_READY, ANSWER_READY]) expect(await first.send("act", message)).toEqual(TOO_MANY);
+    expect(await first.send("act", ASK)).toEqual(TOO_MANY);
     const second = await connect(server, ana);
     expect(await second.send("act", ASK)).toEqual(TOO_MANY);
-    expect(await second.send("act", { action: { type: "requestBetter" } })).toEqual(NOT_WATCHING);
+    // Only what is written counts.
+    for (const action of [{ type: "requestBetter" }, { type: "askReady", question: "hairPresent:no" }]) {
+      expect(await second.send("act", { action })).toEqual(NOT_WATCHING);
+    }
     expect(await other.send("act", ASK)).toEqual(NOT_WATCHING);
 
     time = 10_000;
@@ -170,7 +169,7 @@ describe("the server refuses", () => {
     const act = vi.spyOn(rooms, "act").mockImplementation(() => new Promise((resolve) => (answer = resolve)));
     const server = await newServer({ rooms });
     const [ana, ben] = [newPerson(), newPerson()];
-    const roomCode = await rooms.create(ana.id, { language: "en", timerMinutes: null, callMode: false, nickname: null });
+    const roomCode = await rooms.create(ana.id, { timerMinutes: null, callMode: false, nickname: null });
     const [anas, bens] = [await connect(server, ana), await connect(server, ben)];
     expect(await anas.send("watch", { roomCode })).toEqual(OK);
 

@@ -42,7 +42,7 @@ it("tells what happens in a room before the start, and shows the cards once", ()
 
   const waiting = "Waiting for a friend, who can join with the code AB2XYZ.";
   expect(created).toEqual([
-    'You are in the room AB2XYZ, with a chat in "en", without a timer.',
+    "You are in the room AB2XYZ, without a timer.",
     "You are the admin, who starts the game.",
     waiting,
   ]);
@@ -60,8 +60,8 @@ it("tells what happens in a room before the start, and shows the cards once", ()
   ]);
 });
 
-it("tells each step of a turn once, with the time that is left", () => {
-  const first = started({ timerMinutes: 2 });
+it("tells each step of a turn once", () => {
+  const first = started({ mode: "ai" });
   const asked = play(first, ["player", { type: "ask", text: "Tall?" }]);
   const answered = play(asked, ["rival", { type: "answer", text: "Yes" }]);
   const accepted = play(answered, ["player", { type: "accept" }]);
@@ -71,28 +71,28 @@ it("tells each step of a turn once, with the time that is left", () => {
   const [start = [], ...steps] = tell(
     GAME,
     gameOf(first, { messages: chat.slice(0, 1) }),
-    gameOf(asked, { version: 2, messages: chat.slice(0, 2), sentAt: 30_000 }),
+    gameOf(asked, { version: 2, messages: chat.slice(0, 2) }),
     gameOf(answered, { version: 3, messages: chat.slice(0, 3) }),
     gameOf(accepted, { version: 4, messages: chat.slice(0, 3) }),
     gameOf(lowered, { version: 5, messages: chat.slice(0, 3) }),
     gameOf(ended, { version: 6, messages: chat }),
-    gameOf(play(ended, ["rival", { type: "setCard", position: 0, down: true }]), { version: 7, messages: chat }),
   );
 
-  expect(start.slice(-2)).toEqual(["Turn 1: yours.", "Write a question, or use /guess. Time left: 2:00."]);
+  expect(start.slice(-2)).toEqual(["Turn 1: yours.", "Write a question, or use /guess."]);
   expect(steps).toEqual([
-    ['You asked: "Tall?"', "Koala has to answer. Time left: 1:30."],
-    ['Koala answered: "Yes"', "Use /accept if the answer is good, or /better to ask for a better one. Time left: 2:00."],
-    ["Lower cards with /lower, and end your turn with /end. Time left: 2:00."],
+    ['You asked: "Tall?"', "The simple rival has to answer."],
+    ['The simple rival answered: "Yes"', "Use /accept if the answer is good, or /better to ask for a better one."],
+    ["Lower cards with /lower, and end your turn with /end."],
     ["You lowered ExtraA (card 3)."],
-    ["Turn 2: Koala's.", "Koala has to ask. Time left: 2:00."],
-    ["Koala lowered 1 card, and has 23 up."],
+    ["Turn 2: The simple rival's.", "The simple rival has to ask."],
   ]);
 });
 
-it("tells the ready-made questions and their answers in words", () => {
-  const first = play(started(), ["player", { type: "endTurn" }]);
-  const asked = play(first, ["rival", { type: "askReady", question: "facialHair:yes" }]);
+it("tells the questions, the answers and the cards of a friend, with the time that is left", () => {
+  const room = roomOf({ state: "playing", gameId: "game-1", rival: ANA });
+  const first = started({ timerMinutes: 2 });
+  const passed = play(first, ["player", { type: "endTurn" }]);
+  const asked = play(passed, ["rival", { type: "askReady", question: "facialHair:yes" }]);
   const said = { id: "m", params: {} } as const;
   const chat: ChatMessage[] = [
     { ...said, role: "rival", key: "chat.question", params: { question: "facialHair:yes" } },
@@ -100,11 +100,25 @@ it("tells the ready-made questions and their answers in words", () => {
     { ...said, role: "rival", key: "chat.yes" },
   ];
 
-  expect(tell(GAME, gameOf(first), gameOf(asked, { version: 2, messages: chat }))[1]).toEqual([
-    'Koala asked: "Does your character have a beard or a mustache?"',
-    'You answered: "No"',
-    'Koala answered: "Yes"',
-    "Answer with /yes, /no or /dontknow.",
+  const [, start, ...steps] = tell(
+    { roomCode: room.code },
+    room,
+    gameOf(first),
+    gameOf(passed, { version: 2, sentAt: 30_000 }),
+    gameOf(asked, { version: 3, messages: chat }),
+    gameOf(play(asked, ["rival", { type: "setCard", position: 0, down: true }]), { version: 4, messages: chat }),
+  );
+
+  expect(start?.at(-1)).toBe("Ask with /questions and /ask, or use /guess. Time left: 2:00.");
+  expect(steps).toEqual([
+    ["Koala has to ask. Time left: 1:30."],
+    [
+      'Koala asked: "Does your character have a beard or a mustache?"',
+      'You answered: "No"',
+      'Koala answered: "Yes"',
+      "Answer with /yes, /no or /dontknow. Time left: 2:00.",
+    ],
+    ["Koala lowered 1 card, and has 23 up."],
   ]);
 });
 

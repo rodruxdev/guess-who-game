@@ -33,8 +33,9 @@ export interface GameSetup {
   readonly messageLimit?: number;
 }
 
-export type QuestionOutcome = "open" | "accepted" | "unknown" | "unanswered" | "unclear";
+export type QuestionOutcome = "open" | "accepted" | "unknown" | "unclear";
 
+/** A written question, which only exists against the AI. */
 export interface QuestionEntry {
   readonly type: "question";
   readonly id: number;
@@ -50,7 +51,7 @@ export interface QuestionEntry {
   readonly clarification?: string;
 }
 
-/** A ready-made question. It has only codes, so each person reads it in their language. */
+/** A ready-made question between two people. It has only codes, so each one reads it in their language. */
 export interface ReadyEntry {
   readonly type: "ready";
   readonly id: number;

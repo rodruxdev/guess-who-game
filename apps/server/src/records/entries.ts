@@ -34,7 +34,8 @@ export interface FinishedGame {
   readonly endedAt: number;
   readonly rival: "simple" | "ai" | "friend";
   readonly callMode: boolean;
-  readonly language: Language;
+  /** Of the texts of the rival. Null with a friend, because each person reads the game in their own language. */
+  readonly language: Language | null;
   /** With a friend, "person" is any of the two. Null if nobody won. */
   readonly winner: "person" | "rival" | null;
   readonly reason: EndReason;

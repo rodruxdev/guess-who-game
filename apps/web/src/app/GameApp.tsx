@@ -177,11 +177,7 @@ export function GameApp({ session, i18n }: Props) {
   };
   const roomForm =
     form?.type === "create" ? (
-      <CreateRoom
-        entry={entry}
-        language={language}
-        onCreate={(settings) => void enterRoom(() => session.newRoom(settings))}
-      />
+      <CreateRoom entry={entry} onCreate={(settings) => void enterRoom(() => session.newRoom(settings))} />
     ) : (
       form && (
         <JoinRoom

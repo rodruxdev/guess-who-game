@@ -19,7 +19,7 @@ import {
 import { withUnknownField } from "./testing";
 
 const ID = "V1StGXR8_Z5jdHi6B-myT";
-const room = { language: "pt", timerMinutes: 2, callMode: false, nickname: "dolphin" };
+const room = { timerMinutes: 2, callMode: false, nickname: "dolphin" };
 const me = { type: "guest", name: null, aiGamesLeft: 1, returnTo: null, signIn: ["google"], totals: null };
 const NONE = { wins: 0, losses: 0, draws: 0 };
 const totals = { simple: NONE, ai: { wins: 3, losses: 2, draws: 1 }, friend: NONE };

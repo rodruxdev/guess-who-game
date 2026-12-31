@@ -2,7 +2,10 @@ import { z } from "zod";
 import { QUESTION_CODES } from "../shared";
 import { MAX_MESSAGE_LENGTH } from "./limits";
 
-/** What a side can do. Only a person's texts are limited here: the AI's have their own limit. */
+/**
+ * What a side can do. The ones with a text are only for AI games. The length is only limited here for a person: the
+ * AI has its own limit.
+ */
 const sideActions = (text: z.ZodString) =>
   [
     z.strictObject({ type: z.literal("choose"), character: z.string() }),

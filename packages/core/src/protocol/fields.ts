@@ -29,8 +29,6 @@ export const nicknameSchema = z.enum(NICKNAMES).nullable();
 
 export const roomSettingsSchema = z
   .strictObject({
-    /** Of the chat. */
-    language: languageSchema,
     /** Minutes for each step, or null for no timer. */
     timerMinutes: z.literal(TIMER_MINUTES).nullable(),
     callMode: z.boolean(),

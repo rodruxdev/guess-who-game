@@ -5,7 +5,7 @@ import { createRequests, type Fetch } from "./requests";
 
 const ME = { type: "guest", name: null, aiGamesLeft: 1, returnTo: { gameId: "game-1" }, signIn: [], totals: null };
 const GAME = { opponent: "simple", language: "en" } as const;
-const ROOM = { language: "pt", timerMinutes: 2, callMode: false, nickname: "koala" } as const;
+const ROOM = { timerMinutes: 2, callMode: false, nickname: "koala" } as const;
 const UNREACHABLE = { ok: false, code: "unreachable" };
 
 const answering = (body: unknown, status = 200) => vi.fn<Fetch>(() => Promise.resolve(Response.json(body, { status })));

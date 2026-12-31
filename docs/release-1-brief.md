@@ -14,11 +14,11 @@ Accepted with the brief. They can still change.
 4. **You don't have to discard a card** after an answer. You can raise or lower your own cards at any time.
 5. **If the answers rule out all 24 characters,** the AI brings back the ones that fit best and keeps playing.
 6. **If a player disconnects,** the rival can claim the win or keep waiting after 2 minutes. The same applies after 2 missed turns in a row when a timer is on. Before the start there is nothing to win: if the admin is gone for 2 minutes, the friend becomes the admin.
-7. **Chats are deleted** when the room closes. Reported messages are kept for 30 days, encrypted.
+7. **Chats are deleted** when the room closes. What somebody reports is kept for 30 days, encrypted.
 8. **Each player's cards are in a different order,** so the rival's board shows how many cards are down but not which characters they are.
 9. **"I don't know" answers are counted per player over the whole game,** not in a row. In AI games they don't count toward the 3-round draw.
 10. **If OpenAI fails mid-game,** the server retries. If it still fails, the player chooses to continue with the simple rival or to come back within 24 hours. That game doesn't use up a daily game.
-11. **Each step has its own clock** when a timer is on: asking, answering and clarifying.
+11. **Each step has its own clock** when a timer is on: asking, answering and lowering cards.
 12. **Reloading the page** returns you to the same game, with your board and chat intact.
 13. **Both sides can have the same character,** since each picks in secret.
 14. **The order of work** at the end, including what counts as the MVP.

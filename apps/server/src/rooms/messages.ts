@@ -42,13 +42,13 @@ function roomMessage(room: Room, side: Side, sentAt: number): RoomMessage {
   };
 }
 
-function gameMessage({ version, settings, people, game }: Room, side: Side, sentAt: number): GameMessage | null {
+function gameMessage({ version, people, game }: Room, side: Side, sentAt: number): GameMessage | null {
   return (
     game && {
       id: game.id,
       version,
       sentAt,
-      language: settings.language,
+      language: null,
       characters: game.characters,
       view: viewOf(game.state, side),
       messages: messagesFor(game, side),
