@@ -1,6 +1,6 @@
 # Architecture
 
-How the game is built and which patterns it uses. The web app plays alone in the browser, against a scripted rival. The [server](#server) can already run the same games, but the web app doesn't use it yet.
+How the game is built and which patterns it uses. The web app plays alone in the browser, against a scripted rival. The [server](#server) can already run the same games and the ones between two friends, but the web app doesn't use it yet.
 
 ## The main idea
 
@@ -15,7 +15,7 @@ One repository with three private npm packages. `npm ci` links them to each othe
 |---|---|
 | `packages/core` | The rules, the characters, the rival and the messages between the browser and the server. It works without a browser, so a server can use it too. |
 | `apps/web` | The web app: screens, board, texts and session, with its browser tests |
-| `apps/server` | The server. It runs games against the scripted rival, and saves them in Redis. |
+| `apps/server` | The server. It runs games against the scripted rival and between friends, and saves them in Redis. |
 
 The apps import the core by its name, such as `@whox-that/core/game`, and never import each other. The list `exports` in `packages/core/package.json` has everything that others can import.
 
@@ -87,7 +87,7 @@ There are no circular imports. `scene` doesn't import any other folder, and `gam
 - An app imports the core with a path instead of its name.
 - The core or `session` uses the browser. The only exception is where the session saves the game.
 - In the server, a folder that isn't `data` imports `redis`, or one that isn't `sockets` imports `socket.io`.
-- `games` of the server imports something that isn't the core or part of Node.
+- `games` of the server imports something that isn't the core or part of Node. `rooms` can also import `games`.
 - In the server, a file that isn't `main.ts` or `config.ts` uses `process.env`.
 
 `scene` has four groups. Each one imports only from the ones after it:
@@ -138,7 +138,7 @@ Every change follows the same path: **action, rules, new state, new snapshot, ne
 
 ## Server
 
-`apps/server` is a Node process with Fastify and Socket.IO. It runs complete games against the scripted rival, with the rules of the core. The web app doesn't use it yet.
+`apps/server` is a Node process with Fastify and Socket.IO. It runs complete games against the scripted rival, and rooms where two friends play, with the rules of the core. The web app doesn't use it yet.
 
 Two ideas help to read the rest:
 
@@ -149,9 +149,10 @@ In `apps/server/src`:
 
 | Place | What it does | Start reading at |
 |---|---|---|
-| `games` | Runs a game: loads it, applies the rules, saves it and plays the rival's turn. It receives everything else: where the games are, the rival, the clock and the random numbers. | `games.ts` |
-| `data` | Everything about Redis. The only folder that knows it. | `gameStore.ts` |
-| `sockets` | Socket.IO: who is connected here, and which game they watch | `sockets.ts` |
+| `games` | Runs a game against the rival: loads it, applies the rules, saves it and plays the rival's turn. `match.ts` and `sides.ts` have what every game needs, also between friends. It receives everything else: where the games are, the rival, the clock and the random numbers. | `games.ts` |
+| `rooms` | Runs a friend room and its game. `room.ts` has the rules of a room, as functions that only turn one room into the next one. `rooms.ts` loads it, applies them and saves it. | `room.ts` |
+| `data` | Everything about Redis. The only folder that knows it. Games and rooms are saved in the same way, by `saved.ts`. | `saved.ts` |
+| `sockets` | Socket.IO: who is connected here, and which game or room they watch | `sockets.ts` |
 | `http` | The Fastify app: its routes, the format of the errors and the logs | `app.ts` |
 | `players` | Says who is asking. For now, everyone is a guest. | `guests.ts` |
 | `main.ts` | Puts the pieces together and listens. It is the only file that picks the real ones. | |
@@ -189,23 +190,106 @@ sequenceDiagram
   B-->>You: game: version 9
 ```
 
+All of this is the same for a room, except the rival's turn.
+
 **Saving.** Each game is one text in Redis, with a version that grows by one. Each save says which version it started from. If another change came first, the server loads the game again and repeats the action, 5 times at most. The check, the save, the changes in the pending work and the announcement are one script, and Redis does nothing else in the middle of a script. So there is never a half-saved game.
 
-**Announcements.** After each save, Redis tells every server the id of the game. Each one loads it and sends the complete view to its own connections that watch it. It is a few KB, and whoever comes back after losing the connection receives the same message. Redis doesn't repeat an announcement, so a server that loses Redis sends everything again when it comes back.
+**Announcements.** After each save, Redis tells every server which game or room changed. Each server loads it and sends the complete view to its own connections that watch it. It is a few KB, and whoever comes back after losing the connection receives the same message. Redis doesn't repeat an announcement, so a server that loses Redis sends everything again when it comes back.
 
 **The rival's turn.** The server that saves your action also starts the rival. What you write waits with the game until the rival says if it is a valid message, as in the browser. You can move cards meanwhile. The rival's reply is applied to the newest version of the game, and only if the game still waits for that reply. If the rival fails, the server asks it again after 1 second and after 3 more. Then it leaves the game as it was, and tries again when you act or watch.
 
-**Pending work** is one list in Redis: what to do, in which game and when. It has the rival's turns and the end of the 24 hours. Every second, each server takes what is due, and nobody else gets that work for 25 seconds. The rival has 20 seconds at most, so this is enough. If the server dies, another one takes the work afterwards. When two servers do the same work anyway, the check of the version drops the second result.
+**Pending work** is what a server has to do later, such as the rival's turn or the end of the 24 hours. It is a list in Redis: what to do, in which game and when. Every second, each server takes what is due, and nobody else gets that work for 25 seconds. The rival has 20 seconds at most, so this is enough. If the server dies, another one takes the work afterwards. When two servers do the same work anyway, the check of the version drops the second result. Rooms have a list of their own, with 10 seconds, because nothing there waits for a rival.
 
-**The end of a game.** Each person has one unfinished game. Starting another one ends it as a loss, and so do 24 hours without an action. Redis deletes a game 10 minutes after those 24 hours, so who is still there can see the end. If the server can't read a saved game because its format changed (`GAME_FORMAT` in `games/game.ts`), it deletes it, and the person gets `game_not_found`.
+**The end of a game.** Starting another game ends the unfinished one as a loss, and so do 24 hours without an action. Redis deletes a game 10 minutes after those 24 hours, so who is still there can see the end.
 
-**Who is asking.** The first game gives the browser a cookie with a long random secret. The rest of the server and Redis only have a hash of it, which can't be turned back into the secret. Browsers don't send this cookie for a page of another site, but they do for another port or subdomain of the same one. So the server also refuses a `POST` or a socket that comes from another address. The web app and the server must share the same one.
+**Another format.** During an update, the old and the new version of the server run at the same time. Each one only reads the games and rooms with its own number (`GAME_FORMAT` and `ROOM_FORMAT`). It leaves the others alone and answers as if they didn't exist, because the other version still needs them.
+
+**Who is asking.** The first game or room gives the browser a cookie with a long random secret. The rest of the server and Redis only have a hash of it, which can't be turned back into the secret. Browsers don't send this cookie for a page of another site, but they do for another port or subdomain of the same one. So the server also refuses a `POST` or a socket that comes from another address. The web app and the server must share the same one.
 
 **One connection for each person.** A new connection is announced to every server. The one that has the old connection sends it `closed` and cuts it.
 
-**Messages and errors.** A schema of `protocol` checks each thing that arrives, and 16 KB is the maximum. An error is only a code, also for an unknown address, broken JSON or a failure inside the server. The parts that don't exist yet, such as the AI, answer `not_available`.
+**Messages and errors.** A schema of `protocol` checks each thing that arrives, and 16 KB is the maximum. An error is only a code, also for an unknown address, broken JSON or a failure inside the server. The parts that don't exist yet, such as the AI, answer `not_available`. The [messages](#messages) are below.
 
 **Pictures.** The server asks for the links of all the characters when it starts, and keeps them in memory. No game waits for them: a card without a link shows the name. If some didn't arrive, it tries again 10 minutes later, at the next new game.
+
+### Friend rooms
+
+Two people play in a room, and enter it with its code. Who creates it chooses the language of the chat, the timer and the call mode, and is the admin, who starts the game. The rules don't know who the admin is, so the server checks it.
+
+```mermaid
+stateDiagram-v2
+  [*] --> waiting: a person creates the room
+  waiting --> choosing: a friend joins, with a new game
+  choosing --> waiting: one of them leaves
+  choosing --> playing: both have chosen, and the admin starts
+  playing --> ended: a guess, giving up, a claimed win or a report
+  ended --> choosing: both want a rematch, or somebody new joins
+```
+
+**A room and its game are one saved value.** A change of the people, of the game or of a connection is always one save of the whole room. So the room and the game can't disagree, and the version decides when two people act at once. The browser gets them as two messages, `room` and `game`, with the same version.
+
+**Time has one door**, the function `settle` in `rooms/room.ts`. It receives a room and the time, and applies everything that is due:
+
+1. The connections of a server that died are closed.
+2. If nobody is playing and the admin has been away for 2 minutes, the other person is the admin.
+3. If the time of a step is over, the rules go on without that person.
+4. The room closes 30 minutes after the last person goes away, or 30 minutes after a game ends without a rematch.
+
+Every change calls `settle` before its own step. So when the time of a step is over, an action is refused even if no server had looked at the room yet. When nobody does anything, the pending work calls it, at the moment that `nextDue` says. No server keeps a timer for a room, so any of them can do it.
+
+**Sides.** In the state, one person is `player` and the other one is `rival`. But in every browser, `player` is the person who looks at the screen. So the server turns everything around for the second person: `games/sides.ts` does it for the view, the chat and the summary, and `rooms/messages.ts` for the room.
+
+**Leaving.** While playing, the first `leave` only gives up: the person is still in the room, and can ask for a rematch. The next one takes them out. Somebody new gets another game, and nothing of the former one.
+
+**Enter first, leave later.** Each person is in one game or one room. Who creates or joins a room enters it, and only then leaves the place where they were. So a wrong code or a full room changes nothing, and their game goes on.
+
+### Who is connected
+
+A room has to know who is connected: the friend sees it, and the times above depend on it. For each person it saves the name of one connection, with the id of the server and the id of the socket. A new connection replaces the name. When an old one closes, its name is no longer there and nothing changes. So a page can be loaded again, or opened in another server, in any order.
+
+When a connection closes, its server tells the room at once, also when the server stops. But a server that dies can't tell it. So each server has a key in Redis that lasts 45 seconds, and renews it every 15. While somebody is connected, `settle` also runs every 30 seconds, and closes the connections of the servers without a key. The friend sees it a little more than a minute later at most.
+
+When Redis comes back after a failure, each server tells the rooms again who is connected. If a game or a room was lost with Redis, its people get `closed` with the reason `lost`, and their connection stays for the next game.
+
+### What Redis has
+
+| Key | What it has | When it goes away |
+|---|---|---|
+| `game:<id>` | The version and a game against the rival | 24 hours and 10 minutes after the last action |
+| `room:<code>` | The version and a room with its game | When the room closes, or 24 hours after the last change if no server is there to close it |
+| `place:<id>` | The last game or room where this person entered. The id is the hash of their cookie. | With that game or room. If they left the room, up to 24 hours later. |
+| `work:game`, `work:room` | The pending work, in order of time | Each item when it is done, or when its game or room is gone |
+| `server:<id>` | Nothing. It only says that this server is running. | 45 seconds after the last time that the server renewed it |
+
+The announcements aren't there, because Redis doesn't keep them. There are three kinds: something changed, a room closed, and a person connected.
+
+### Messages
+
+The exact data of each message is in [`packages/core/src/protocol`](../packages/core/src/protocol/index.ts): `http.ts` for the requests, `sockets.ts` for the socket messages and `errors.ts` for the errors.
+
+| HTTP request | What it does |
+|---|---|
+| `GET /health` | Tells the hosting that the server and Redis work |
+| `GET /api/me` | Who you are, and the game or room you can return to |
+| `POST /api/games` | Starts a game against the scripted rival. With the id of the previous game, the first turn alternates. |
+| `POST /api/rooms` | Creates a room: chat language, timer, call mode, nickname |
+| `POST /api/rooms/:code/join` | Joins a room with a nickname |
+
+| Socket message | Direction | What it does |
+|---|---|---|
+| `watch` | to the server | Enters your game or room, and receives everything again after a reconnection |
+| `act` | to the server | One player action, such as a question or a lowered card |
+| `start` | to the server | The admin starts the game |
+| `leave` | to the server | Gives up. When nobody is playing, leaves the room. |
+| `report` | to the server | Ends a game with a friend without a winner |
+| `rematch` | to the server | Asks your friend for another game. When both ask, the room goes back to choosing. |
+| `game` | to the browser | Your complete view, the chat, the deadline and the state of the rival |
+| `room` | to the browser | Who is here, who has chosen, who the admin is |
+| `closed` | to the browser | The room closed, the game was lost, or you opened it in another place |
+
+The server replies to each socket message: it went well, or the code of an error. `game` and `room` include the time of the server, and the browser must use it for countdowns, because its own clock can be wrong.
+
+The connection stays open between games: after `POST /api/games`, the browser sends `watch` with the new game. A rematch with a friend is a socket message, because the friend has to see it and agree.
 
 ### Running it
 
@@ -215,7 +299,7 @@ sequenceDiagram
 
 **Stopping.** After SIGTERM or Ctrl+C, the server does this in order:
 
-1. It takes no more pending work, stops its rivals and gives their turns back to the list, so another server takes them in a second. At the same time it cuts the sockets. The browsers connect again by themselves. This takes 1 second at most.
+1. It takes no more pending work, stops its rivals and gives their turns back to the list, so another server takes them in a second. At the same time it cuts the sockets, and tells the rooms who went away. The browsers connect again by themselves. This takes 1 second at most.
 2. It takes no new requests and cuts the connections that haven't sent a complete one. The others have 5 seconds to get their answer.
 3. It closes Redis, in 1 second at most, and exits with 0.
 
@@ -311,8 +395,11 @@ The 3D code loads after the first screen. Without WebGL, the same props go to a 
 | `apps/web/src/session` | How a game runs, is saved and is resumed. They also run in Node. |
 | `apps/web/src` | The texts and the calculations of the board, in a simulated browser. |
 | `apps/web/src/app/*.test.tsx` | The screens and dialogs, with the flat board. |
-| `apps/server/src` | How the server runs a game, with a store in memory and a clock that the test moves. Also the routes, the cookie, the logs and stopping. Without Redis or network. |
-| `apps/server/test/store.test.ts` | What is saved in a real Redis, and two servers that change the same game. |
-| `apps/server/test/games.test.ts` | Complete games against built servers as real processes, with real sockets. Servers stop or die in the rival's turn, connections drop, and Redis goes away. Everything that arrives is checked with the schemas and searched for the rival's character. |
+| `apps/server/src` | How the server runs a game and a room, with a store in memory and a clock that the test moves. Also the routes, the sockets, the cookie, the logs and stopping. Without Redis. |
+| `apps/server/test/store.test.ts` | What is saved in a real Redis, and two servers that change the same game or room. |
+| `apps/server/test/games.test.ts` | Complete games against built servers as real processes, with real sockets. Servers stop or die in the rival's turn, connections drop, and Redis goes away. |
+| `apps/server/test/rooms.test.ts` | Two friends in two of those servers: a complete game, call mode, refusals, lost connections, rematches and what time does. The test doesn't wait for minutes. It moves the times of the saved room back, and the servers do the rest. |
 | `apps/server/test/server.test.ts` | How the process starts and ends, and a Redis that stops, hangs and returns. |
 | `apps/web/e2e` | Three tests in a real browser, with the built game, the 3D board and the real rival: a turn with the mouse, a phone with reload and a second tab, and a whole game with the keyboard. They also check accessibility. |
+
+The games and rooms in `apps/server/test` have a last check that is the same for all their tests. Everything that a person received must follow the schemas and, before the end, not have the character of the other side. The logs of every server, also of one that died, must not have a text, a name, a room code or a cookie.

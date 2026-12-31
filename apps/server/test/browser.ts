@@ -1,16 +1,19 @@
 import type { PlayerAction } from "@whox-that/core/game";
 import {
+  errorBodySchema,
   gamePlaceSchema,
   type GameMessage,
   meSchema,
   type Reply,
   replySchema,
+  type RoomMessage,
+  roomPlaceSchema,
   toBrowserSchemas,
 } from "@whox-that/core/protocol";
 import { io, type ManagerOptions, type Socket, type SocketOptions } from "socket.io-client";
 import { expect, vi } from "vitest";
 import { nextAction } from "../src/games/testing";
-import type { Server } from "./servers";
+import { killServers, type Server } from "./servers";
 
 type Address = Pick<Server, "address">;
 
@@ -37,18 +40,31 @@ export async function send(socket: Socket, name: string, ...data: unknown[]): Pr
   return replySchema.parse(await socket.timeout(5_000).emitWithAck(name, ...data));
 }
 
-/** What `run` waits for, with an event or two instead of a fixed time. */
+/**
+ * Asks again every few milliseconds, until `run` doesn't fail. So `run` has to fail while there is nothing
+ * yet: an `undefined` would end the wait.
+ */
 export const until = <T>(run: () => T | Promise<T>, timeout = 10_000) => vi.waitFor(run, { timeout, interval: 10 });
 
-/** A person with a browser. Fails if something that arrives isn't a message of the protocol. */
+/** All the ones of this file, for `endAll`. */
+const people: Browser[] = [];
+
+/** A person with a browser. Keeps everything that arrives, for `endAll`. */
 export class Browser {
   cookie = "";
   readonly games: GameMessage[] = [];
+  readonly rooms: RoomMessage[] = [];
   readonly closed: string[] = [];
   readonly wrong: string[] = [];
   /** All the texts that went to the server or came from it in the chat. */
-  readonly texts = new Set<string>();
+  private readonly texts = new Set<string>();
+  private readonly codes = new Set<string>();
   socket!: Socket;
+
+  /** The nickname is only for friend rooms, where it is optional. */
+  constructor(readonly nickname?: string) {
+    people.push(this);
+  }
 
   get game(): GameMessage {
     const last = this.games.at(-1);
@@ -56,20 +72,66 @@ export class Browser {
     return last;
   }
 
+  /** With the same version as `game`, which arrives right after it. */
+  get room(): RoomMessage {
+    const last = this.rooms.at(-1);
+    if (!last) throw new Error("No room has arrived");
+    return last;
+  }
+
+  /** What nobody may find in the logs. */
+  get secrets(): string[] {
+    // A shorter one, such as "No", is part of other words.
+    const texts = [...this.texts].filter((text) => text.length > 3);
+    const names = this.games.flatMap(({ characters }) => characters.map(({ name }) => name));
+    const own = [this.cookie.split("=")[1], this.nickname].filter((value) => value !== undefined);
+    return [...own, ...this.codes, ...texts, ...names];
+  }
+
   async me(server: Address) {
     const response = await fetch(`${server.address}/api/me`, { headers: { cookie: this.cookie } });
     return meSchema.parse(await response.json());
   }
 
-  async newGame(server: Address, previousGameId?: string): Promise<string> {
-    const response = await fetch(`${server.address}/api/games`, {
+  private async post({ address }: Address, path: string, body: object) {
+    const response = await fetch(`${address}${path}`, {
       method: "POST",
-      headers: { "content-type": "application/json", cookie: this.cookie, origin: server.address },
-      body: JSON.stringify({ opponent: "simple", language: "en", previousGameId }),
+      headers: { "content-type": "application/json", cookie: this.cookie, origin: address },
+      body: JSON.stringify(body),
     });
-    expect(response.status).toBe(200);
-    this.cookie = response.headers.get("set-cookie")!.split(";", 1)[0]!;
-    return gamePlaceSchema.parse(await response.json()).gameId;
+    this.cookie = response.headers.get("set-cookie")?.split(";", 1)[0] ?? this.cookie;
+    return { status: response.status, body: await response.json() };
+  }
+
+  async newGame(server: Address, previousGameId?: string): Promise<string> {
+    const { status, body } = await this.post(server, "/api/games", { opponent: "simple", language: "en", previousGameId });
+    expect(status).toBe(200);
+    return gamePlaceSchema.parse(body).gameId;
+  }
+
+  /** Returns its code. */
+  async newRoom(server: Address, settings: object = {}): Promise<string> {
+    const room = { language: "en", timerMinutes: null, callMode: false, nickname: this.nickname, ...settings };
+    const { status, body } = await this.post(server, "/api/rooms", room);
+    expect(status).toBe(200);
+    const { roomCode } = roomPlaceSchema.parse(body);
+    this.codes.add(roomCode);
+    return roomCode;
+  }
+
+  private askToJoin(server: Address, code: string) {
+    this.codes.add(code);
+    return this.post(server, `/api/rooms/${code}/join`, { nickname: this.nickname });
+  }
+
+  async join(server: Address, code: string): Promise<void> {
+    expect(await this.askToJoin(server, code)).toEqual({ status: 200, body: { roomCode: code } });
+  }
+
+  /** The error of a room where they can't enter. */
+  async cantJoin(server: Address, code: string) {
+    const { status, body } = await this.askToJoin(server, code);
+    return { status, code: errorBodySchema.parse(body).error.code };
   }
 
   async connect(server: Address): Promise<Socket> {
@@ -78,6 +140,7 @@ export class Browser {
       const { success, error } = toBrowserSchemas[name]?.safeParse(message) ?? {};
       if (!success) this.wrong.push(`${name}: ${error?.message}`);
       else if (name === "closed") this.closed.push((message as { reason: string }).reason);
+      else if (name === "room") this.rooms.push(message as RoomMessage);
       else this.receive(message as GameMessage);
     });
     this.socket = socket;
@@ -94,6 +157,12 @@ export class Browser {
     expect(await send(this.socket, "watch", { gameId })).toEqual({ ok: true });
   }
 
+  /** Connects and watches the room. After a reload, it is the same. */
+  async open(server: Address, code: string) {
+    await this.connect(server);
+    expect(await send(this.socket, "watch", { roomCode: code })).toEqual({ ok: true });
+  }
+
   /** A new game, connected and watching it. */
   async enter(server: Address): Promise<string> {
     const gameId = await this.newGame(server);
@@ -106,8 +175,13 @@ export class Browser {
     expect(await send(this.socket, "act", { action })).toEqual({ ok: true });
   }
 
-  /** Waits for a view where the rival has nothing to do, after the version of the last one. */
-  async settled(after = -1, timeout?: number): Promise<GameMessage> {
+  /** The buttons of a friend room. */
+  async press(name: "start" | "leave" | "report" | "rematch") {
+    expect(await send(this.socket, name, {})).toEqual({ ok: true });
+  }
+
+  /** Waits for a view after this version where the simple rival has nothing to do. */
+  async settled(after: number, timeout?: number): Promise<GameMessage> {
     return until(() => {
       expect(this.game.version).toBeGreaterThan(after);
       expect(this.game.rivalTyping).toBe(false);
@@ -117,15 +191,72 @@ export class Browser {
 
   /** Plays until the game is as the test wants. */
   async playUntil(isEnough: (game: GameMessage) => boolean, random: () => number = Math.random) {
-    await until(() => this.game);
-    while (!isEnough(await this.settled())) {
-      const { version } = this.game;
-      await this.act(nextAction(this.game, random));
-      await until(() => expect(this.game.version).toBeGreaterThan(version));
+    let game = await this.settled(-1);
+    while (!isEnough(game)) {
+      await this.act(nextAction(game, random));
+      game = await this.settled(game.version);
     }
-    return this.game;
+    return game;
   }
 
   /** Its own turn, before the question. */
   untilMyTurn = () => this.playUntil(({ view }) => view.phase === "asking");
+}
+
+/** The character of the other side: the end of the game tells it, and a friend of this file knows it before. */
+function secretOfRival(person: Browser, id: string): string | null {
+  const ended = person.games.find((game) => game.id === id && game.summary !== null);
+  if (ended?.summary) return ended.summary.secrets.rival;
+  const ofOthers = people.filter((other) => other !== person).flatMap(({ games }) => games);
+  return ofOthers.findLast((game) => game.id === id)?.view.own.secret ?? null;
+}
+
+/** All of a message but what may have the name: the 24 cards, the person's own side and the guesses. */
+function hiddenPart({ characters, view: { own, history, ...view }, messages, ...rest }: GameMessage): object {
+  return {
+    ...rest,
+    view,
+    cards: [characters.length, own.upCount],
+    history: history.filter(({ type }) => type !== "guess"),
+    messages: messages.filter((message) => !JSON.stringify(message).includes("event.guessed")),
+  };
+}
+
+/** Before the end of each game, nothing that this person received had the character of the other side. */
+function expectNoEarlySecret(person: Browser) {
+  for (const id of new Set(person.games.map((game) => game.id))) {
+    const secret = secretOfRival(person, id);
+    if (secret === null) continue;
+    const games = person.games.filter((game) => game.id === id && game.view.phase !== "ended");
+    const rooms = person.rooms.filter(({ gameId, state }) => gameId === id && state !== "ended");
+    const cards = person.games.find((game) => game.id === id)!.characters;
+    const { name } = cards.find((character) => character.id === secret)!;
+    // The letters of a code could be a name by chance.
+    for (const message of [...games.map(hiddenPart), ...rooms.map((room) => ({ ...room, code: "" }))]) {
+      const text = JSON.stringify(message).toLowerCase();
+      expect(text).not.toContain(secret.toLowerCase());
+      expect(text).not.toContain(name.toLowerCase());
+    }
+  }
+}
+
+export function expectPrivate(logs: string) {
+  for (const secret of new Set(people.flatMap(({ secrets }) => secrets))) expect(logs).not.toContain(secret);
+  // Only where the server itself listens.
+  expect(logs.replace(/^.*Server listening.*$/m, "")).not.toContain("127.0.0.1");
+}
+
+/**
+ * Closes everything, after the last test of a file. Whatever the tests did, all that arrived was right, nobody
+ * learned a character too early, and no server failed or wrote anything private, not even one that died.
+ */
+export async function endAll() {
+  closeBrowsers();
+  const outputs = await killServers();
+  expect(people.flatMap(({ wrong }) => wrong)).toEqual([]);
+  people.forEach(expectNoEarlySecret);
+  for (const { errors, logs } of outputs) {
+    expect(errors).toBe("");
+    expectPrivate(logs);
+  }
 }

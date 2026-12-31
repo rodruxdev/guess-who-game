@@ -1,0 +1,197 @@
+import { randomUUID } from "node:crypto";
+import type { PlayerAction, Side } from "@whox-that/core/game";
+import type { Reply } from "@whox-that/core/protocol";
+import { type Cards, type Log, lookForWork, type Plan, type Work } from "../games";
+import { messagesOf, type RoomMessages } from "./messages";
+import {
+  act,
+  connect,
+  createRoom,
+  type Deal,
+  disconnect,
+  join,
+  leave,
+  nextDue,
+  refusal,
+  type Refusal,
+  rematch,
+  report,
+  type Room,
+  type RoomSettings,
+  serversOf,
+  settle,
+  sideOf,
+  start,
+} from "./room";
+import type { RoomStore } from "./store";
+
+/** How long a server has a room for itself to do what is due. If it dies, another one does it after this. */
+const LEASE_MS = 10_000;
+/** A room closes much earlier by itself. This only cleans what no server closed. */
+const DELETE_MS = 24 * 60 * 60_000;
+
+/** How many times a change starts again because another one came first, or a new code because it is taken. */
+const MAX_TRIES = 5;
+
+export interface RoomsOptions {
+  readonly store: RoomStore;
+  readonly cards: Cards;
+  readonly now: () => number;
+  /** Numbers in [0, 1). */
+  readonly random: () => number;
+  readonly newCode: () => string;
+  /** The ones of these servers that are still running. */
+  readonly aliveAmong: (servers: readonly string[]) => Promise<ReadonlySet<string>>;
+  readonly log: Log;
+}
+
+export interface NewRoom extends RoomSettings {
+  readonly nickname: string | null;
+}
+
+const OK: Reply = { ok: true };
+const NOT_FOUND = refusal("room_not_found");
+
+const planFor = (room: Room, at: number): Plan<"room"> => ({
+  deleteAt: at + DELETE_MS,
+  work: { room: nextDue(room, at) },
+});
+
+/** Runs the friend rooms and their games. Who asks has already been recognized. */
+export function createRooms({ store, cards, now, random, newCode, aliveAmong, log }: RoomsOptions) {
+  const stopping = new AbortController();
+  let looking = Promise.resolve();
+
+  const save = (room: Room, at: number, entering?: string) =>
+    store.save({ ...room, version: room.version + 1 }, planFor(room, at), entering);
+
+  async function isPlaceOf(personId: string, code: string): Promise<boolean> {
+    const place = await store.placeOf(personId);
+    return place?.type === "room" && place.id === code;
+  }
+
+  /**
+   * Applies what is due and then a step to the newest version of a room, and saves both together. The
+   * step can run several times. If it is refused, what was due is saved anyway. With the step, the room
+   * is the new place of who is `entering`.
+   */
+  async function change(
+    code: string,
+    step: (room: Room, at: number) => Room | Refusal,
+    entering?: string,
+  ): Promise<Reply> {
+    for (let tries = 0; tries < MAX_TRIES; tries++) {
+      const room = await store.load(code);
+      if (!room) return NOT_FOUND;
+      const at = now();
+      // Only the pending work asks which servers are running.
+      const settled = settle(room, at, () => true);
+      if (settled === "closed") {
+        if (await store.remove(room)) return NOT_FOUND;
+        continue;
+      }
+      const result = step(settled, at);
+      if ("ok" in result) {
+        if (settled === room || (await save(settled, at))) return result;
+      } else if (result === room && (!entering || (await isPlaceOf(entering, code)))) return OK;
+      else if (await save(result, at, entering)) return OK;
+    }
+    throw new Error("Other changes always came first");
+  }
+
+  const changeOwn = (
+    personId: string,
+    code: string,
+    step: (room: Room, side: Side, at: number) => Room | Refusal,
+  ): Promise<Reply> =>
+    change(code, (room, at) => {
+      const side = sideOf(room, personId);
+      return side ? step(room, side, at) : NOT_FOUND;
+    });
+
+  async function deal(): Promise<Deal> {
+    return { id: randomUUID(), characters: await cards.draw(), random };
+  }
+
+  /** If another change comes first, it applies what is due and plans the next look, so there is no second try. */
+  async function doWork(work: Work<"room">): Promise<void> {
+    const room = await store.load(work.id);
+    if (!room) return;
+    const alive = await aliveAmong(serversOf(room));
+    const at = now();
+    const settled = settle(room, at, (server) => alive.has(server));
+    if (settled === "closed") await store.remove(room);
+    else if (settled === room) await store.lookLater(room, nextDue(room, at));
+    else await save(settled, at);
+  }
+
+  return {
+    /** Looks for what is due until `stop`, also of servers that have stopped. */
+    run() {
+      looking = lookForWork({ store, doWork, leaseMs: LEASE_MS, now, log, signal: stopping.signal });
+    },
+
+    async stop(): Promise<void> {
+      stopping.abort();
+      await looking;
+    },
+
+    /** Creates a room and returns its code. The person is still in their former place. */
+    async create(personId: string, { nickname, ...settings }: NewRoom): Promise<string> {
+      for (let tries = 0; tries < MAX_TRIES; tries++) {
+        const previous = await store.placeOf(personId);
+        const at = now();
+        const room = createRoom(newCode(), personId, nickname, settings, at);
+        if (await store.create(room, personId, previous, planFor(room, at))) return room.code;
+      }
+      throw new Error("Every new code was taken, or this person kept entering other places");
+    },
+
+    /** Also for a person who is already there. The others are still in their former place. */
+    async join(personId: string, code: string, nickname: string | null): Promise<Reply> {
+      const dealt = await deal();
+      return change(code, (room, at) => join(room, personId, nickname, dealt, at), personId);
+    },
+
+    /** The code of the room where this person is. */
+    async openRoomOf(personId: string): Promise<string | null> {
+      const place = await store.placeOf(personId);
+      const room = place?.type === "room" ? await store.load(place.id) : null;
+      return room && sideOf(room, personId) ? room.code : null;
+    },
+
+    /** Everything that this person may see. Null if they aren't in such a room. */
+    async messagesFor(personId: string, code: string): Promise<RoomMessages | null> {
+      const room = await store.load(code);
+      const side = room && sideOf(room, personId);
+      if (!side) return null;
+      const game = room.game && { ...room.game, characters: cards.withPictures(room.game.characters) };
+      return messagesOf({ ...room, game }, side, now());
+    },
+
+    /** `connection` is `<server>/<socket>`. The former one of this person no longer counts. */
+    watch: (personId: string, code: string, connection: string) =>
+      changeOwn(personId, code, (room, side, at) => connect(room, side, connection, at)),
+
+    connectionClosed: (personId: string, code: string, connection: string) =>
+      changeOwn(personId, code, (room, side, at) => disconnect(room, side, connection, at)),
+
+    act: (personId: string, code: string, action: PlayerAction) =>
+      changeOwn(personId, code, (room, side, at) => act(room, side, action, at)),
+
+    start: (personId: string, code: string) => changeOwn(personId, code, start),
+
+    /** While playing, it only gives up, and they are still in the room. */
+    leave: (personId: string, code: string) => changeOwn(personId, code, leave),
+
+    /** Ends the game without a winner, and they are still in the room. */
+    report: (personId: string, code: string) => changeOwn(personId, code, report),
+
+    async rematch(personId: string, code: string): Promise<Reply> {
+      const dealt = await deal();
+      return changeOwn(personId, code, (room, side) => rematch(room, side, dealt));
+    },
+  };
+}
+
+export type Rooms = ReturnType<typeof createRooms>;

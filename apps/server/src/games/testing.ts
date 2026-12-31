@@ -4,63 +4,80 @@ import { type GameMessage, toBrowserSchemas } from "@whox-that/core/protocol";
 import { createScriptedRival, type Rival } from "@whox-that/core/rival";
 import { CAST, createSeededRandom, groupsTruth, understandQuestion } from "@whox-that/core/rival/testing";
 import { expect, vi } from "vitest";
+import { createCards } from "./cards";
 import type { Game } from "./game";
 import { createGames, type Games, type GamesOptions } from "./games";
-import type { GameStore, Plan, Work } from "./store";
+import type { Log } from "./log";
+import type { GameStore, GameWork, Place, Plan, Work } from "./store";
 
-/** Keeps the games as text, as Redis does. */
-export class MemoryStore implements GameStore {
-  private readonly games = new Map<string, { text: string; deleteAt: number }>();
-  private readonly lastGames = new Map<string, string>();
-  /** When each work is due, by "type:gameId". */
+/** Keeps values with their work and their people, as text, as Redis does. */
+export class MemorySaved<Value extends { readonly version: number }, Type extends string> {
+  private readonly values = new Map<string, { text: string; deleteAt: number }>();
+  /** When each work is due, by "type:id". */
   readonly work = new Map<string, number>();
   /** Runs before each save, for a test that needs something to happen in between. */
   beforeSave: () => Promise<unknown> = () => Promise.resolve();
 
-  private read(id: string): Game | null {
-    const saved = this.games.get(id);
-    return saved && saved.deleteAt > Date.now() ? (JSON.parse(saved.text) as Game) : null;
+  /** Games and rooms share `places`, if a test has both. */
+  constructor(protected readonly places = new Map<string, Place>()) {}
+
+  protected read(id: string): Value | null {
+    const saved = this.values.get(id);
+    return saved && saved.deleteAt > Date.now() ? (JSON.parse(saved.text) as Value) : null;
   }
 
-  private write(game: Game, { deleteAt, work }: Plan) {
-    this.games.set(game.id, { text: JSON.stringify(game), deleteAt });
-    for (const [type, due] of Object.entries(work)) {
-      if (due === null) this.work.delete(`${type}:${game.id}`);
-      else this.work.set(`${type}:${game.id}`, due);
+  private write(id: string, value: Value, { deleteAt, work }: Plan<Type>) {
+    this.values.set(id, { text: JSON.stringify(value), deleteAt });
+    for (const [type, due] of Object.entries(work) as [Type, number | null][]) {
+      if (due === null) this.work.delete(`${type}:${id}`);
+      else this.work.set(`${type}:${id}`, due);
     }
+  }
+
+  protected writeNew(place: Place, value: Value, personId: string, previous: Place | null, plan: Plan<Type>): boolean {
+    if (this.read(place.id) || this.places.get(personId)?.id !== previous?.id) return false;
+    this.places.set(personId, place);
+    this.write(place.id, value, plan);
+    return true;
+  }
+
+  protected async writeNext(id: string, value: Value, plan: Plan<Type>): Promise<boolean> {
+    await this.beforeSave();
+    if (this.read(id)?.version !== value.version - 1) return false;
+    this.write(id, value, plan);
+    return true;
+  }
+
+  protected erase(id: string) {
+    this.values.delete(id);
+    for (const name of this.work.keys()) if (name.endsWith(`:${id}`)) this.work.delete(name);
+    for (const [personId, place] of this.places) if (place.id === id) this.places.delete(personId);
   }
 
   load = (id: string) => Promise.resolve(this.read(id));
 
-  lastGameOf = (personId: string) => Promise.resolve(this.lastGames.get(personId) ?? null);
-
-  create = (game: Game, previousId: string | null, plan: Plan) => {
-    if ((this.lastGames.get(game.personId) ?? null) !== previousId) return Promise.resolve(false);
-    this.lastGames.set(game.personId, game.id);
-    this.write(game, plan);
-    return Promise.resolve(true);
-  };
-
-  save = async (game: Game, plan: Plan) => {
-    await this.beforeSave();
-    if (this.read(game.id)?.version !== game.version - 1) return false;
-    this.write(game, plan);
-    return true;
-  };
+  placeOf = (personId: string) => Promise.resolve(this.places.get(personId) ?? null);
 
   takeWork = (now: number, until: number) => {
     const due = [...this.work].filter(([, at]) => at <= now).map(([name]) => name);
     due.forEach((name) => this.work.set(name, until));
     return Promise.resolve(
       due.map((name) => {
-        const [type, gameId] = name.split(":") as [Work["type"], string];
-        return { type, gameId };
+        const [type, id] = name.split(":") as [Type, string];
+        return { type, id };
       }),
     );
   };
+}
 
-  moveWork = ({ type, gameId }: Work, due: number) => {
-    if (this.work.has(`${type}:${gameId}`)) this.work.set(`${type}:${gameId}`, due);
+export class MemoryStore extends MemorySaved<Game, GameWork> implements GameStore {
+  create = (game: Game, previous: Place | null, plan: Plan<GameWork>) =>
+    Promise.resolve(this.writeNew({ type: "game", id: game.id }, game, game.personId, previous, plan));
+
+  save = (game: Game, plan: Plan<GameWork>) => this.writeNext(game.id, game, plan);
+
+  moveWork = ({ type, id }: Work<GameWork>, due: number) => {
+    if (this.work.has(`${type}:${id}`)) this.work.set(`${type}:${id}`, due);
     return Promise.resolve();
   };
 }
@@ -74,18 +91,22 @@ export const adapterWith = (changes: Partial<CharacterSetAdapter> = {}): Charact
 export const instantRival = (seed = 1): Rival =>
   createScriptedRival({ random: createSeededRandom(seed), wait: () => Promise.resolve() });
 
-/** The part of a server that runs games, with everything it logs. */
-export function newGames(options: Partial<GamesOptions> = {}) {
+/** What games and rooms need, with everything that they log. */
+export function newParts(random = createSeededRandom(1), adapter = adapterWith()) {
   const logs: object[] = [];
-  const games = createGames({
-    store: new MemoryStore(),
-    rival: instantRival(),
-    adapter: adapterWith(),
-    now: Date.now,
-    random: createSeededRandom(1),
-    log: { error: (details, message) => void logs.push({ ...details, message }) },
-    ...options,
-  });
+  const log: Log = { error: (details, message) => void logs.push({ ...details, message }) };
+  const shared = { now: Date.now, random, log };
+  return { logs, parts: { ...shared, cards: createCards({ adapter, ...shared }) } };
+}
+
+/** The part of a server that runs games, with everything it logs. */
+export function newGames({
+  adapter,
+  random,
+  ...options
+}: Partial<Omit<GamesOptions, "cards">> & { adapter?: CharacterSetAdapter } = {}) {
+  const { logs, parts } = newParts(random, adapter);
+  const games = createGames({ store: new MemoryStore(), rival: instantRival(), ...parts, ...options });
   return { games, logs };
 }
 

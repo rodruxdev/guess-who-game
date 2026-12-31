@@ -54,3 +54,5 @@ export function createCards({ adapter, now, random, log }: CardsOptions) {
     withPictures,
   };
 }
+
+export type Cards = ReturnType<typeof createCards>;

@@ -3,7 +3,7 @@ import type { Rival, RivalFailure } from "@whox-that/core/rival";
 import type { Game } from "./game";
 import type { Log } from "./log";
 import { applyPlay, askNext } from "./rivalTurn";
-import type { GameStore, Work } from "./store";
+import type { GameStore, GameWork, Work } from "./store";
 import { wait } from "./wait";
 
 /**
@@ -29,7 +29,7 @@ export function createRivalWork({ rival, store, now, log, change }: RivalWorkOpt
   const thinking = new Map<string, { since: number; stop: () => void; done: Promise<void> }>();
   let isStopping = false;
 
-  const giveBack = (work: Work) =>
+  const giveBack = (work: Work<GameWork>) =>
     store.moveWork(work, now()).catch(() => {
       // Another server takes it later, when its lease ends.
     });
@@ -50,26 +50,26 @@ export function createRivalWork({ rival, store, now, log, change }: RivalWorkOpt
     return failure;
   }
 
-  async function think(work: Work, since: number, signal: AbortSignal): Promise<void> {
+  async function think(work: Work<GameWork>, since: number, signal: AbortSignal): Promise<void> {
     for (const pause of PAUSES_MS) {
       if (pause > 0) {
         await store.moveWork(work, now() + pause + LEASE_MS);
         await wait(pause, signal);
       }
-      const game = await store.load(work.gameId);
+      const game = await store.load(work.id);
       if (game?.rivalSince !== since) return;
       const failure = await play(game, signal);
       if (failure === null) return;
-      log.error({ reason: failure }, "The rival failed");
+      log.error({ gameId: work.id, reason: failure }, "The rival failed");
     }
-    await change(work.gameId, (game) => (game.rivalSince === since ? { ...game, rivalSince: null } : game));
+    await change(work.id, (game) => (game.rivalSince === since ? { ...game, rivalSince: null } : game));
   }
 
   return {
     /** Starts what the game waits for, without waiting for the rival. */
     async start({ id, rivalSince }: Pick<Game, "id" | "rivalSince">): Promise<void> {
       if (rivalSince === null) return;
-      const work: Work = { type: "rival", gameId: id };
+      const work: Work<GameWork> = { type: "rival", id };
       if (isStopping) return giveBack(work);
       const current = thinking.get(id);
       if (current?.since === rivalSince) return;
@@ -78,7 +78,7 @@ export function createRivalWork({ rival, store, now, log, change }: RivalWorkOpt
       const controller = new AbortController();
       const done = think(work, rivalSince, controller.signal)
         // The work stays in the list, and a server takes it again later.
-        .catch((err: unknown) => log.error({ err }, "The rival's turn wasn't saved"))
+        .catch((err: unknown) => log.error({ gameId: id, err }, "The rival's turn wasn't saved"))
         .finally(() => {
           if (thinking.get(id)?.done === done) thinking.delete(id);
         });
@@ -91,7 +91,7 @@ export function createRivalWork({ rival, store, now, log, change }: RivalWorkOpt
       const unfinished = [...thinking];
       for (const [, { stop }] of unfinished) stop();
       await Promise.all(unfinished.map(([, { done }]) => done));
-      await Promise.all(unfinished.map(([gameId]) => giveBack({ type: "rival", gameId })));
+      await Promise.all(unfinished.map(([id]) => giveBack({ type: "rival", id })));
     },
   };
 }

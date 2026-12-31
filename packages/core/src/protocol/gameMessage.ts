@@ -47,7 +47,7 @@ const chatMessageSchema = z.union([
 ]);
 
 const rivalSchema = z.discriminatedUnion("type", [
-  /** `view.other` says whether they are connected. */
+  /** The `room` message says whether they are connected. `view.other` only knows it while playing. */
   z.strictObject({ type: z.literal("person"), name: nameSchema }),
   /** Once it has stopped, the game waits for the person's `rivalChoice`. */
   z.strictObject({ type: z.literal("ai"), hasStopped: z.boolean() }),

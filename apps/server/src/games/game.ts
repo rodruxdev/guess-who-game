@@ -1,23 +1,18 @@
-import type { Character } from "@whox-that/core/characters";
 import { applyAction, type GameState, type PlayerAction, viewFor } from "@whox-that/core/game";
-import type { ChatMessage } from "@whox-that/core/protocol";
 import type { Language } from "@whox-that/core/shared";
+import type { Match } from "./match";
 
-/** Change it whenever `Game` or the state of the rules changes. Saved games with another number end. */
-export const GAME_FORMAT = 1;
+/** Change it whenever `Game` or the state of the rules changes. A server only reads the games with its number. */
+export const GAME_FORMAT = 2;
 
-/** Has both characters. Nobody receives it: `messageFor` builds what its person may see. */
-export interface Game {
-  readonly id: string;
+/** One person against the rival. `messageFor` builds what the person may see. */
+export interface Game extends Match {
   /** Grows by one with each save. */
   readonly version: number;
   readonly personId: string;
   readonly language: Language;
-  readonly characters: readonly Character[];
-  /** Without the pending message: only the rival can tell whether it is valid. */
-  readonly state: GameState;
+  /** Its message is in the chat but not in the state: only the rival can tell whether it is valid. */
   readonly pending: Pending | null;
-  readonly messages: readonly ChatMessage[];
   /** Of the person. */
   readonly lastActionAt: number;
   /**

@@ -19,7 +19,7 @@ These buttons only explain that they are not ready:
 
 A real AI rival needs a server and is planned for later. See the [brief](docs/release-1-brief.md) and the [backend design](docs/backend-design.md).
 
-The server can already run a complete game against the scripted rival, but the web app doesn't use it yet. Until then, the rival's character is saved in your browser with the game, so anyone who opens the browser's tools can find it.
+The server can already run a complete game against the scripted rival or between two friends, but the web app doesn't use it yet. Until then, the rival's character is saved in your browser with the game, so anyone who opens the browser's tools can find it.
 
 ## Run it
 
@@ -139,7 +139,7 @@ The summary goes to the screen, and everything else to a file in `apps/server/ev
 | `apps/web/src/i18n` | The texts in the three languages |
 | `apps/web/src/scene` | The 3D board and the flat one |
 | `apps/web/src/app` | Screens, chat and dialogs |
-| `apps/server/src` | The server. It runs games against the scripted rival. |
+| `apps/server/src` | The server. It runs games against the scripted rival, and rooms for two friends. |
 
 ## Unofficial fan project
 
