@@ -208,9 +208,9 @@ describe("joining a room", () => {
 });
 
 it.each([
-  ["en", "Play only with somebody you know.", "Your friend only sees your nickname, your questions and your answers."],
-  ["es", "Juega solo con alguien que conozcas.", "Tu amigo solo ve tu apodo, tus preguntas y tus respuestas."],
-  ["pt", "Jogue só com alguém que você conhece.", "Seu amigo só vê seu apelido, suas perguntas e suas respostas."],
+  ["en", "Play only with somebody you know.", "Your friend only sees your nickname and what you do in the game, such as your questions, your answers and your guesses."],
+  ["es", "Juega solo con alguien que conozcas.", "Tu amigo solo ve tu apodo y lo que haces en la partida, como tus preguntas, tus respuestas y tus intentos de adivinar."],
+  ["pt", "Jogue só com alguém que você conhece.", "Seu amigo só vê seu apelido e o que você faz no jogo, como suas perguntas, suas respostas e seus palpites."],
 ] as const)("both forms say to play only with somebody known and what they see, and don't ask for a language: %s", async (language, text, sees) => {
   const { user, server } = await openApp({ language });
   await user.click(button(/^(Play with a friend|Jugar con un amigo|Jogar com um amigo)$/));

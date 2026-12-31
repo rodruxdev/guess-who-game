@@ -8,6 +8,8 @@ COPY packages/core/package.json packages/core/
 RUN npm ci --ignore-scripts --workspace=@whox-that/web --include-workspace-root
 COPY packages/core packages/core
 COPY apps/web apps/web
+# Where people can write to the owner. Everybody sees it in the pages about privacy and for parents.
+ARG VITE_CONTACT_EMAIL
 RUN npx vite build apps/web
 
 FROM nginx/nginx-unprivileged:1.30-alpine

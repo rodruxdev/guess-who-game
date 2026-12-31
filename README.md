@@ -66,11 +66,27 @@ The server reads these variables, and the ones to [let people sign in](#let-peop
 | `DATABASE_URL` | Where SQLite is. A file, such as `file:/data/whox-that.db`, or a hosted database, such as `libsql://database.example?authToken=...`. An address with `https:` also works. The token is a secret. | |
 | `REPORTS_KEY` | A secret that encrypts the reports: 32 bytes in base64. `openssl rand -base64 32` makes one. It also signs the cookies of the accounts and makes [the code that replaces each email](docs/architecture.md#signing-in), so the server doesn't start with the key for development if `PUBLIC_URL` is on the internet. With `NODE_ENV=production`, as in the image of Docker, it doesn't start either without a `PUBLIC_URL`. **Keep a copy in a safe place, such as a password manager.** If you change or lose it, nobody can read the reports that it encrypted, and everybody has to sign in again. A link by email then can't find the account of before, and starts a new one without its totals. Google and GitHub still find it. | |
 
+The web app reads one more, only when it is built. So `npm run build` and `npm run dev` need it in the terminal, and `docker compose up --build` also takes it from the file `.env`.
+
+| Variable | What it is | Default |
+|---|---|---|
+| `VITE_CONTACT_EMAIL` | The email where people can write to you. Everybody can read it in the pages [Privacy and For parents](#before-the-game-is-online). | The pages say that there is no contact address yet |
+
+### Before the game is online
+
+The pages `/guess-who-game/privacy/` and `/guess-who-game/parents/` say what the game does with the data of the people. They are drafts, and say it in their first line.
+
+1. Build the web app with `VITE_CONTACT_EMAIL`.
+2. Ask OpenAI for zero data retention: [the next part](#before-the-ai-is-online) says why.
+3. Write in the page about privacy which companies have the server and its data, which one sends the emails, and for how long they keep the logs and the emails. Today it says that the server isn't chosen yet.
+4. Ask a lawyer to check both pages, in the three languages. The texts are in `apps/web/src/app/pages/texts`.
+5. Then turn off the line of the draft: `IS_DRAFT` in `apps/web/src/app/pages/draft.ts`. Change `LAST_CHANGE` there too.
+
 ### Before the AI is online
 
 Children may play, so ask OpenAI for **zero data retention** for your project. Then it doesn't keep what people write. [Its guide about people under 18](https://developers.openai.com/api/docs/guides/safety-checks/under-18-api-guidance) asks for it before it receives personal data of children.
 
-The server always sends `store: false`, but that isn't the same: OpenAI can still keep the texts for up to 30 days, to look for abuse. The game says so in "What happens with what you write". When OpenAI accepts, change that text.
+The server always sends `store: false`, but that isn't the same: OpenAI can still keep the texts for up to 30 days, to look for abuse. The game says so in "What happens with what you write" and in the pages about privacy and for parents. When OpenAI accepts, change those texts.
 
 ### Let people sign in
 
@@ -253,7 +269,7 @@ If step 4 comes before the server sends anything, the alert "The server is down"
 ## Change it
 
 - **Title:** `apps/web/src/app/title.ts` is the only place with the name of the game.
-- **Texts:** `apps/web/src/i18n` has one file for each language. The type check fails if a text is missing.
+- **Texts:** `apps/web/src/i18n` has one file for each language. The type check fails if a text is missing. The pages about privacy and for parents have theirs in `apps/web/src/app/pages/texts`.
 - **Numbers of the rules:** `packages/core/src/game/limits.ts` has all of them, and the texts take them from there. Another number of cards also needs other grids in `apps/web/src/scene`; the type check fails until both agree.
 - **Questions between friends:** `packages/core/src/shared/questions.ts` has the ready-made ones, by topic, in the three languages. A new one is one more line, with a code made from the facts of the characters.
 - **Nicknames:** `packages/core/src/shared/nicknames.ts` has the list. Many animals are an insult in some country, so ask somebody from there before adding one.

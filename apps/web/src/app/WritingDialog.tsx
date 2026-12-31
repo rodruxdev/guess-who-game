@@ -1,12 +1,9 @@
 import { useTranslation } from "react-i18next";
 import { RESUME_HOURS } from "@whox-that/core/game";
+import { OPENAI_DAYS, REPORT_DAYS } from "./numbers";
+import { PageLink } from "./PageLink";
 import { Button } from "./ui/Button";
 import { Dialog } from "./ui/Dialog";
-
-/** For how long OpenAI can keep a text. docs/architecture.md, "AI rival", explains why. */
-const OPENAI_DAYS = 30;
-/** The same as REPORT_MS of the server, in apps/server/src/records/recorder.ts. */
-const REPORT_DAYS = 30;
 
 /** What happens with what the person writes. It must only say what is true: docs/architecture.md, "What lasts". */
 export function WritingDialog({ onClose }: { onClose: () => void }) {
@@ -27,6 +24,9 @@ export function WritingDialog({ onClose }: { onClose: () => void }) {
       <p>{t("writing.chat", { hours: RESUME_HOURS })}</p>
       <p>{t("writing.reports", { days: REPORT_DAYS })}</p>
       <p>{t("writing.friend")}</p>
+      <p>
+        <PageLink page="privacy" isNewTab />
+      </p>
     </Dialog>
   );
 }

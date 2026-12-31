@@ -81,10 +81,10 @@ const coreBorder = (folder, allowed, message) =>
 
 /* apps/web */
 
-/** Another folder by its name, or the light entry of the scene. */
-const ENTRIES = ["[^./][^/]*", "scene/light"];
+/** Another folder by its name, or one of the light entries, which don't bring the game along. */
+const ENTRIES = ["[^./][^/]*", "scene/light", "i18n/light", "app/pages"];
 const USE_ENTRIES =
-  "Import the folder itself, such as '../session' or '@whox-that/core/game', and export what you need from its index (or from scene/light).";
+  "Import the folder itself, such as '../session' or '@whox-that/core/game', and export what you need from its index (or from scene/light or i18n/light).";
 
 /** The rival plays on the server. Only tests can import its helpers. */
 const WEB_CORE_FOLDERS = CORE_FOLDERS.filter((folder) => folder !== "rival");

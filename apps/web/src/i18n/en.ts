@@ -1,6 +1,5 @@
 /** A key that ends in `_friend` takes the place of the one without it in a game with a friend: app/friend.ts. */
 export const en = {
-  languageName: "English",
   languageGroup: "Language",
   /** Numbers that start a sentence. A limit of the rules without its word here doesn't pass the type check. */
   numberWord: { "3": "Three" },
@@ -155,6 +154,8 @@ export const en = {
     parents: "If you are under {{age}}, ask your parents first.",
     goOn: "I understand, let's play",
   },
+  /** The links to our two pages, with their titles. */
+  pages: { privacy: "Privacy", parents: "For parents" },
   writing: {
     title: "What happens with what you write",
     ai: "In a game against the AI, OpenAI receives what you write, because the AI is theirs. It can keep it for up to {{days}} days, to look for abuse.",
@@ -164,7 +165,7 @@ export const en = {
       "We delete the chat about an hour after the game ends. A game that you leave ends after {{hours}} hours. Then we only keep facts such as who won, and nothing that you wrote.",
     reports:
       "There is one exception. If you report an answer of the AI, we can read your question and the answer, and we delete them after {{days}} days.",
-    friend: "In a game with a friend, nobody writes. Your friend only sees your nickname, your questions and your answers.",
+    friend: "In a game with a friend, nobody writes. Your friend only sees your nickname and what you do in the game, such as your questions, your answers and your guesses.",
   },
   choose: {
     title: "Choose your character",

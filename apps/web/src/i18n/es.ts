@@ -1,7 +1,6 @@
 import type { Translation } from "./en";
 
 export const es: Translation = {
-  languageName: "Español",
   languageGroup: "Idioma",
   numberWord: { "3": "Tres" },
   time: {
@@ -146,6 +145,7 @@ export const es: Translation = {
     parents: "Si tienes menos de {{age}} años, primero pide permiso a tus papás.",
     goOn: "Entendido, ¡a jugar!",
   },
+  pages: { privacy: "Privacidad", parents: "Para padres" },
   writing: {
     title: "Qué pasa con lo que escribes",
     ai: "En una partida contra la IA, OpenAI recibe lo que escribes, porque la IA es suya. Puede guardarlo hasta {{days}} días para detectar abusos.",
@@ -155,7 +155,7 @@ export const es: Translation = {
       "Borramos el chat más o menos una hora después del final de la partida. Una partida que dejas sin terminar acaba después de {{hours}} horas. Después solo guardamos datos como quién ganó, y nada de lo que escribiste.",
     reports:
       "Hay una excepción. Si reportas una respuesta de la IA, podemos leer tu pregunta y la respuesta, y las borramos a los {{days}} días.",
-    friend: "En una partida con un amigo, nadie escribe. Tu amigo solo ve tu apodo, tus preguntas y tus respuestas.",
+    friend: "En una partida con un amigo, nadie escribe. Tu amigo solo ve tu apodo y lo que haces en la partida, como tus preguntas, tus respuestas y tus intentos de adivinar.",
   },
   choose: {
     title: "Elige tu personaje",
