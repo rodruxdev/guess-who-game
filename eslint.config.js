@@ -9,7 +9,7 @@ import tseslint from "typescript-eslint";
 
 const TESTING = ["**/*.test.{ts,tsx}", "**/testing.{ts,tsx}", "**/testing/**"];
 /** Tests may also use the testing helpers of another folder, and nothing else from inside it. */
-const HELPERS = "([^./]+/)?testing(/[^/]+)?";
+const HELPERS = "([^./]+/)*testing(/[^/]+)?";
 
 const restrict = (patterns) => ({
   "no-restricted-imports": ["error", { patterns }],
@@ -107,9 +107,10 @@ const USE_INDEX =
   "Import the folder itself, such as '../data' or '@whox-that/core/game', and export what you need from its index.";
 const SERVER_ENTRIES = ["[^./][^/]*"];
 const ONLY_IN_DATA = { regex: "^@?redis(/|$)", message: "Only data knows Redis: export what you need from its index." };
+const ONLY_IN_AI = { regex: "^openai(/|$)", message: "Only ai knows OpenAI: export what you need from its index." };
 const READ_IN_CONFIG = "Read the environment in config.ts, and receive the value as a parameter.";
-const serverBorder = (folder, others) =>
-  border(`apps/server/src/${folder}`, SERVER_ENTRIES, USE_INDEX, (helpers) => [
+const serverBorder = (folder, others, allowed = SERVER_ENTRIES) =>
+  border(`apps/server/${folder}`, allowed, USE_INDEX, (helpers) => [
     ...fromCore([...CORE_FOLDERS, ...helpers], USE_INDEX),
     ...others,
   ]);
@@ -155,17 +156,21 @@ const borders = [
   { files: ["apps/web/src/session/savedGame.ts"], rules: noBrowser("localStorage") },
 
   { files: ["apps/server/**/*.ts"], languageOptions: { globals: globals.node } },
-  { files: ["apps/server/**/*.ts"], rules: restrict([...fromCore(CORE_FOLDERS, USE_INDEX), ONLY_IN_DATA]) },
+  { files: ["apps/server/**/*.ts"], rules: restrict([...fromCore(CORE_FOLDERS, USE_INDEX), ONLY_IN_DATA, ONLY_IN_AI]) },
   {
     files: ["apps/server/src/*.ts"],
     rules: restrict([
       { regex: `^\\./(?!(${SERVER_ENTRIES.join("|")})$)`, message: USE_INDEX },
       ...fromCore(CORE_FOLDERS, USE_INDEX),
       ONLY_IN_DATA,
+      ONLY_IN_AI,
     ]),
   },
-  serverBorder("*", [ONLY_IN_DATA]),
-  serverBorder("data", []),
+  serverBorder("src/*", [ONLY_IN_DATA, ONLY_IN_AI]),
+  serverBorder("src/data", [ONLY_IN_AI]),
+  serverBorder("src/ai", [ONLY_IN_DATA]),
+  // Of the server, the evals only know the AI.
+  serverBorder("evals", [ONLY_IN_DATA, ONLY_IN_AI], ["src/ai"]),
   {
     files: ["apps/server/src/**/*.ts"],
     ignores: ["apps/server/src/{main,config}.ts"],

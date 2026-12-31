@@ -1,0 +1,202 @@
+import { mentions } from "@whox-that/core/game";
+import type { Rival } from "@whox-that/core/rival";
+import OpenAI, { APIConnectionTimeoutError, APIError, APIUserAbortError } from "openai";
+import { zodTextFormat } from "openai/helpers/zod";
+import type { Response, ResponseInput } from "openai/resources/responses/responses";
+import { z } from "zod";
+import { costOf, pricesOf, type Tokens } from "./prices";
+import { PROMPT_VERSION, withoutName } from "./prompts";
+
+/** Why a request gave nothing useful. It never has a text of OpenAI, which could repeat the request. */
+export type AiFailure =
+  | "named_character"
+  /** The reply doesn't have the format we asked for. */
+  | "malformed"
+  | "refused"
+  /** It needed more than MAX_OUTPUT_TOKENS. */
+  | "cut_off"
+  /** The caller stopped it, also because of its own time limit. */
+  | "aborted"
+  | "timeout"
+  | "no_connection"
+  /** Also when the project has no money left. */
+  | "rate_limited"
+  | "unauthorized"
+  | "server_error"
+  /** OpenAI doesn't accept what we sent. */
+  | "bad_request";
+
+/** One request to OpenAI. Only numbers and codes, so it can go to a log. */
+export interface AiCall {
+  readonly job: keyof Rival;
+  readonly model: string;
+  readonly promptVersion: string;
+  readonly ms: number;
+  /** Null when we don't know if OpenAI charged them, such as after a lost connection. */
+  readonly tokens: Tokens | null;
+  /** Null with the tokens. Whoever counts the money must take `mostUsd` then, and never 0. */
+  readonly costUsd: number | null;
+  /** The call can't cost more than this. */
+  readonly mostUsd: number;
+  readonly result: "ok" | AiFailure;
+}
+
+export interface ConnectionOptions {
+  readonly apiKey: string;
+  readonly model: string;
+  /** Before each request, with its `mostUsd`. If it throws, the request isn't sent. */
+  readonly beforeCall?: (mostUsd: number) => void;
+  readonly onCall: (call: AiCall) => void;
+  readonly fetch?: typeof fetch;
+}
+
+interface Reply {
+  readonly type: string;
+  readonly text?: string;
+}
+
+interface Question<T extends Reply> {
+  readonly job: keyof Rival;
+  readonly prompt: string;
+  /** What changes in each request. The texts of the person only go here. */
+  readonly game: object;
+  readonly schema: z.ZodType<{ reply: T }>;
+  /** Names that the text of the reply can't have. */
+  readonly forbidden: readonly string[];
+  readonly signal: AbortSignal;
+}
+
+type Outcome<T> =
+  | { readonly result: "ok"; readonly reply: T }
+  | { readonly result: "named_character"; readonly said: string; readonly name: string }
+  | { readonly result: Exclude<AiFailure, "named_character"> };
+
+/** For the reply and what the model thinks before it. */
+export const MAX_OUTPUT_TOKENS = 4_000;
+/** Less than the limit of `askRival`, to tell a slow OpenAI from a caller that stops. */
+const TIMEOUT_MS = 18_000;
+
+const NO_TOKENS: Tokens = { input: 0, cached: 0, cacheWrites: 0, output: 0 };
+
+const count = z.number().int().nonnegative();
+const usageSchema = z.object({
+  input_tokens: count,
+  input_tokens_details: z.object({ cached_tokens: count.nullish(), cache_write_tokens: count.nullish() }).nullish(),
+  output_tokens: count,
+});
+
+/** What OpenAI doesn't tell counts as the most expensive. Null if the numbers are missing or don't add up. */
+function tokensOf(usage: unknown): Tokens | null {
+  const { data } = usageSchema.safeParse(usage);
+  if (!data) return null;
+  const input = data.input_tokens;
+  const cached = data.input_tokens_details?.cached_tokens ?? 0;
+  const cacheWrites = data.input_tokens_details?.cache_write_tokens ?? Math.max(0, input - cached);
+  return cached + cacheWrites > input ? null : { input, cached, cacheWrites, output: data.output_tokens };
+}
+
+/** An error with a status is the answer of OpenAI, and the only one that is free for sure. */
+const statusOf = (error: unknown) => (error instanceof APIError ? (error.status as number | undefined) : undefined);
+
+function failureOf(error: unknown) {
+  if (error instanceof APIUserAbortError) return "aborted";
+  if (error instanceof APIConnectionTimeoutError) return "timeout";
+  const status = statusOf(error);
+  if (status === undefined) {
+    // When the connection is lost in the middle of the reply, the error of `fetch` has a cause. When the
+    // library can't read a complete reply, its error has none.
+    const isRead = error instanceof Error && !(error instanceof APIError) && error.cause === undefined;
+    return isRead ? "malformed" : "no_connection";
+  }
+  if (status === 429) return "rate_limited";
+  if (status === 401 || status === 403) return "unauthorized";
+  return status >= 500 ? "server_error" : "bad_request";
+}
+
+/** Fails if the reply doesn't have the format we asked for. */
+function read<T extends Reply>(response: Response, { schema, forbidden }: Question<T>): Outcome<T> {
+  const { status, incomplete_details, output, output_text } = response;
+  if (incomplete_details?.reason === "max_output_tokens") return { result: "cut_off" };
+  const isRefusal = output.some(
+    (item) => item.type === "message" && item.content.some(({ type }) => type === "refusal"),
+  );
+  if (isRefusal || incomplete_details) return { result: "refused" };
+  if (status !== "completed") return { result: "server_error" };
+  const { reply } = schema.parse(JSON.parse(output_text));
+  const name = forbidden.find((name) => mentions(reply.text ?? "", [name]));
+  return name === undefined ? { result: "ok", reply } : { result: "named_character", said: output_text, name };
+}
+
+function readOrFail<T extends Reply>(response: Response, question: Question<T>): Outcome<T> {
+  try {
+    return read(response, question);
+  } catch {
+    return { result: "malformed" };
+  }
+}
+
+/** The only place that talks to OpenAI. */
+export function connect({ apiKey, model, beforeCall, onCall, fetch }: ConnectionOptions) {
+  const prices = pricesOf(model);
+  // Its logs can have the texts of the game, and whoever uses the rival decides when to try again.
+  const client = new OpenAI({ apiKey, fetch, logLevel: "off", maxRetries: 0, timeout: TIMEOUT_MS });
+
+  /** A token has at least one byte, so the request can't have more tokens than bytes. */
+  function mostCostOf(request: object) {
+    const input = Buffer.byteLength(JSON.stringify(request));
+    return costOf(prices, { input, cached: 0, cacheWrites: input, output: MAX_OUTPUT_TOKENS });
+  }
+
+  async function send<T extends Reply>(question: Question<T>, input: ResponseInput) {
+    const request = {
+      model,
+      input,
+      text: { format: zodTextFormat(question.schema, "reply") },
+      // The least that still thinks. The default would be "medium".
+      reasoning: { effort: "low" },
+      max_output_tokens: MAX_OUTPUT_TOKENS,
+      store: false,
+    } as const;
+    const mostUsd = mostCostOf(request);
+    beforeCall?.(mostUsd);
+
+    const start = performance.now();
+    const { tokens, outcome } = await client.responses.create(request, { signal: question.signal }).then(
+      (response) => ({ tokens: tokensOf(response?.usage), outcome: readOrFail(response, question) }),
+      (error: unknown) => ({
+        tokens: statusOf(error) === undefined ? null : NO_TOKENS,
+        outcome: { result: failureOf(error) } as const,
+      }),
+    );
+    onCall({
+      job: question.job,
+      model,
+      promptVersion: PROMPT_VERSION,
+      ms: Math.round(performance.now() - start),
+      tokens,
+      costUsd: tokens && costOf(prices, tokens),
+      mostUsd,
+      result: outcome.result,
+    });
+    return outcome;
+  }
+
+  /** Fails with the code of the failure and nothing else. */
+  return async function ask<T extends Reply>(question: Question<T>): Promise<T> {
+    // From what changes least to what changes most: OpenAI charges less for a beginning that it has seen before.
+    const input: ResponseInput = [
+      { role: "developer", content: question.prompt },
+      { role: "user", content: JSON.stringify(question.game) },
+    ];
+    let outcome = await send(question, input);
+    if (outcome.result === "named_character") {
+      outcome = await send(question, [
+        ...input,
+        { role: "assistant", content: outcome.said },
+        { role: "developer", content: withoutName(outcome.name) },
+      ]);
+    }
+    if (outcome.result !== "ok") throw new Error(outcome.result);
+    return outcome.reply;
+  };
+}

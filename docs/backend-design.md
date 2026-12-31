@@ -183,34 +183,20 @@ On a computer, SQLite is a file. Until the release, a change in the tables just 
 
 ## AI
 
-`OpenAiRival` implements `Rival`, so the game doesn't know who is playing. Its two jobs use separate prompts, as the brief says, and the one that plays never sees your character.
-
-- Every reply follows a schema, and the existing `askRival` checks it before using it.
-- `store` is off in every request. OpenAI can still keep the text for up to 30 days to detect abuse.
-- For yes or no questions, the AI also returns which of the two it means. The evals compare that value.
-- Each call records its cost, time, tokens and result. Never its text.
+The rival and its evals are built, and [architecture.md](architecture.md#ai-rival) explains them. The server doesn't use them yet.
 
 ### How it improves
 
 Start with the least information and add more only if the evals ask for it.
 
-| Step | What the AI receives |
-|---|---|
-| 1 | The name of the character and of the series |
-| 2 | Also our 12 facts for each character |
-| 3 | Also the picture, or more text from the wiki |
-| 4 | RAG, only if that text becomes too long to send |
+| Step | What the AI receives | |
+|---|---|---|
+| 1 | The name of the character and of the series | Built: `--level names` |
+| 2 | Also our 12 facts for each character | Built: `--level facts` |
+| 3 | Also the picture, or more text from the wiki | Only if needed |
+| 4 | RAG, only if that text becomes too long to send | Only if needed |
 
-### Evals
-
-`npm run evals` sends about 150 reviewed questions, spread over the three languages, and plays some complete games. Only the owner runs it, with a spending limit for each run. It measures:
-
-- Correct answers, by language and by type of question
-- Cards lowered by mistake, and turns until the end
-- Answers that reveal the name, including attempts to trick it
-- Cost and time for each call and each game
-
-The first run is the baseline. The owner then decides which result is good enough.
+The first run of the evals is the baseline. The owner then decides which result is good enough.
 
 ### When the AI fails
 
