@@ -59,7 +59,7 @@ describe("a game on a call", () => {
     await user.click(button("Create the room"));
     expect(server.asked().at(-1)).toEqual([
       "/api/rooms",
-      { language: "en", timerMinutes: null, callMode: true, nickname: "" },
+      { language: "en", timerMinutes: null, callMode: true, nickname: null },
     ]);
     await server.answer(ROOM);
     await server.open();
@@ -72,7 +72,7 @@ describe("a game on a call", () => {
     await user.click(button("Start the game"));
     await server.showRoom(PLAYING, START);
     await server.reply();
-    expect(screen.getByRole("heading", { name: "Your game with Ana" })).toHaveFocus();
+    expect(screen.getByRole("heading", { name: "Your game with Koala" })).toHaveFocus();
     expect(list()).toHaveTextContent("Nobody has guessed yet.");
 
     await user.click(await card(WRONG.name));
@@ -80,7 +80,7 @@ describe("a game on a call", () => {
     const lowered = play(START, ["player", { type: "setCard", position: positionOf(START, WRONG.id), down: true }]);
     await server.showRoom(PLAYING, lowered);
     expect(screen.getByRole("main")).toHaveTextContent("You: 23 up");
-    expect(screen.getByRole("main")).toHaveTextContent("Ana: 24 up");
+    expect(screen.getByRole("main")).toHaveTextContent("Koala: 24 up");
 
     await guess(user, WRONG);
     const mine = play(lowered, ["player", { type: "guess", character: WRONG.id }]);
@@ -91,7 +91,7 @@ describe("a game on a call", () => {
     messages.push(guessed("m2", "rival", OTHER.name));
     await server.showRoom(PLAYING, both, { messages });
     expect(list()).toHaveTextContent(
-      `You guessed ${WRONG.name}. It's someone else.Ana guessed ${OTHER.name}. That's not your character.`,
+      `You guessed ${WRONG.name}. It's someone else.Koala guessed ${OTHER.name}. That's not your character.`,
     );
     expect(list()).not.toHaveTextContent("Nobody has guessed yet.");
 
@@ -107,7 +107,7 @@ describe("a game on a call", () => {
     const guesses = within(screen.getByRole("list", { name: "Guesses" })).getAllByRole("listitem");
     expect(guesses.map(({ textContent }) => textContent)).toEqual([
       `You guessed${WRONG.name}: Wrong`,
-      `Ana guessed${OTHER.name}: Wrong`,
+      `Koala guessed${OTHER.name}: Wrong`,
       `You guessed${HIDDEN.name}: Right`,
     ]);
     expect(screen.queryByText("Questions and guesses")).toBeNull();
@@ -119,10 +119,10 @@ describe("a game on a call", () => {
     const cards = await screen.findByRole("group", { name: "Your cards" });
     expect(cards.closest("[data-turn]")).toHaveAttribute("data-turn", "none");
     expect(list()).toBeVisible();
-    expect(list()).toHaveTextContent(/You guessed .* someone else\.Ana guessed .* your character\.$/);
+    expect(list()).toHaveTextContent(/You guessed .* someone else\.Koala guessed .* your character\.$/);
     // There is no place for the header there, so what to do is the first line.
     expect(screen.getAllByText("Ask on the call. Lower cards and guess whenever you want.")).toHaveLength(small ? 2 : 1);
-    for (const text of ["You: 24 up", "Ana: 24 up"]) expect(screen.getByRole("main")).toHaveTextContent(text);
+    for (const text of ["You: 24 up", "Koala: 24 up"]) expect(screen.getByRole("main")).toHaveTextContent(text);
     expect(container).not.toHaveTextContent(/turn|chat|question|answer|\d:\d\d/i);
     expect(screen.queryByRole("textbox")).toBeNull();
     const panel = within(screen.getByRole("region", { name: "Guesses" }));
@@ -139,7 +139,7 @@ describe("a game on a call", () => {
     const { user } = await openCall();
     await user.click(button("Make a guess"));
     expect(screen.getByRole("dialog")).toHaveTextContent(
-      "Who is Ana's character? You both see a wrong guess, and it has no other cost. After 3 guesses in 30 seconds, you have to wait a moment.",
+      "Who is Koala's character? You both see a wrong guess, and it has no other cost. After 3 guesses in 30 seconds, you have to wait a moment.",
     );
     expect(screen.getByRole("dialog")).not.toHaveTextContent(/turn/);
   });
@@ -147,7 +147,7 @@ describe("a game on a call", () => {
   it("asks before giving up", async () => {
     const { user, server } = await openCall();
     await user.click(button("Give up"));
-    expect(screen.getByRole("dialog", { name: "Give up?" })).toHaveTextContent("Ana wins this game.");
+    expect(screen.getByRole("dialog", { name: "Give up?" })).toHaveTextContent("Koala wins this game.");
     await user.click(inDialog("Give up"));
     expect(server.actions()).toEqual([{ type: "surrender" }]);
   });
@@ -217,15 +217,15 @@ describe("a friend who goes away from a call", () => {
   it("is told once, and then the person can wait or win", async () => {
     const { user, server } = await openCall();
     await server.showRoom({ ...PLAYING, rival: { ...ANA, connected: false } }, AWAY, { sentAt: 119_700 });
-    expect(screen.getByText("Ana is away.").closest("[aria-live]")).toHaveClass("sr-only");
-    expect(screen.getByText("Ana is away. You can wait, or claim the win in 0:01.")).toBeVisible();
+    expect(screen.getByText("Koala is away.").closest("[aria-live]")).toHaveClass("sr-only");
+    expect(screen.getByText("Koala is away. You can wait, or claim the win in 0:01.")).toBeVisible();
     expect(list()).toHaveTextContent(/^Nobody has guessed yet\.$/);
     await waitFor(() => expect(button("Claim the win")).toBeVisible());
     await user.click(button("Claim the win"));
     expect(server.actions()).toEqual([{ type: "claimWin" }]);
     await server.reply(rejected("claim_not_available"));
     await server.showRoom(PLAYING, START);
-    expect(screen.getByText("Ana is back.").closest("[aria-live]")).toHaveClass("sr-only");
+    expect(screen.getByText("Koala is back.").closest("[aria-live]")).toHaveClass("sr-only");
     // The button is gone, but not the focus.
     expect(button("Make a guess")).toHaveFocus();
   });

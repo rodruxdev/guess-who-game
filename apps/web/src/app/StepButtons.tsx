@@ -1,4 +1,4 @@
-import type { Ref } from "react";
+import { type Ref, useId } from "react";
 import { type GameView, SURRENDER_FROM, UNKNOWN_DRAW } from "@whox-that/core/game";
 import { useGameTexts } from "./friend";
 import { isChoosingRival, isWaiting, type Step, writingAt } from "./step";
@@ -25,6 +25,8 @@ interface ChatButtonsProps {
   step: Step;
   view: GameView;
   actions: StepActions;
+  /** What a friend asks, next to its answers. */
+  question: string | null;
   /** Nothing can be sent now. */
   isBlocked: boolean;
   /** Only when the chat covers the board. */
@@ -32,11 +34,26 @@ interface ChatButtonsProps {
 }
 
 /** Next to the field: everything the step offers, with the main button last. */
-export function ChatButtons({ step, view, actions: { main, others }, isBlocked, onToBoard }: ChatButtonsProps) {
+export function ChatButtons(props: ChatButtonsProps) {
+  const { step, view, actions: { main, others }, question, isBlocked, onToBoard } = props;
   const t = useGameTexts();
+  const questionId = useId();
   const needsBoard = step === "lower" || step === "lastCard";
   return (
-    <div className="mx-auto flex max-w-[680px] flex-wrap justify-end gap-2 pt-1 pb-2.5 text-[15px] empty:hidden land:pb-1.5 tight:hidden">
+    <div
+      className={`mx-auto flex w-full max-w-[680px] flex-wrap gap-2 pt-1 pb-2.5 text-[15px] empty:hidden land:order-1 land:pb-1.5 ${
+        // Then a keyboard is open, and a friend has none.
+        view.mode === "ai" ? "tight:hidden" : ""
+      } ${question === null ? "justify-end" : "rounded-md *:[button]:min-h-12 *:[button]:flex-1"}`}
+      // The step starts at the question. An answer can't be taken back, so none of them gets the focus by itself.
+      {...(question !== null && { role: "group", "aria-labelledby": questionId, tabIndex: -1, "data-next": true })}
+    >
+      {question !== null && (
+        // For the eyes, it is the last message, right over the answers.
+        <p id={questionId} className="sr-only">
+          {question}
+        </p>
+      )}
       {writingAt(step) === "answer" && view.own.unknownCount >= SURRENDER_FROM && (
         <p className="w-full text-[15px] text-muted">
           {t("surrenderOffer", { count: view.own.unknownCount, limit: UNKNOWN_DRAW })}

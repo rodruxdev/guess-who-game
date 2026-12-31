@@ -19,7 +19,7 @@ import {
 import { withUnknownField } from "./testing";
 
 const ID = "V1StGXR8_Z5jdHi6B-myT";
-const room = { language: "pt", timerMinutes: 2, callMode: false, nickname: "Ana" };
+const room = { language: "pt", timerMinutes: 2, callMode: false, nickname: "dolphin" };
 const me = { type: "guest", name: null, aiGamesLeft: 1, returnTo: null, signIn: ["google"], totals: null };
 const NONE = { wins: 0, losses: 0, draws: 0 };
 const totals = { simple: NONE, ai: { wins: 3, losses: 2, draws: 1 }, friend: NONE };
@@ -47,36 +47,16 @@ describe("a room code", () => {
 });
 
 describe("a nickname", () => {
-  const nickname = (typed?: string) => joinRoomSchema.safeParse({ nickname: typed }).data?.nickname;
-  const twenty = "a".repeat(20);
+  const nickname = (sent?: unknown) => joinRoomSchema.safeParse({ nickname: sent }).data?.nickname;
 
-  it.each([
-    ["one character", "Z", "Z"],
-    ["20 characters", twenty, twenty],
-    ["spaces around it", "  Ana María ", "Ana María"],
-    ["20 letters whose accents come apart", "e\u0301".repeat(20), "é".repeat(20)],
-    ["an emoji", "Ana 🔥", "Ana 🔥"],
-  ])("can have %s", (_, typed, kept) => {
-    expect(nickname(typed)).toBe(kept);
+  it("is a code of the list, or null without one", () => {
+    expect(nickname("dolphin")).toBe("dolphin");
+    expect(nickname(null)).toBeNull();
+    expect(nickname()).toBeNull();
   });
 
-  it.each([
-    ["no text", undefined],
-    ["an empty text", ""],
-    ["only spaces", "   "],
-  ])("is null with %s", (_, typed) => {
-    expect(nickname(typed)).toBeNull();
-  });
-
-  it.each([
-    ["21 characters", `${twenty}a`],
-    ["two lines", "Ana\nMaría"],
-    ["a line separator", "Ana\u2028María"],
-    ["a control character", "Ana\u0007María"],
-    ["a space without width", "Ana\u200bMaría"],
-    ["a mark that turns the text around", "Ana\u202eMaría"],
-  ])("can't have %s", (_, typed) => {
-    expect(nickname(typed)).toBeUndefined();
+  it.each(["", "Ana", "Dolphin", "dolphin ", "Delfín", 3])("can't be %j, because nobody writes it", (sent) => {
+    expect(nickname(sent)).toBeUndefined();
   });
 });
 
@@ -157,7 +137,7 @@ describe("what the server replies", () => {
 it.each([
   ["a new game", newGameSchema, { opponent: "ai", language: "es" }],
   ["a new room", newRoomSchema, room],
-  ["joining a room", joinRoomSchema, { nickname: "Ana" }],
+  ["joining a room", joinRoomSchema, { nickname: "dolphin" }],
   ["who you are", meSchema, { ...me, returnTo: { gameId: ID }, totals }],
   ["signing in by email", signInByEmailSchema, link],
   ["signing in with another site", signInSchema, { provider: "google", callbackURL: "/" }],

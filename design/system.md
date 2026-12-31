@@ -185,6 +185,7 @@ Also derived: `#ffffff` in open fields, `#5b6772` placeholder text, `rgba(206,22
 - All interaction is in one panel: 420 to 470px on the right on desktop, the whole screen on phones and small tablets. Only the tiles respond inside the scene.
 - Your messages are blue on the right. The AI's are `--white` on the left, with one square avatar per group. Game notes are centered, 14px, without a bubble.
 - The composer is one field, 8px radius, with a 44px square send button (5px radius) inside it. It grows up to 128px. Enter sends and Shift+Enter adds a line.
+- With a friend there is no composer: see "Games with a friend".
 - Quick replies sit directly above the composer, 44px high, 6px radius. Orange marks the main one.
 - When the field is closed, its placeholder says why.
 - **Corners: the user prefers small ones in this direction.** This replaces the Radius section above for 04 only.
@@ -206,7 +207,13 @@ Also derived: `#ffffff` in open fields, `#5b6772` placeholder text, `rgba(206,22
 - **On a call** nobody has the turn, so the header has no color, only a `--line` border. The guesses and the buttons are next to the board, or under it on a portrait phone, where the list always has the same height. "Make a guess" is the orange button.
 - **Notice over the board:** one centered line at the top, on `--paper`, with text and a 2px frame in `--err`. Only for a lost connection, or while the chat is closed, for a refused action or a dialog that closed because the turn was over. It covers some cards, so news never goes there.
 - **The friend is away:** a strip under the turn, on `--paper`, with a 3px `--orange` line under it. "Claim the win" is an outline button. The same strip, without a button, says that the friend can win because you missed two turns.
-- **Alert under a message:** inside the message, under a thin `--edge` line: a triangle in `--err`, a text of 14px and a quiet button. The message itself looks the same as the others. Under your own message there is only a line of text.
+- **Questions:** in the place of the composer, the topics and the questions of the chosen one. The board stays in sight on a desktop.
+  - The topics are 44px high, 6px radius, and the chosen one is solid `--blue`. They wrap on a desktop. On a small screen they are one line that scrolls sideways, with the chosen one in the middle and its neighbours cut, so nobody misses that there are more.
+  - The questions are white rows with a 1px `--edge` outline and 6px radius, 15px, at least 44px high. They have two columns on a phone on its side. None is orange, because no question is the main one.
+  - A question that you have already asked has its answer on the right, in words, on `--white` with 5px radius.
+  - The list has the same height in every topic, so nothing moves under the mouse. The last message always stays visible over it.
+- **Answers:** three outline buttons of the same width, 48px high, right under the question. None is orange.
+- **After an answer**, the text about the step starts with it: "Dolphin answered "No". Lower the cards that don't fit."
 - **Reports** are quiet: underlined text, never orange. In their dialogs, the orange button is the one that reports nothing.
 
 ## Painted terrace scene (04)

@@ -61,7 +61,7 @@ const messageOf = (state: GameState, side: Side = "player"): GameMessage => ({
   characters,
   view: viewFor(state, side),
   messages: CHAT,
-  rival: { type: "person", name: "Ana" },
+  rival: { type: "person", name: "koala" },
   rivalTyping: false,
   hasAiAnswers: false,
   summary: summarize(state),
@@ -164,6 +164,7 @@ describe("the game", () => {
     }
     for (const rival of [
       { type: "person" },
+      { type: "person", name: "Ana" },
       { type: "ai", hasStopped: true },
       { type: "simple", hasStopped: true },
       { type: "robot" },
@@ -209,7 +210,7 @@ describe("the room", () => {
     ...waiting,
     state: "choosing",
     gameId: "game-1",
-    rival: { ...person, name: "Ana", connected: false, hasChosen: true },
+    rival: { ...person, name: "koala", connected: false, hasChosen: true },
     admin: "rival",
     adminChangeAt: 1_800_000_000_000,
   };
@@ -226,7 +227,7 @@ describe("the room", () => {
     ["no time, because the change of admin needs it", { sentAt: undefined }],
     ["a timer in call mode", { settings: { ...waiting.settings, timerMinutes: 1 } }],
     ["nobody to receive it", { player: null }],
-    ["an empty name", { player: { ...person, name: "" } }],
+    ["a name that isn't in the list", { player: { ...person, name: "Ana" } }],
   ])("can't have %s", (_, change) => {
     expect(roomSchema.safeParse({ ...choosing, ...change }).success).toBe(false);
   });

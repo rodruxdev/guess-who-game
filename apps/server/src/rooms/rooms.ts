@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { otherSide, type PlayerAction, type Side } from "@whox-that/core/game";
 import type { Reply } from "@whox-that/core/protocol";
+import type { Nickname } from "@whox-that/core/shared";
 import { type Cards, finishedGame, type Log, lookForWork, type Plan, textOf, type Work } from "../games";
 import type { Entry, Recorder, Report, Reporter, ReportReason } from "../records";
 import { hasLink } from "./links";
@@ -55,7 +56,7 @@ export interface RoomsOptions {
 }
 
 export interface NewRoom extends RoomSettings {
-  readonly nickname: string | null;
+  readonly nickname: Nickname | null;
 }
 
 /** What a step may also need. */
@@ -187,11 +188,6 @@ export function createRooms(options: RoomsOptions) {
       await looking;
     },
 
-    /** Ask it before `create` and `join`. Null is a person without a nickname. */
-    async canBeCalled(nickname: string | null): Promise<boolean> {
-      return nickname === null || (!hasLink(nickname) && !(await mayBeOffensive(nickname)));
-    },
-
     /** Creates a room and returns its code. The person is still in their former place. */
     async create(personId: string, { nickname, ...settings }: NewRoom): Promise<string> {
       for (let tries = 0; tries < MAX_TRIES; tries++) {
@@ -204,7 +200,7 @@ export function createRooms(options: RoomsOptions) {
     },
 
     /** Also for a person who is already there. The others are still in their former place. */
-    async join(personId: string, code: string, nickname: string | null): Promise<Reply> {
+    async join(personId: string, code: string, nickname: Nickname | null): Promise<Reply> {
       const dealt = await deal();
       return change(code, (room, at) => join(room, personId, nickname, dealt, at), { entering: personId });
     },

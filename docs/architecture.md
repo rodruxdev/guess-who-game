@@ -69,7 +69,7 @@ In `packages/core/src`:
 | `characters` | One common character format, the draw of 24, the adapter for the current API, and what the data says about each character. | `character.ts`, `adapter.ts` |
 | `rival` | What any opponent must do (`Rival`), and the simple one, which follows a script. Only the server uses it. | `rival.ts` |
 | `protocol` | Every message between the browser and the server. | `sockets.ts`, `http.ts` |
-| `shared` | What several folders use: the list of languages, [the ready-made questions](#ready-made-questions) and how to compare words. | `index.ts` |
+| `shared` | What several folders use: the list of languages, [the ready-made questions](#ready-made-questions), the nicknames and how to compare words. | `index.ts` |
 
 In `apps/web/src`:
 
@@ -119,6 +119,7 @@ Inside `session` and `app`, these files hold the main jobs:
 | `app/RoomForm.tsx` | The dialog to create a room or to join one |
 | `app/StartGame.tsx`, `app/AwayNotice.tsx`, `app/Rematch.tsx` | What the friend is doing before the game, during it and after it |
 | `app/GameScreen.tsx` | The chat and the buttons of a game |
+| `app/chat/QuestionPicker.tsx` | The questions that a person can choose for a friend |
 | `app/CallScreen.tsx` | The same for a game on a call, which has no chat and no turns |
 | `app/StepClock.tsx` | The countdown of a step, for the eyes and for a screen reader |
 | `app/useActions.ts` | Sends what the person does, and keeps why the last action was refused |
@@ -227,7 +228,7 @@ If the simple rival goes on, one line of the chat says it. The server has no mes
 |---|---|
 | `waiting` | The code and the link of the room, and its settings (`app/WaitingRoom.tsx`) |
 | `choosing` | `app/ChooseScreen.tsx`, with what the friend is doing (`app/StartGame.tsx`). Only the admin has the button to start. The settings are here too, because who joins hasn't seen them before. |
-| `playing` | The same as against a rival, or [the one for a call](#a-game-on-a-call). The only ways out are to give up, or to [leave and report](#offensive-messages-and-reports). |
+| `playing` | The same as against a rival, or [the one for a call](#a-game-on-a-call). The only ways out are to give up, or to [leave and report](#reports-between-friends). |
 | `ended` | The final screen, with who wants to play again (`app/Rematch.tsx`) |
 
 - **The final screen stays until the person wants something else.** If the friend leaves and somebody new joins, a new game arrives by itself. Then a line says who joined, and "Go on" goes to it. If the person had asked for a rematch and the friend accepts it, the new game comes at once.
@@ -238,9 +239,20 @@ If the simple rival goes on, one line of the chat says it. The server has no mes
 
 **The link** to a room is the address of the page and `#room=7KD2MX`. What goes after `#` never reaches a server or its logs. It opens the form with the code, also in the middle of a game, and never joins by itself, because joining ends the game that the person had. The page takes the code out of the address once it has read it, so a reload doesn't ask again (`app/roomCode.ts`).
 
-**The name of the friend** comes from another person, so it is only text. A text about the rival can have another version that ends in `_friend`, with the name in it: `step.rivalThinks` is "The rival is choosing what to do", and `step.rivalThinks_friend` is "Ana is choosing what to do". `useGameTexts` of `app/friend.ts` chooses the right one. A friend without a name is "Guest". The nickname of the person stays in `localStorage`, to write it in the next form.
+**The name of the friend** is a nickname of a list, `shared/nicknames.ts`. Without one, it is "Guest". Two people can have the same, because each one only reads "You" and the name of the other. A text about the rival can have another version that ends in `_friend`, with the name in it: `step.rivalThinks` is "The rival is choosing what to do", and `step.rivalThinks_friend` is "Dolphin is choosing what to do". `useGameTexts` of `app/friend.ts` chooses the right one. The nickname of the person stays in `localStorage`, for the next form.
 
-**Each person has the screens in their language**, but the chat has only one. "Yes" and "No" are sent in the language of the chat.
+**Each person reads the whole game in their language**, also the questions, the answers and the nicknames, because they arrive as codes. The server still wants a language for each room, so the page sends its own, and no screen shows it.
+
+### Questions for a friend
+
+In a game with a friend and turns, nobody writes. The [ready-made questions](#ready-made-questions) take the place of the field:
+
+- **To ask** (`app/chat/QuestionPicker.tsx`): the topics, and the questions of the chosen one. One click asks. Only the ones that fit the 24 characters are there. The ones that the person has already asked have their last answer next to them, and can be asked again.
+- **The place** in each topic stays for the next turn, because `GameScreen.tsx` keeps it.
+- **To answer:** "Yes", "No" and "I don't know", under the question. A screen reader starts at the question and not at an answer, because an answer can't be taken back.
+- **After a yes or a no,** the text about the step also says the answer. On a small screen, the chat may be closed.
+
+Against the AI and the simple rival, the field is still there.
 
 ### A game on a call
 
@@ -249,7 +261,7 @@ Two friends who talk on a call don't need a chat. In this game, `view.phase` is 
 - **It shows** the board, how many cards each one has up, the character of the person, and the guesses in order. There are two buttons, "Make a guess" and "Give up".
 - **Nothing covers the board**, because there is no chat to open. On a portrait phone, the guesses are a short list under it. The list always has the same height, or each guess would move the cards under a thumb.
 - **A wrong guess** is seen by both, and has no other cost. But [the server accepts 3 in 30 seconds](#limits), and then the page asks to wait. The dialog to guess says both things. The browser can't ask the server for that limit, so it has the same numbers in `app/GuessDialog.tsx`.
-- **The timer and the language of the chat** aren't in the form to create this room (`app/CreateRoom.tsx`), because the game uses neither. The server refuses a call with a timer.
+- **The timer** isn't in the form to create this room (`app/CreateRoom.tsx`), and the server refuses a call with one.
 - **The final screen** has the guesses instead of the questions.
 - **A report** works as in the other games, but there is nothing to read. So its dialog says that we don't hear the call.
 
@@ -267,29 +279,17 @@ In a room with a timer, each step has its own time, such as asking, answering or
 
 At zero the countdown stays at 0:00, and the person can still try to send something. The message of the server can take a second or two. Then the rules go on without who was late:
 
-- Not asking or not answering is a **missed turn**. The server only says it with a number that grows, `missedTurns`. So `app/shown.ts` notices it, and the chat says "Your time is over" or "Ana's time is over". What the person was writing stays for their next turn.
+- Not asking or not answering is a **missed turn**. The server only says it with a number that grows, `missedTurns`. So `app/shown.ts` notices it, and the chat says "Your time is over" or "Ana's time is over".
 - After the second one in a row, the friend can win, and `app/AwayNotice.tsx` tells both. The friend reads "Ana isn't playing. You can claim the win", with its button. Ana reads "You didn't play in time. Ben can claim the win now", until they ask, answer or do another step. Moving cards isn't enough. The final screen also tells this from a friend who went away.
-- Not accepting an answer accepts it, and not lowering cards ends the turn. Nothing is missed, so the chat says nothing.
+- Not lowering cards ends the turn. Nothing is missed, so the chat says nothing.
 
 A guess is only for the turn when its dialog was opened. If the turn ends, the dialog closes and the page says that the game has moved on. The dialogs to give up and to report stay, because both are always possible.
 
 On a small screen the chat may be closed. Then the line over the board says whose time was over, for 8 seconds or until the next action. It takes the place of what to do next, so nothing covers the cards or moves them.
 
-### Offensive messages and reports
+### Reports between friends
 
-[The server](#offensive-messages-and-links) decides if a text of a game with a friend may be offensive. This is what the screens do with it.
-
-**The warning.** After `may_be_offensive`, the friend has received nothing. A dialog keeps the action:
-
-- "Change it" goes back to the field, which still has the text.
-- "Send it anyway" repeats the same action with `sendAnyway`. The page never sends that from the start.
-- If the step ends meanwhile, the dialog closes and the page says that the game has moved on. The text stays there for the next turn. `momentOf` of `app/step.ts` tells one step from another.
-
-Only a question or an answer that the person writes can get it. The rules also accept a text in "Ask for a better answer" and "Ask for a clearer question", but those buttons send none.
-
-**The alert** is under the text, in the same message, so a screen reader reads both (`markText` of `app/chat/messageText.ts`). It never hides the text. It has the button "Leave and report", which chooses the reason "Offensive messages". Who wrote it only sees "Sent with a warning". The history of the final screen has no marks, because the person has already seen them.
-
-**Leaving and reporting** is in the menu too. `leaveAndReport` of `app/GameApp.tsx` does it in this order:
+**Leaving and reporting** is in the menu. `leaveAndReport` of `app/GameApp.tsx` does it in this order:
 
 1. It sends `report`, which ends the game without a winner. If that fails, the person is still in the game and reads why.
 2. After the `ok`, it leaves the room and goes home, which says thank you once. If only leaving fails, it goes home anyway, and the home screen offers the room again. Nobody has to stay with who they have just reported.
@@ -298,7 +298,7 @@ The screen doesn't change between both, so the end of the game isn't seen on the
 
 **After the end**, "Report Ana" is on the final screen (`app/Rematch.tsx`), so nobody avoids a report by giving up first. The result stays the same. When somebody else joins, the button goes away, because the server no longer has that game.
 
-**Who was reported reads it** on the final screen: their friend reported them and left the game, and we are sorry that it ended this way. The text doesn't say that they did something wrong, because nobody has checked the report. It never tells the reason, or that we can read their messages. `result.reportedBy` says which side did it, so the right person reads it, also after a reload. Who reported only reads that the game ended without a winner.
+**Who was reported reads it** on the final screen: their friend reported them and left the game, and we are sorry that it ended this way. The text doesn't say that they did something wrong, because nobody has checked the report. It never tells the reason. `result.reportedBy` says which side did it, so the right person reads it, also after a reload. Who reported only reads that the game ended without a winner.
 
 **A report after the end is silent.** It doesn't end the game, so nothing changes for the other person, and nobody tells them. The page of who reported remembers it while it is open, and shows "Reported" instead of the button.
 
@@ -482,7 +482,7 @@ The request that creates the session also has the guest cookie. So the server kn
 - After signing out, the browser is the guest of before, without what went to the account.
 - The AI games of the account are new ones, whatever the guest had used.
 
-**The name.** In a room, a person without a nickname has the name of their account. It gets the same check as a nickname. If it may be offensive or doesn't fit, they enter without a name.
+**The name** of an account is only for its owner. In a room, a friend sees their nickname, or "Guest".
 
 ### Games against the AI
 
@@ -596,7 +596,7 @@ sequenceDiagram
 
 ### Friend rooms
 
-Two people play in a room, and enter it with its code. Who creates it chooses the language of the chat, the timer and the call mode, and is the admin, who starts the game. The rules don't know who the admin is, so the server checks it.
+Two people play in a room, and enter it with its code. Who creates it chooses the timer and the call mode, and is the admin, who starts the game. The rules don't know who the admin is, so the server checks it.
 
 ```mermaid
 stateDiagram-v2
@@ -627,7 +627,7 @@ Every change calls `settle` before its own step. So when the time of a step is o
 
 ### Ready-made questions
 
-Two friends can also play without writing. One chooses a question, and the other one answers yes, no or "I don't know". The server and `npm run play` have it, and the screens will use it next. Until then, it is next to the free text, and each question is of one kind: a text can't answer a ready-made one.
+Two friends play without writing. One chooses a question, and the other one answers yes, no or "I don't know". [The screens](#questions-for-a-friend) have nothing else. The server and `npm run play` still accept a free text too, until that part goes away. Each question is of one kind: a text can't answer a ready-made one.
 
 **Only codes travel.** `shared/questions.ts` has each question with its topic and its text in three languages. Its code is made from the facts of the characters, such as `hairColor:brown`, or `roles:royal+roles:ruler` for any of the two. The browser sends `askReady` with the code, and `answerReady` with `yes` or `no`. The chat and the history also have codes, so each person reads the game in their own language. The schemas refuse a code that isn't in the list.
 
@@ -641,7 +641,7 @@ Two friends can also play without writing. One chooses a question, and the other
 
 ### Offensive messages and links
 
-Only for the texts and the nicknames of friends. A [ready-made question](#ready-made-questions) or its answer is a code, so nothing checks it. The chat with the simple rival has nobody to protect.
+Only for the texts between friends. The web app no longer sends any, but `npm run play` can, so the server keeps this until the free text goes away. A [ready-made question](#ready-made-questions), its answer and a nickname are codes, so nothing checks them. The chat with the simple rival has nobody to protect.
 
 ```mermaid
 sequenceDiagram
@@ -670,8 +670,6 @@ sequenceDiagram
 **When OpenAI fails** or takes longer, the text is delivered without a mark, because a chat must not stop for this. The server doesn't ask again for 10 seconds, so a broken OpenAI doesn't delay every message. The log has the code of the failure once, until it works again, and never the text. A server without `OPENAI_API_KEY` checks nothing, and says so in the log when it starts.
 
 **Links** (`rooms/links.ts`) are always refused, without asking OpenAI: `http://`, `www.`, an address with a path such as `t.me/abc`, and one without a path only if it has a common ending, such as `.com`. People often forget the space after a dot, so "She is old.Is he bald?" isn't a link.
-
-**A nickname** that may be offensive or has a link is refused before the person enters the room.
 
 ### Who is connected
 
@@ -735,7 +733,7 @@ Redis deletes a game some time after its end. SQLite keeps two things of it for 
 | Table | What it has | Kept |
 |---|---|---|
 | `finished_games` | One line for each game: when it ended, the kind of rival, call mode, language, who won, why and the turns. No names, chat or characters. A game that never started isn't there. The columns that start with `ai_` have the numbers of the AI: its model, the version of the prompt, the calls, the failures, the tokens, the cost in millionths of a dollar, and whether the simple rival took over. They are null if the AI didn't play. | No limit |
-| `reports` | When, the reason, the language, and an encrypted text. For a friend, it has the nickname of the reported person and what they wrote in that game, at most the last 100 messages. For the AI, it has the question, the answer and the character. | 30 days |
+| `reports` | When, the reason, the language, and an encrypted text. For a friend, it has the nickname of the reported person and the free texts that they wrote in that game, at most the last 100. In a game of the web app there are none. For the AI, it has the question, the answer and the character. | 30 days |
 
 ```mermaid
 sequenceDiagram
@@ -795,7 +793,7 @@ The exact data of each message is in [`packages/core/src/protocol`](../packages/
 | `GET /health` | Tells the hosting that the server and Redis work |
 | `GET /api/me` | Who you are, how many AI games you have left, the game or room you can return to, the ways to sign in, and the totals of your account |
 | `POST /api/games` | Starts a game against the AI or the simple rival. With the id of the previous game, the first turn alternates. |
-| `POST /api/rooms` | Creates a room: chat language, timer, call mode, nickname |
+| `POST /api/rooms` | Creates a room: language, timer, call mode, nickname |
 | `POST /api/rooms/:code/join` | Joins a room with a nickname |
 | `POST /api/auth/sign-in/magic-link` | Sends a link by email |
 | `POST /api/auth/sign-in/social` | Gives the address of Google or GitHub, where the browser has to go |
@@ -1008,6 +1006,6 @@ The 3D code loads after the first screen. Without WebGL, the same props go to a 
 | `apps/server/test/accounts.test.ts` | With a small email server on the same computer: a guest starts a game, signs in with the link that arrives, and goes on in another browser and another server. A guest who opens the link of somebody else keeps the game. |
 | `apps/server/test/monitoring.test.ts` | Everything that a server sends to Grafana during complete games, and that nothing in it is private. Also a server that can't send it. |
 | `apps/server/test/server.test.ts` | How the process starts and ends, and a Redis that stops, hangs and returns. |
-| `apps/web/e2e` | Four tests in a real browser, with the built web app and server, a real Redis and the 3D board. Three are against the simple rival: a turn with the mouse, a phone with reload and a second tab, and a whole game with the keyboard. In the other one, two people play a whole game in a room and choose again. They also check accessibility. |
+| `apps/web/e2e` | Four tests in a real browser, with the built web app and server, a real Redis and the 3D board. Three are against the simple rival: a turn with the mouse, a phone with reload and a second tab, and a whole game with the keyboard. In the other one, two people play a whole game in a room, one in English and the other in Spanish, and choose again. They also check accessibility. |
 
 The games, the rooms and the accounts in `apps/server/test` have a last check that is the same for all their tests. Everything that a person received must follow the schemas and, before the end, not have the character of the other side. The logs of every server, also of one that died, must not have a text, a name, a room code, a cookie, an email, the token of a link or the address of a person.

@@ -65,12 +65,13 @@ export const en = {
     createTitle: "Play with a friend",
     createHelp: "You will get a code to send to your friend.",
     joinTitle: "Join a room",
-    /** With chat and turns, or on a call. */
+    onlyKnown: "Play only with somebody you know.",
+    /** With turns, or on a call. */
     mode: "How you play",
-    withChat: "With chat and turns",
+    withTurns: "With turns",
     onCall: "On a call",
+    turnsHelp: "You choose the questions from a list.",
     callHelp: "You talk on a call. No chat, turns or timer.",
-    language: "Language of the chat",
     minutes: "Minutes for each step",
     timer: "Time for each step",
     noTimer: "No limit",
@@ -84,8 +85,6 @@ export const en = {
     copyByHand: "Your browser can't copy it. Copy this link:",
     leave: "Leave the room",
     badCode: "A code has {{count}} letters or numbers. Check it with your friend.",
-    badNickname:
-      "A nickname has {{count}} characters at most, without invisible ones, such as the ones inside some emojis.",
   },
   /** What a friend has just done. */
   friend: {
@@ -112,8 +111,7 @@ export const en = {
       "We delete the chat about an hour after the game ends. A game that you leave ends after {{hours}} hours. Then we only keep facts such as who won, and nothing that you wrote.",
     reports:
       "There is one exception. If you report an answer of the AI, we can read your question and the answer, and we delete them after {{days}} days.",
-    friend:
-      "Games with a friend are different. OpenAI checks your messages and your nickname, because they may be offensive, and can keep them for up to {{days}} days. We delete the chat with the room. If your friend reports you, we can read your nickname and what you wrote in that game, and we delete it after {{reportDays}} days.",
+    friend: "In a game with a friend, nobody writes. Your friend only sees your nickname, your questions and your answers.",
   },
   choose: {
     title: "Choose your character",
@@ -163,6 +161,8 @@ export const en = {
     notCounted: "Not counted as a question or an answer",
     intro:
       "Both characters are chosen. Ask a question, accept the answer, then lower the cards that don't fit.",
+    intro_friend:
+      "Both characters are chosen. Choose a question, read the answer, then lower the cards that don't fit.",
   },
   /** While playing on a call. */
   call: {
@@ -185,15 +185,15 @@ export const en = {
     waitAnswer: "The rival is reading your question.",
     waitAnswer_friend: "{{friend}} is reading your question.",
     waitBetter: "The rival is working on a better answer.",
-    waitBetter_friend: "{{friend}} is working on a better answer.",
     review: "Read the answer. Is it clear enough?",
     lower: "Lower the cards that don't fit.",
+    /** With a friend. */
+    lowerAfter: "{{friend}} answered \"{{answer}}\". Lower the cards that don't fit.",
     lastCard: "Only one card is up. Guess it, or end your turn.",
     rivalThinks: "The rival is choosing what to do.",
     rivalThinks_friend: "{{friend}} is choosing what to do.",
     answer: "Answer about your character.",
     answerBetter: "The rival wants a clearer answer.",
-    answerBetter_friend: "{{friend}} wants a clearer answer.",
     rivalLowers: "The rival is reading your answer.",
     rivalLowers_friend: "{{friend}} is reading your answer.",
     failed: "The rival didn't respond. Nothing was lost.",
@@ -240,6 +240,24 @@ export const en = {
     goOn: "Go on",
     playAgain: "Play again",
   },
+  /** The ready-made questions for a friend. */
+  ready: {
+    topic: "Topic",
+    questions: "Questions",
+    /** Before the answer, on one that the person has already asked. */
+    asked: "Already asked:",
+    /** The time of the friend ended first. */
+    noAnswer: "No answer",
+  },
+  topic: {
+    hairAndEyes: "Hair and eyes",
+    faceAndBody: "Face and body",
+    clothes: "Clothes",
+    homeAndGroups: "Home and groups",
+    abilities: "Abilities",
+    lifeAndWork: "Life and work",
+    ageAndKind: "Age and kind",
+  },
   field: {
     question: "Your question",
     answer: "Your answer",
@@ -250,7 +268,6 @@ export const en = {
     review: "Accept the answer to continue",
     lower: "End your turn to continue",
     rivalTurn: "Wait for the rival",
-    rivalTurn_friend: "Wait for {{friend}}",
     failed: "Try again to continue",
     stopped: "Choose how to go on",
   },
@@ -269,8 +286,6 @@ export const en = {
     ours: "Something went wrong. Reload the page and try again.",
     noRoom: "There is no open room with this code. Check it with your friend.",
     roomFull: "This room is full.",
-    nickname: "Choose another nickname. This one may be offensive or has a link.",
-    link: "Messages can't have links.",
     notAdmin: "Only the person who runs the room can start the game.",
     friendBack: "Your friend is back.",
   },
@@ -339,16 +354,6 @@ export const en = {
     confirm: "Leave",
     stay: "Keep playing",
   },
-  /** Only with a friend. OpenAI says that a message may be offensive. */
-  warning: {
-    title: "This message may be offensive",
-    text: "You can change it, or send it anyway. {{friend}} will see a warning.",
-    change: "Change it",
-    send: "Send it anyway",
-    /** Under the message, for who receives it and for who wrote it. */
-    alert: "This may be offensive. If you want, you can leave and report it.",
-    sent: "Sent with a warning",
-  },
   report: {
     button: "Report",
     name: "Report the answer \"{{answer}}\" to \"{{question}}\"",
@@ -365,11 +370,10 @@ export const en = {
     leave: "Leave and report",
     leaveTitle: "Leave and report {{friend}}?",
     ends: "The game ends and nobody wins.",
-    text: "We can read what {{friend}} wrote in this game.",
+    text: "We only receive {{friend}}'s nickname and your reason.",
     /** In a game on a call. */
     call: "We don't hear your call, so we don't know what {{friend}} said.",
     reason: "Reason (optional)",
-    offensive: "Offensive messages",
     unfair: "Doesn't play fair",
     noReason: "I'd rather not say",
     thanks: "Thank you, we have your report.",
@@ -405,6 +409,8 @@ export const en = {
     simpleTookOver: "From here, you play against the simple rival. It keeps the character and the cards of the AI.",
     invalidMessage:
       "Let's keep to the game: ask or answer about the characters, without asking for the name. {{limit}} messages like that in one turn end it.",
+    yes: "Yes.",
+    no: "No.",
     dontKnow: "I don't know.",
     requestBetter: "Can you give me a better answer?",
     askToClarify: "Can you ask that in a clearer way?",

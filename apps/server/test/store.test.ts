@@ -377,7 +377,7 @@ const ROOM_NOT_FOUND = { ok: false, error: { code: "room_not_found" } };
 async function twoFriends() {
   const [ana, ben] = [randomUUID(), randomUUID()];
   const code = await one.rooms.create(ana, NEW_ROOM);
-  expect(await two.rooms.join(ben, code, "Ben")).toEqual(OK);
+  expect(await two.rooms.join(ben, code, "lynx")).toEqual(OK);
   return { ana, ben, code, place: { type: "room", id: code } as const };
 }
 
@@ -534,7 +534,7 @@ describe("a guest who signs in", () => {
     await Promise.all([one.rooms.handOver(ben, account, free), two.rooms.watch(ana, code, "two/a")]);
 
     expect(await one.roomStore.load(code)).toMatchObject({
-      people: { player: { personId: ana, connection: "two/a" }, rival: { personId: account, name: "Ben" } },
+      people: { player: { personId: ana, connection: "two/a" }, rival: { personId: account, name: "lynx" } },
     });
     for (const person of [ana, account]) expect(await two.roomStore.placeOf(person)).toEqual(place);
     expect(await placeKeys(ben)).toBe("0");

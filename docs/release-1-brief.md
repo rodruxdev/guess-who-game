@@ -29,8 +29,8 @@ The same rules apply against a person and against the AI. [Call mode](#call-mode
 
 1. **Choose.** Both sides secretly pick one of the same 24 characters. The AI picks at random. The first turn is random and alternates in rematches. Against the AI, the game starts by itself. In a friend room, the admin starts it once both have chosen, without a timer or countdown.
 2. **Ask or guess.** On your turn, you ask a question in the chat or try to guess the character.
-3. **Answer.** The other side answers in natural language without naming the character. The server blocks answers that contain the name.
-4. **Accept or clarify.** If the answer isn't good enough, you can ask for a better one up to 2 times. Then the game moves on.
+3. **Answer.** The other side answers in natural language without naming the character. The server blocks answers that contain the name. [Between friends](#between-friends), it is only yes, no or "I don't know".
+4. **Accept or clarify.** Only against the AI or the simple rival. If the answer isn't good enough, you can ask for a better one up to 2 times. Then the game moves on.
 5. **Discard.** You lower the cards you have ruled out.
 6. **Guess or end the turn.** After the answer, you can also guess, whatever the number of cards still up. A wrong guess ends your turn.
 7. **Talking outside the chat.** You can end your turn at any step of it, even without writing a question. This helps players who are in a call.
@@ -45,7 +45,7 @@ For friends who play during a call. The admin chooses it when creating the room,
 
 ### Questions
 
-Questions can be about how the character looks in the picture or about the story of the show. They don't have to be yes/no questions.
+Questions can be about how the character looks in the picture or about the story of the show. Against the AI, they don't have to be yes/no questions.
 
 ### When a player doesn't know the answer
 
@@ -71,20 +71,21 @@ Questions can be about how the character looks in the picture or about the story
 | | Against a person | Against the AI |
 |---|---|---|
 | **Access** | Anyone, including guests, by private link or code | Guests: 1 trial game. Signed in: 3 games per day. The simple rival has no limit. |
-| **Chat** | Possible abuse gets a [warning](#offensive-messages); links and spam blocked; off-topic allowed. Call mode has no chat. | Abuse and off-topic blocked |
-| **Chat language** | One per room, chosen by the creator and shown in the chat. Each player keeps their own UI language. | The player's language |
-| **Names** | Optional nickname, "Guest" without one | Not applicable |
+| **Chat** | [Ready-made questions and answers](#between-friends), without free text. Call mode has no chat. | Abuse and off-topic blocked |
+| **Chat language** | Each player reads everything in their own | The player's language |
+| **Names** | Optional nickname from a list of animals, "Guest" without one | Not applicable |
 | **Leaving** | Giving up is a loss. If the connection is lost, see default 6. | Giving up is a loss. You can resume within 24 hours. After that, or if you start something else, it is a draw. The game uses one of the 3 daily games from the start. |
 | **Pace** | Room creator picks no timer, 1, 2 or 5 minutes per turn | No timer |
 | **Difficulty** | Not applicable | One level in the MVP; more after testing |
 
-### Offensive messages
+### Between friends
 
-OpenAI's moderation checks the messages between friends. We don't mute or ban anyone.
+Children and adults could play together, so two people never write to each other (changed 2026-12-30).
 
-1. If a message may be offensive, the person who wrote it sees a warning and can edit it or send it anyway.
-2. If they send it, the rival sees an alert with the message and the option to leave and report.
-3. Leaving with a report ends the game without a winner. The rival reads who reported them and that we are sorry, but not the reason.
+1. One person chooses a question from a list, by topic. The other one answers yes, no or "I don't know".
+2. The nicknames come from a list too, and nobody sees the name of an account.
+3. The forms say: "Play only with somebody you know."
+4. Leaving with a report ends the game without a winner. The rival reads who reported them and that we are sorry, but not the reason.
 
 ## The simple rival
 
@@ -172,8 +173,8 @@ Tests before setting the final limits:
 | Tricking the AI through chat | Your messages are treated as game text, not instructions. The turn-playing job doesn't know your character, and the server decides who wins. |
 | The AI revealing its character | The server blocks answers containing the name. Tests will include attempts to extract it. |
 | Repeated guest trials | Bot check, plus limits per device and network. This reduces abuse but can't fully stop it. |
-| Abusive chat | Private rooms only, warnings, rate limits, and leaving with a report. |
-| Private data | Little is stored, and chats are deleted when the room closes. Players are told that OpenAI receives the messages of AI games and checks the ones between friends, that it can keep them for up to 30 days, and that we can read what they report. |
+| Abusive chat | Private rooms only, no free text between people, and leaving with a report. |
+| Private data | Little is stored, and chats are deleted when the room closes. Players are told that OpenAI receives the messages of AI games, that it can keep them for up to 30 days, that we can read what they report, and what a friend can see. |
 | Copyright | Unofficial fan notice, credits, removal contact and no monetization. **The risk remains**, and must be revisited before charging for anything. |
 
 ## Not in release 1
@@ -182,7 +183,7 @@ Tests before setting the final limits:
 - Payments
 - Saved game history and replays
 - More character sets
-- Chat translation
+- Free text between people
 
 ## Order of work
 

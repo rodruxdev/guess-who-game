@@ -1,24 +1,23 @@
-import { nicknameSchema } from "@whox-that/core/protocol";
+import { type Nickname, NICKNAMES } from "@whox-that/core/shared";
 
-/** The same as the one of `nicknameSchema`. */
-export const NICKNAME_LENGTH = 20;
 const NICKNAME_KEY = "whox-that.nickname";
 
-export const isNickname = (typed: string): boolean => nicknameSchema.safeParse(typed).success;
+/** Null if it isn't one of the list. */
+export const nicknameIn = (text: string | null): Nickname | null => NICKNAMES.find((code) => code === text) ?? null;
 
-export function lastNickname(): string {
+export function lastNickname(): Nickname | null {
   try {
-    return localStorage.getItem(NICKNAME_KEY) ?? "";
+    return nicknameIn(localStorage.getItem(NICKNAME_KEY));
   } catch {
-    return "";
+    return null;
   }
 }
 
-export function rememberNickname(nickname: string): void {
+export function rememberNickname(nickname: Nickname | null): void {
   try {
-    if (nickname === "") localStorage.removeItem(NICKNAME_KEY);
+    if (nickname === null) localStorage.removeItem(NICKNAME_KEY);
     else localStorage.setItem(NICKNAME_KEY, nickname);
   } catch {
-    // Storage can be blocked. The person writes it again.
+    // Storage can be blocked. The person chooses it again.
   }
 }

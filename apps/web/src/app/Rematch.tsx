@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { RoomMessage } from "@whox-that/core/protocol";
+import type { Nickname } from "@whox-that/core/shared";
 import type { ClosedReason, FriendReason } from "../session";
 import { CopyLink } from "./CopyLink";
+import { nameText, useLanguage } from "./friend";
 import { ReportFriendButton } from "./ReportButton";
 import { ReportFriendDialog } from "./ReportFriendDialog";
 import type { FriendNews } from "./shown";
@@ -24,7 +26,7 @@ interface Props {
   /** The game that has ended. */
   gameId: string;
   /** Who played it, also after they leave. */
-  friend: string | null;
+  friend: Nickname | null;
   news: FriendNews | undefined;
   closed: ClosedReason | null;
   /** Nothing can be sent now. */
@@ -41,13 +43,14 @@ interface Props {
 export function Rematch(props: Props) {
   const { room, gameId, friend, news, closed, isBlocked, isLost, isReported, onReport, onRematch, onGoOn } = props;
   const { t } = useTranslation();
+  const language = useLanguage();
   const text = useRef<HTMLParagraphElement>(null);
   const { code, rival, player, closesAt } = room;
   const hasNext = room.gameId !== null && room.gameId !== gameId;
   /** The server only has the last game of the room. */
   const canReport = closed === null && room.gameId === gameId && !isReported;
   const [isAsking, setAsking] = useState(false);
-  const nameOf = (name: string | null | undefined) => ({ friend: name ?? t("guest") });
+  const nameOf = (name: Nickname | null) => ({ friend: nameText(t, language, name) });
 
   function situation(): string[] {
     if (closed) return [t(CLOSED[closed])];

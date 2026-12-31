@@ -1,5 +1,6 @@
 import type { Phase, PlayerAction } from "@whox-that/core/game";
 import type { GameMessage, RoomMessage, ToServer } from "@whox-that/core/protocol";
+import { type Nickname, nicknameText } from "@whox-that/core/shared";
 
 /** A game by its id, or a room by its code. */
 export type Place = Parameters<ToServer["watch"]>[0];
@@ -30,7 +31,8 @@ export function withGame(now: Situation, game: GameMessage): Situation {
   return { ...now, game, at: game.sentAt };
 }
 
-export const nameOf = (person: { readonly name: string | null } | null) => person?.name ?? "Guest";
+export const nameOf = (person: { readonly name: Nickname | null } | null) =>
+  person?.name ? nicknameText(person.name, "en") : "Guest";
 const RIVALS = { ai: "The AI", simple: "The simple rival" };
 export const rivalOf = ({ rival }: GameMessage) => (rival.type === "person" ? nameOf(rival) : RIVALS[rival.type]);
 export const hasStopped = ({ game }: Situation) => game?.rival.type === "ai" && game.rival.hasStopped;

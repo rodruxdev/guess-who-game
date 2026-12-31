@@ -26,7 +26,7 @@ export const gameOf = (state: GameState, changes: Partial<GameMessage> = {}): Ga
   characters: CAST,
   view: viewFor(state, "player"),
   messages: [],
-  rival: state.mode === "ai" ? { type: "simple" } : { type: "person", name: "Ana" },
+  rival: state.mode === "ai" ? { type: "simple" } : { type: "person", name: "koala" },
   rivalTyping: false,
   hasAiAnswers: false,
   summary: summarize(state),
@@ -34,7 +34,7 @@ export const gameOf = (state: GameState, changes: Partial<GameMessage> = {}): Ga
 });
 
 const ME = { name: null, connected: true, hasChosen: false, wantsRematch: false };
-export const ANA = { ...ME, name: "Ana" };
+export const ANA = { ...ME, name: "koala" } as const;
 
 export const roomOf = (changes: Partial<RoomMessage> = {}): RoomMessage => ({
   code: "AB2XYZ",

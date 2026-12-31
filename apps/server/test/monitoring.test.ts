@@ -17,7 +17,7 @@ afterAll(endAll);
 
 /** A room with names, a chat, a refused link and a report. */
 async function playWithFriend(server: Server) {
-  const [ana, ben] = [new Browser("Quiet Ana"), new Browser("Loud Ben")];
+  const [ana, ben] = [new Browser("quetzal"), new Browser("kraken")];
   const code = await ana.newRoom(server);
   await ana.open(server, code);
   await ben.join(server, code);
@@ -38,7 +38,7 @@ async function playWithFriend(server: Server) {
 }
 
 async function sendWrongThings(server: Server) {
-  const eve = new Browser("Nosy Eve");
+  const eve = new Browser("axolotl");
   await eve.newGame(server);
   await eve.connect(server);
   expect(await send(eve.socket, HIDDEN, HIDDEN)).toEqual(refused("invalid_request"));

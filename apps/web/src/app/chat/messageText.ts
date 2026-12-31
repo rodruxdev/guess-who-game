@@ -1,6 +1,8 @@
 import type { TFunction } from "i18next";
 import { MAX_INVALID_MESSAGES } from "@whox-that/core/game";
 import type { ChatMessage } from "@whox-that/core/protocol";
+import { type Language, questionText } from "@whox-that/core/shared";
+import { nameText } from "../friend";
 import type { FriendNews } from "../shown";
 
 /** Where the simple rival took over. The server has no message for it, so only this page knows it. */
@@ -22,15 +24,13 @@ export const linesOf = (news: readonly FriendNews[]): readonly { after: number; 
       : [{ after, line: { id: `friend-${index}`, role: "system", key: "page.friend", params: { what, name } } }],
   );
 
-/** What goes under a message, as a part of it. Null for most of them. */
+/** What goes under a message that the AI didn't accept, as a part of it. */
 export function markText(t: TFunction, message: ChatLine): string | null {
-  if (!("status" in message) || message.status === "sent") return null;
-  if (message.status === "invalid") return t("game.notCounted");
-  return t(message.role === "player" ? "warning.sent" : "warning.alert");
+  return "status" in message && message.status === "invalid" ? t("game.notCounted") : null;
 }
 
-/** The text of a message in the player's language. */
-export function messageText(t: TFunction, message: ChatLine): string {
+/** The text of a message in the language of the screens, but for what somebody wrote. */
+export function messageText(t: TFunction, language: Language, message: ChatLine): string {
   if ("text" in message) return message.text;
   switch (message.key) {
     case "event.turnStarted":
@@ -53,16 +53,15 @@ export function messageText(t: TFunction, message: ChatLine): string {
     case "page.simpleTookOver":
       return t("chat.simpleTookOver");
     case "page.friend":
-      return t(`friend.${message.params.what}`, { friend: message.params.name ?? t("guest") });
+      return t(`friend.${message.params.what}`, { friend: nameText(t, language, message.params.name) });
     case "event.ended":
       return t("chat.ended");
-    // The screens don't have the ready-made questions yet.
     case "chat.question":
-    case "chat.yes":
-    case "chat.no":
-      return "";
+      return questionText(message.params.question, language);
     case "chat.invalidMessage":
       return t(message.key, { limit: t(`numberWord.${MAX_INVALID_MESSAGES}`) });
+    case "chat.yes":
+    case "chat.no":
     case "chat.dontKnow":
     case "chat.requestBetter":
     case "chat.askToClarify":

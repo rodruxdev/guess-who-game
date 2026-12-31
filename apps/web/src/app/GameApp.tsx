@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { I18nextProvider } from "react-i18next";
 import { rememberLanguage } from "../i18n";
 import type { FriendReason, GameSession, Opponent, SessionSnapshot } from "../session";
-import type { Language } from "@whox-that/core/shared";
+import type { Language, Nickname } from "@whox-that/core/shared";
 import { BoardArea } from "./board/BoardArea";
 import { CallScreen } from "./CallScreen";
 import { CardsBack } from "./CardsBack";
@@ -11,7 +11,7 @@ import { ChooseScreen } from "./ChooseScreen";
 import { ClosedPage } from "./ClosedPage";
 import { CreateRoom } from "./CreateRoom";
 import { EndingScreen } from "./EndingScreen";
-import { FriendName } from "./friend";
+import { FriendName, nameText } from "./friend";
 import { GameScreen } from "./GameScreen";
 import { HomeScreen } from "./HomeScreen";
 import { useSmallScreen } from "./hooks";
@@ -203,7 +203,7 @@ export function GameApp({ session, i18n }: Props) {
     );
   }
 
-  const nameOf = (name: string | null) => name ?? i18n.t("guest");
+  const nameOf = (name: Nickname | null) => nameText(i18n.t, language, name);
   const lastNews = news.at(-1);
   const newsText = lastNews ? i18n.t(`friend.${lastNews.what}`, { friend: nameOf(lastNews.name) }) : null;
 

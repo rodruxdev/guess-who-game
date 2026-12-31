@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { nicknameSchema, type SIGN_IN_WAYS } from "@whox-that/core/protocol";
+import type { SIGN_IN_WAYS } from "@whox-that/core/protocol";
 import { type Language, LANGUAGES } from "@whox-that/core/shared";
 import type { DBAdapterInstance, GenericEndpointContext } from "better-auth";
 import { betterAuth } from "better-auth/minimal";
@@ -200,7 +200,7 @@ export function createAccounts(options: AccountsOptions) {
       const setCookies = headers.getSetCookie();
       if (!response) return { person: null, setCookies };
       const { id, name } = response.user;
-      const account = { id, name: nicknameSchema.safeParse(name).data ?? null };
+      const account = { id, name: name.trim() || null };
       return { person: { id: personOfAccount(id), account }, setCookies };
     },
 

@@ -33,7 +33,7 @@ async function anasRoom({ callMode = false, now, ...options }: Options = {}) {
   const one = await newServer({ redis, rooms, games, now });
   const two = await newServer({ redis, rooms, games, now });
   const [ana, ben] = [newPerson(), newPerson()];
-  const code = await rooms.create(ana.id, { ...NEW_ROOM, callMode, nickname: "Ana" });
+  const code = await rooms.create(ana.id, { ...NEW_ROOM, callMode, nickname: "koala" });
   const anas = await connect(one, ana);
   expect(await anas.send("watch", { roomCode: code })).toEqual(OK);
   return { store, rooms, games, one, two, ana, ben, code, anas };
@@ -43,7 +43,7 @@ async function anasRoom({ callMode = false, now, ...options }: Options = {}) {
 async function twoFriends(options?: Options) {
   const friends = await anasRoom(options);
   const { rooms, two, ben, code } = friends;
-  expect(await rooms.join(ben.id, code, "Ben")).toEqual(OK);
+  expect(await rooms.join(ben.id, code, "lynx")).toEqual(OK);
   const bens = await connect(two, ben);
   expect(await bens.send("watch", { roomCode: code })).toEqual(OK);
   return { ...friends, bens };
@@ -66,7 +66,7 @@ async function inTurn({ anas, bens }: { anas: Browser; bens: Browser }): Promise
 describe("a room", () => {
   it("sends each change to both, in two servers, always with its game", async () => {
     const { anas, bens } = await twoFriends();
-    expect(anas.rooms[0]).toMatchObject({ state: "waiting", player: { name: "Ana", connected: true }, rival: null });
+    expect(anas.rooms[0]).toMatchObject({ state: "waiting", player: { name: "koala", connected: true }, rival: null });
 
     for (const { send } of [anas, bens]) expect(await send("act", CHOOSE)).toEqual(OK);
     expect(await bens.send("start")).toEqual(refused("not_admin"));
@@ -100,10 +100,10 @@ describe("a room", () => {
 
     // As the routes do when somebody enters another place.
     expect(await rooms.leave(ben.id, code)).toEqual(OK);
-    expect(await rooms.join(eve.id, code, "Eve")).toEqual(OK);
+    expect(await rooms.join(eve.id, code, "panda")).toEqual(OK);
     expect(await anas.send("act", CHOOSE)).toEqual(OK);
 
-    await vi.waitFor(() => expect(anas.rooms.at(-1)).toMatchObject({ player: { hasChosen: true }, rival: { name: "Eve" } }));
+    await vi.waitFor(() => expect(anas.rooms.at(-1)).toMatchObject({ player: { hasChosen: true }, rival: { name: "panda" } }));
     expect(await bens.send("act", CHOOSE)).toEqual(NOT_WATCHING);
     expect(bens.rooms).toHaveLength(length);
     expect(bens.closed).toEqual([]);
@@ -244,14 +244,14 @@ describe("the messages of one connection", () => {
 
     expect(await anas.send("watch", { gameId: await games.start(ana.id, { language: "en" }) })).toEqual(OK);
 
-    await vi.waitFor(() => expect(bens.rooms.at(-1)?.rival).toMatchObject({ name: "Ana", connected: false }));
+    await vi.waitFor(() => expect(bens.rooms.at(-1)?.rival).toMatchObject({ name: "koala", connected: false }));
   });
 });
 
 describe("a connection", () => {
   /** What Ben sees of Ana. */
   const isAnaHere = (bens: Browser, connected: boolean) =>
-    vi.waitFor(() => expect(bens.rooms.at(-1)?.rival).toMatchObject({ name: "Ana", connected }));
+    vi.waitFor(() => expect(bens.rooms.at(-1)?.rival).toMatchObject({ name: "koala", connected }));
   const hereFrom = (bens: Browser, start: number) => bens.rooms.slice(start).map(({ rival }) => rival?.connected);
 
   it("that closes leaves the person in the room, away", async () => {
@@ -312,7 +312,7 @@ describe("a connection", () => {
     await rooms.handOver(ana.id, personOfAccount("ana"), () => Promise.resolve(true));
 
     expect(await anas.send("act", CHOOSE)).toMatchObject({ ok: false });
-    expect(bens.rooms.at(-1)?.rival).toMatchObject({ name: "Ana", connected: true });
+    expect(bens.rooms.at(-1)?.rival).toMatchObject({ name: "koala", connected: true });
     anas.socket.disconnect();
     await vi.waitFor(() => expect(bens.rooms.at(-1)?.rival?.connected).toBe(false));
     expect((await rooms.messagesFor(personOfAccount("ana"), code))?.room.state).toBe("choosing");

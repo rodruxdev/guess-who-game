@@ -35,20 +35,20 @@ describe("the end with a friend", () => {
   const unknown: GameState = { ...WON, result: { winner: null, reason: "unknown_answers" } };
 
   it.each<[string, GameState, string, string]>([
-    ["I guess", WON, "You win", "You found Ana's character."],
-    ["Ana guesses", theyGuess, "You lose", "Ana found your character first."],
-    ["Ana gives up", play(START, ["rival", { type: "surrender" }]), "You win", "Ana gave up."],
+    ["I guess", WON, "You win", "You found Koala's character."],
+    ["Koala guesses", theyGuess, "You lose", "Koala found your character first."],
+    ["Koala gives up", play(START, ["rival", { type: "surrender" }]), "You win", "Koala gave up."],
     ["I give up", play(START, ["player", { type: "surrender" }]), "You lose", "You gave up."],
-    ["I claim it", claimed("player"), "You win", "Ana was away, and you claimed the win."],
-    ["Ana claims it", claimed("rival"), "You lose", "You were away, and Ana claimed the win."],
-    ["I claim it, and Ana was there", idle("player"), "You win", "Ana didn't play in time, so you claimed the win."],
-    ["Ana claims it, and I was there", idle("rival"), "You lose", "You didn't play in time, so Ana claimed the win."],
-    ["Ana didn't know", unknown, "It's a draw", 'Ana answered "I don\'t know" 10 times.'],
+    ["I claim it", claimed("player"), "You win", "Koala was away, and you claimed the win."],
+    ["Koala claims it", claimed("rival"), "You lose", "You were away, and Koala claimed the win."],
+    ["I claim it, and Koala was there", idle("player"), "You win", "Koala didn't play in time, so you claimed the win."],
+    ["Koala claims it, and I was there", idle("rival"), "You lose", "You didn't play in time, so Koala claimed the win."],
+    ["Koala didn't know", unknown, "It's a draw", 'Koala answered "I don\'t know" 10 times.'],
   ])("says why, with the name: %s", async (_, state, title, why) => {
     await openEnding({}, state);
     expect(screen.getByRole("heading", { name: title })).toBeVisible();
     expect(screen.getByText(why)).toBeVisible();
-    expect(screen.getByRole("figure", { name: "Ana's character" })).toHaveTextContent(HIDDEN.name);
+    expect(screen.getByRole("figure", { name: "Koala's character" })).toHaveTextContent(HIDDEN.name);
     expect(screen.getByRole("main")).not.toHaveTextContent(/rival/i);
     expect(viewFor(state, "player").other.secret).toBe(HIDDEN.id);
   });
@@ -61,7 +61,7 @@ describe("the end with a friend", () => {
     expect(server.names()).toEqual(["watch", "rematch"]);
     await server.reply();
     await server.showRoom({ ...ENDED, player: { ...ME, ...asks } }, WON);
-    expect(status()).toHaveTextContent("Waiting for Ana.");
+    expect(status()).toHaveTextContent("Waiting for Koala.");
     expect(status()).toHaveFocus();
     expect(again()).toBeNull();
     await server.showRoom(next(), friendGame());
@@ -71,7 +71,7 @@ describe("the end with a friend", () => {
 
   it("accepts the one of the friend, also when the game comes before the reply", async () => {
     const { user, server } = await openEnding({ rival: { ...ANA, ...asks } });
-    expect(status()).toHaveTextContent("Ana wants to play again.");
+    expect(status()).toHaveTextContent("Koala wants to play again.");
     await user.click(again()!);
     await server.showRoom(next(), friendGame());
     expect(choosing()).toBeVisible();
@@ -88,9 +88,9 @@ describe("the end with a friend", () => {
     const closing = screen.getByText("The room closes in 30 minutes.");
     expect(closing.closest("[aria-live], [role=status]")).toBeNull();
     await server.showRoom({ ...ENDED, rival: { ...ANA, connected: false } }, WON);
-    expect(status()).toHaveTextContent("Ana is away.");
+    expect(status()).toHaveTextContent("Koala is away.");
     await server.showRoom({ ...ENDED, sentAt: 29.5 * 60_000 }, WON);
-    expect(status()).toHaveTextContent("Ana is back.");
+    expect(status()).toHaveTextContent("Koala is back.");
     expect(screen.getByText("The room closes in 1 minute.")).toBeVisible();
   });
 
@@ -98,7 +98,7 @@ describe("the end with a friend", () => {
     const { server } = await openRoom({ state: "playing" }, START);
     await server.showRoom({ state: "playing", rival: { ...ANA, connected: false } }, START);
     await server.showRoom({ state: "playing" }, START);
-    expect(screen.getByRole("log")).toHaveTextContent("Ana is back.");
+    expect(screen.getByRole("log")).toHaveTextContent("Koala is back.");
     await server.showRoom(ENDED, WON);
     expect(ending()).toBeVisible();
     expect(status()).toBeEmptyDOMElement();
@@ -109,8 +109,8 @@ describe("a friend who leaves after the end", () => {
   it("keeps their name on the screen, and somebody else can come with the link", async () => {
     const { user, server } = await openEnding();
     await server.showRoom(left, WON);
-    expect(status()).toHaveTextContent("Ana left the room.");
-    expect(screen.getByText("You found Ana's character.")).toBeVisible();
+    expect(status()).toHaveTextContent("Koala left the room.");
+    expect(screen.getByText("You found Koala's character.")).toBeVisible();
     expect(again()).toBeNull();
     await user.click(button("Copy the link"));
     expect(await navigator.clipboard.readText()).toMatch(/#room=AB2XYZ$/);
@@ -122,26 +122,26 @@ describe("a friend who leaves after the end", () => {
   ])("doesn't lose the final screen when somebody joins, and %s", async (_, player) => {
     const { user, server } = await openEnding({ player });
     await server.showRoom({ ...left, player }, WON);
-    await server.showRoom(next(person("Ben")), friendGame());
+    await server.showRoom(next(person("lynx")), friendGame());
     expect(ending()).toBeVisible();
-    expect(status()).toHaveTextContent("Ben joined.");
-    expect(screen.getByText("You found Ana's character.")).toBeVisible();
+    expect(status()).toHaveTextContent("Lynx joined.");
+    expect(screen.getByText("You found Koala's character.")).toBeVisible();
     expect(screen.queryByText(/The room closes/)).toBeNull();
     await user.click(button("Go on"));
     expect(choosing()).toHaveFocus();
-    expect(screen.getByRole("main")).toHaveTextContent("Ben will try to guess who it is.");
+    expect(screen.getByRole("main")).toHaveTextContent("Lynx will try to guess who it is.");
   });
 
   it("says that the new one left too, and then waits for another", async () => {
     const { server } = await openEnding();
     await server.showRoom(left, WON);
-    await server.showRoom(next(person("Ben")), friendGame());
+    await server.showRoom(next(person("lynx")), friendGame());
     await server.showRoom({ state: "waiting", gameId: null, rival: null });
     expect(ending()).toBeVisible();
-    expect(status()).toHaveTextContent("Ben left the room.");
+    expect(status()).toHaveTextContent("Lynx left the room.");
     expect(button("Copy the link")).toBeVisible();
-    await server.showRoom({ ...next(person("Eva")), gameId: "game-3" }, friendGame());
-    expect(status()).toHaveTextContent("Eva joined.");
+    await server.showRoom({ ...next(person("panda")), gameId: "game-3" }, friendGame());
+    expect(status()).toHaveTextContent("Panda joined.");
   });
 
   it("is told when the rematch arrives too late", async () => {
@@ -152,7 +152,7 @@ describe("a friend who leaves after the end", () => {
     expect(isBlocked(again()!)).toBe(false);
     await server.showRoom(left, WON);
     expect(screen.queryByRole("alert")).toBeNull();
-    await server.showRoom(next(person("Ben")), friendGame());
+    await server.showRoom(next(person("lynx")), friendGame());
     expect(ending()).toBeVisible();
   });
 });

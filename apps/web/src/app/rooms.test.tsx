@@ -1,8 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { nicknameSchema } from "@whox-that/core/protocol";
+import { NICKNAMES } from "@whox-that/core/shared";
 import { guest } from "../session/testing";
-import { NICKNAME_LENGTH } from "./nickname";
 import { ANA, button, friendGame, friendStarted, GAME, isBlocked, openApp, openGame, openRoom, ROOM, WAITING } from "./testing";
 
 beforeEach(() => localStorage.clear());
@@ -14,9 +13,9 @@ afterEach(() => {
 const CREATE = "Create the room";
 const failure = (code: string) => ({ error: { code } });
 const field = (name: string) => screen.getByRole("textbox", { name });
-const nickname = () => field("Your nickname (optional)");
+const nickname = () => screen.getByRole("combobox", { name: "Your nickname (optional)" });
 const dialog = (name: string) => within(screen.getByRole("dialog", { name }));
-const NEW = { language: "en", timerMinutes: null, callMode: false, nickname: "" };
+const NEW = { language: "en", timerMinutes: null, callMode: false, nickname: null };
 /** As when a link is opened in this tab. */
 const openLink = (hash: string) =>
   act(async () => {
@@ -31,23 +30,21 @@ describe("creating a room", () => {
     return app;
   }
 
-  it("asks for the language of the chat and a nickname, and then waits for the friend", async () => {
+  it("asks for a nickname, and then waits for the friend", async () => {
     const { user, server } = await openForm();
-    expect(screen.getByRole("radio", { name: "English" })).toBeChecked();
-    await user.click(screen.getByRole("radio", { name: "Português" }));
-    await user.type(nickname(), "Rodri");
+    await user.selectOptions(nickname(), "Dolphin");
     await user.click(button(CREATE));
     await user.click(button(CREATE));
-    expect(server.asked().slice(1)).toEqual([["/api/rooms", { ...NEW, language: "pt", nickname: "Rodri" }]]);
+    expect(server.asked().slice(1)).toEqual([["/api/rooms", { ...NEW, nickname: "dolphin" }]]);
     expect(isBlocked(button(CREATE))).toBe(true);
     expect(button(CREATE)).toHaveAccessibleDescription("Opening the room…");
     await server.answer(ROOM);
     await server.open();
     expect(server.socket.sent.map(({ name, data }) => [name, data])).toEqual([["watch", ROOM]]);
-    await server.showRoom({ ...WAITING, settings: { language: "pt", timerMinutes: null, callMode: false } });
+    await server.showRoom(WAITING);
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("heading", { name: "Waiting for a friend" })).toHaveFocus();
-    expect({ ...localStorage }).toEqual({ "whox-that.nickname": "Rodri" });
+    expect({ ...localStorage }).toEqual({ "whox-that.nickname": "dolphin" });
   });
 
   it("asks for the minutes of each step, and starts with none", async () => {
@@ -64,53 +61,46 @@ describe("creating a room", () => {
   it("has no timer on a call, says why, and remembers the minutes for a game with turns", async () => {
     const { user, server } = await openForm();
     const text = "You talk on a call. No chat, turns or timer.";
+    const withTurns = "You choose the questions from a list.";
     const minutes = () => screen.queryByRole("group", { name: "Minutes for each step" });
-    expect(screen.getByRole("radio", { name: "With chat and turns" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "With turns" })).toBeChecked();
     await user.click(screen.getByRole("radio", { name: "5" }));
-    expect(screen.queryByText(text)).toBeNull();
+    expect(screen.getByText(withTurns)).toBeVisible();
     await user.click(screen.getByRole("radio", { name: "On a call" }));
     expect(minutes()).toBeNull();
-    expect(screen.queryByRole("group", { name: "Language of the chat" })).toBeNull();
+    expect(screen.queryByText(withTurns)).toBeNull();
     expect(screen.getByText(text)).toHaveAttribute("aria-live", "polite");
     await user.click(button(CREATE));
     expect(server.asked().at(-1)).toEqual(["/api/rooms", { ...NEW, callMode: true }]);
     await server.answer(failure("server_full"), 503);
-    await user.click(screen.getByRole("radio", { name: "With chat and turns" }));
+    await user.click(screen.getByRole("radio", { name: "With turns" }));
     expect(within(minutes()!).getByRole("radio", { name: "5" })).toBeChecked();
     await user.click(button(CREATE));
     expect(server.asked().at(-1)).toEqual(["/api/rooms", { ...NEW, timerMinutes: 5 }]);
   });
 
-  it("remembers the last nickname, until it is empty", async () => {
-    localStorage.setItem("whox-that.nickname", "Rodri");
+  it("remembers the last nickname, until the person chooses none", async () => {
+    localStorage.setItem("whox-that.nickname", "dolphin");
     const { user, server } = await openForm();
-    expect(nickname()).toHaveValue("Rodri");
-    await user.clear(nickname());
+    expect(nickname()).toHaveDisplayValue("Dolphin");
+    await user.selectOptions(nickname(), "Guest");
     await user.click(button(CREATE));
     expect(server.asked().at(-1)).toEqual(["/api/rooms", NEW]);
     expect(Object.keys(localStorage)).toEqual([]);
   });
 
-  it("checks the nickname first, with the same limit as the server", async () => {
-    expect([0, 1].map((more) => nicknameSchema.safeParse("a".repeat(NICKNAME_LENGTH + more)).success)).toEqual([true, false]);
-    const { user, server } = await openForm();
-    await user.type(nickname(), "👩‍🚀");
-    await user.click(button(CREATE));
-    expect(nickname()).toBeInvalid();
-    expect(nickname()).toHaveAccessibleDescription(/20 characters at most, without invisible ones/);
-    expect(server.asked()).toHaveLength(1);
-    await user.clear(nickname());
-    expect(nickname()).toBeValid();
-  });
-
-  it("says next to the nickname that it may be offensive, until it changes", async () => {
-    const { user, server } = await openForm();
-    await user.type(nickname(), "ana.com");
-    await user.click(button(CREATE));
-    await server.answer(failure("offensive_nickname"), 422);
-    expect(nickname()).toHaveAccessibleDescription("Choose another nickname. This one may be offensive or has a link.");
-    await user.type(nickname(), "{Backspace}");
-    expect(nickname()).toBeValid();
+  it("offers the nicknames in the language of the page, in order, and starts with none", async () => {
+    // Somebody could have changed it.
+    localStorage.setItem("whox-that.nickname", "Rude");
+    const { user } = await openForm();
+    expect(nickname()).toHaveDisplayValue("Guest");
+    await user.click(button("Cancel"));
+    await user.click(button("es, Español"));
+    await user.click(button("Jugar con un amigo"));
+    const names = within(screen.getByRole("combobox", { name: "Tu apodo (opcional)" })).getAllByRole("option");
+    expect(names).toHaveLength(NICKNAMES.length + 1);
+    // An accent doesn't change the order.
+    expect(names.slice(0, 4).map(({ textContent }) => textContent)).toEqual(["Invitado", "Águila", "Ajolote", "Ardilla"]);
   });
 
   it("says any other error in the form, and not again at home", async () => {
@@ -123,15 +113,6 @@ describe("creating a room", () => {
     await user.click(button("Cancel"));
     expect(screen.queryByText(text)).toBeNull();
     expect(button("Play with a friend")).toHaveFocus();
-  });
-
-  it("tells what happens with what they write, also with a friend", async () => {
-    const { user } = await openForm();
-    await user.click(dialog("Play with a friend").getByRole("button", { name: "What happens with what you write" }));
-    const text = screen.getByRole("dialog", { name: "What happens with what you write" });
-    expect(text).toHaveTextContent("OpenAI checks your messages and your nickname");
-    expect(text).toHaveTextContent("can keep them for up to 30 days");
-    expect(text).toHaveTextContent("we can read your nickname and what you wrote in that game, and we delete it after 30 days");
   });
 
   it.each([
@@ -172,9 +153,9 @@ describe("joining a room", () => {
     expect(server.asked()).toEqual(["/api/me"]);
     const form = dialog("Join a room");
     expect(form.getByRole("textbox", { name: "Room code" })).toHaveValue("ab2xyz");
-    await user.type(nickname(), "Rodri");
+    await user.selectOptions(nickname(), "Dolphin");
     await user.click(form.getByRole("button", { name: "Join" }));
-    expect(server.asked().at(-1)).toEqual(["/api/rooms/AB2XYZ/join", { nickname: "Rodri" }]);
+    expect(server.asked().at(-1)).toEqual(["/api/rooms/AB2XYZ/join", { nickname: "dolphin" }]);
     await server.answer(ROOM);
     await server.open();
     await server.showRoom({ admin: "rival" }, friendGame());
@@ -222,8 +203,29 @@ describe("joining a room", () => {
     await user.click(dialog("Start a new game?").getByRole("button", { name: "Cancel" }));
     await openLink("room=ab2xyz");
     await user.click(dialog("Join a room").getByRole("button", { name: "Join" }));
-    expect(server.asked().at(-1)).toEqual(["/api/rooms/AB2XYZ/join", { nickname: "" }]);
+    expect(server.asked().at(-1)).toEqual(["/api/rooms/AB2XYZ/join", { nickname: null }]);
   });
+});
+
+it.each([
+  ["en", "Play only with somebody you know.", "Your friend only sees your nickname, your questions and your answers."],
+  ["es", "Juega solo con alguien que conozcas.", "Tu amigo solo ve tu apodo, tus preguntas y tus respuestas."],
+  ["pt", "Jogue só com alguém que você conhece.", "Seu amigo só vê seu apelido, suas perguntas e suas respostas."],
+] as const)("both forms say to play only with somebody known and what they see, and don't ask for a language: %s", async (language, text, sees) => {
+  const { user, server } = await openApp({ language });
+  await user.click(button(/^(Play with a friend|Jugar con un amigo|Jogar com um amigo)$/));
+  const form = () => within(screen.getByRole("dialog"));
+  expect(form().getByText(text)).toBeVisible();
+  const [, onCall] = form().getAllByRole("radio");
+  await user.click(onCall!);
+  expect(form().getByText(text)).toBeVisible();
+  expect(form().queryByText(/English|Español|Português/)).toBeNull();
+  await user.click(form().getByRole("button", { name: /^(Create|Crear|Criar)/ }));
+  expect(server.asked().at(-1)).toEqual(["/api/rooms", { ...NEW, language, callMode: true }]);
+  await user.click(form().getByRole("button", { name: /^Cancel/ }));
+  await openLink("room=AB2XYZ");
+  expect(form().getByText(text)).toBeVisible();
+  expect(form().getByText(new RegExp(sees))).toBeVisible();
 });
 
 describe("a link to a room", () => {
@@ -283,7 +285,8 @@ describe("the waiting room", () => {
     expect(screen.getByText("AB2XYZ")).toBeVisible();
     // A screen reader says each letter.
     expect(screen.getByText("A B 2 X Y Z")).toBeInTheDocument();
-    expect(screen.getByRole("main")).toHaveTextContent("Language of the chat:EspañolTime for each step:No limit");
+    expect(screen.getByRole("main")).toHaveTextContent("Time for each step: No limit");
+    expect(screen.getByRole("main")).not.toHaveTextContent(/language|Español/i);
     await user.click(button("Copy the link"));
     expect(await navigator.clipboard.readText()).toBe(LINK);
     expect(screen.getAllByRole("status").at(-1)).toHaveTextContent("The link was copied.");
@@ -291,8 +294,8 @@ describe("the waiting room", () => {
   });
 
   it.each([
-    ["a timer", { timerMinutes: 1, callMode: false }, "Time for each step:1 minute", "You talk on a call."],
-    ["a call", { timerMinutes: null, callMode: true }, "You talk on a call. No chat, turns or timer.", "Language of the chat"],
+    ["a timer", { timerMinutes: 1, callMode: false }, "Time for each step: 1 minute", "You talk on a call."],
+    ["a call", { timerMinutes: null, callMode: true }, "You talk on a call. No chat, turns or timer.", "Time for each step"],
   ] as const)("shows the settings of a room with %s", async (_, settings, text, other) => {
     await openRoom({ ...WAITING, settings: { language: "en", ...settings } });
     expect(screen.getByRole("main")).toHaveTextContent(text);
@@ -310,11 +313,11 @@ describe("the waiting room", () => {
     vi.restoreAllMocks();
   });
 
-  it("says who left, as text and nothing else", async () => {
-    const { server } = await openRoom({ rival: { ...ANA, name: "<b>$t(guest)</b>{{x}}" } }, friendGame());
+  it("says who left", async () => {
+    const { server } = await openRoom({ rival: ANA }, friendGame());
     await server.showRoom(WAITING);
     await waitFor(() => expect(waiting()).toHaveFocus());
-    expect(screen.getByText("<b>$t(guest)</b>{{x}} left the room.")).toBeVisible();
+    expect(screen.getByText("Koala left the room.")).toBeVisible();
     await server.showRoom({ admin: "player" }, friendGame(), { id: "game-1" });
     expect(screen.getByRole("heading", { name: "Choose your character" })).toBeVisible();
   });

@@ -1,6 +1,7 @@
 import type { PlayerAction } from "@whox-that/core/game";
 import { toBrowserSchemas } from "@whox-that/core/protocol";
 import { CAST } from "@whox-that/core/rival/testing";
+import type { Nickname } from "@whox-that/core/shared";
 import { expect } from "vitest";
 import type { HandOver, Place, Plan } from "../games";
 import { MemorySaved, newParts } from "../games/testing";
@@ -63,8 +64,8 @@ export function newRooms({ random, ...options }: Partial<RoomsOptions> = {}) {
 export const ANA = "id-of-ana";
 export const BEN = "id-of-ben";
 export const EVE = "id-of-eve";
-export const NAMES = { [ANA]: "Ana", [BEN]: "Ben", [EVE]: "Eve" };
 export type Person = typeof ANA | typeof BEN | typeof EVE;
+export const NICKNAMES: Readonly<Record<Person, Nickname>> = { [ANA]: "koala", [BEN]: "lynx", [EVE]: "panda" };
 
 export const OK = { ok: true };
 export const refused = (code: string) => ({ ok: false, error: { code } });
@@ -105,7 +106,7 @@ export async function expectNoLeak(rooms: Rooms, code: string) {
 }
 
 /** Their connection in the server "one", unless a test needs another one. */
-export const connectionOf = (personId: Person, server = "one") => `${server}/socket-of-${NAMES[personId]}`;
+export const connectionOf = (personId: Person, server = "one") => `${server}/socket-of-${NICKNAMES[personId]}`;
 
 export async function watch(rooms: Rooms, personId: Person, code: string, server?: string) {
   expect(await rooms.watch(personId, code, connectionOf(personId, server))).toEqual(OK);
@@ -121,7 +122,7 @@ export async function anasRoom(rooms: Rooms, settings: Partial<NewRoom> = {}): P
     language: "en",
     timerMinutes: null,
     callMode: false,
-    nickname: NAMES[ANA],
+    nickname: NICKNAMES[ANA],
     ...settings,
   });
   await watch(rooms, ANA, code);
@@ -129,7 +130,7 @@ export async function anasRoom(rooms: Rooms, settings: Partial<NewRoom> = {}): P
 }
 
 export async function enter(rooms: Rooms, personId: Person, code: string) {
-  expect(await rooms.join(personId, code, NAMES[personId])).toEqual(OK);
+  expect(await rooms.join(personId, code, NICKNAMES[personId])).toEqual(OK);
   await watch(rooms, personId, code);
 }
 

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { characterSchema } from "../characters";
 import { CHARACTER_COUNT } from "../game";
-import { idSchema, languageSchema, nameSchema, sentAtSchema } from "./fields";
+import { idSchema, languageSchema, nicknameSchema, sentAtSchema } from "./fields";
 import { countSchema, endReasonSchema, questionCodeSchema, sideSchema, summarySchema, viewSchema } from "./view";
 
 const textSchema = z.strictObject({
@@ -64,7 +64,7 @@ const chatMessageSchema = z.union([
 
 const rivalSchema = z.discriminatedUnion("type", [
   /** The `room` message says whether they are connected. `view.other` only knows it while playing. */
-  z.strictObject({ type: z.literal("person"), name: nameSchema }),
+  z.strictObject({ type: z.literal("person"), name: nicknameSchema }),
   z.strictObject({
     type: z.literal("ai"),
     /** Then the game waits for the person's `rivalChoice`. */

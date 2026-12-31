@@ -195,7 +195,7 @@ describe("a game", () => {
     ["chooseRival", "simple", "rivalChoice", { choice: "simple" }],
     ["chooseRival", "tryAgain", "rivalChoice", { choice: "tryAgain" }],
     ["reportAnswer", "m5", "report", { messageId: "m5", reason: "wrong_answer" }],
-    ["reportFriend", "offensive", "report", { reason: "offensive" }],
+    ["reportFriend", "unfair", "report", { reason: "unfair" }],
     ["reportFriend", null, "report", {}],
   ] as const)("sends %s with %s, and gives the reply of the server", async (name, value, message, data) => {
     const session = await playing();
@@ -230,7 +230,7 @@ describe("a game", () => {
 });
 
 describe("a friend room", () => {
-  const SETTINGS = { language: "pt", timerMinutes: null, callMode: false, nickname: "Ana" } as const;
+  const SETTINGS = { language: "pt", timerMinutes: null, callMode: false, nickname: "koala" } as const;
 
   /** In a room where the friend is too, and the server has accepted it. */
   async function inRoom() {
@@ -245,7 +245,7 @@ describe("a friend room", () => {
 
   it.each<[string, (session: ReturnType<typeof newSession>) => Promise<boolean>, unknown]>([
     ["created", ({ newRoom }) => newRoom(SETTINGS), ["/api/rooms", SETTINGS]],
-    ["joined", ({ joinRoom }) => joinRoom("ab2xyz", "Ana"), ["/api/rooms/AB2XYZ/join", { nickname: "Ana" }]],
+    ["joined", ({ joinRoom }) => joinRoom("ab2xyz", "koala"), ["/api/rooms/AB2XYZ/join", { nickname: "koala" }]],
   ])("is %s with HTTP, and then watched", async (_, enter, request) => {
     const session = await atHome();
     const entered = enter(session);
@@ -262,9 +262,9 @@ describe("a friend room", () => {
     expect(session.getSnapshot()).toMatchObject({ place: ROOM, connection: "connected", room, entering: { status: "no" } });
   });
 
-  it.each(["room_not_found", "room_full", "offensive_nickname"])("isn't entered with %s, and the former game goes on", async (code) => {
+  it.each(["room_not_found", "room_full"])("isn't entered with %s, and the former game goes on", async (code) => {
     const { joinRoom, getSnapshot } = await playing();
-    const entered = joinRoom("AB2XYZ", "");
+    const entered = joinRoom("AB2XYZ", null);
     await answer(REFUSED(code), 409);
     expect(await entered).toBe(false);
     expect(getSnapshot()).toMatchObject({ entering: { status: "refused", code }, place: GAME, connection: "connected" });

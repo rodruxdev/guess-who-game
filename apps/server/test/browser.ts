@@ -11,6 +11,7 @@ import {
   roomPlaceSchema,
   toBrowserSchemas,
 } from "@whox-that/core/protocol";
+import type { Nickname } from "@whox-that/core/shared";
 import { io, type ManagerOptions, type Socket, type SocketOptions } from "socket.io-client";
 import { expect, vi } from "vitest";
 import { nextAction } from "../src/games/testing";
@@ -70,7 +71,7 @@ export class Browser {
   socket!: Socket;
 
   /** The nickname is only for friend rooms, where it is optional. */
-  constructor(readonly nickname?: string) {
+  constructor(readonly nickname?: Nickname) {
     people.push(this);
   }
 

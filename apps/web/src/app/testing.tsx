@@ -5,7 +5,7 @@ import { namesFor } from "@whox-that/core/characters";
 import { createGame, type GameState, summarize, viewFor } from "@whox-that/core/game";
 import type { ChatMessage, GameMessage, RoomMessage } from "@whox-that/core/protocol";
 import { CAST, play, startedWith } from "@whox-that/core/rival/testing";
-import type { Language } from "@whox-that/core/shared";
+import type { Language, Nickname } from "@whox-that/core/shared";
 import { createI18n } from "../i18n";
 import { createGameSession } from "../session";
 import { adapterFor, FakeHttp, FakeSocket, gameMessage, guest, roomMessage } from "../session/testing";
@@ -42,14 +42,14 @@ export const bothChose = (settings?: Settings) =>
 export const friendStarted = (settings?: Settings) => play(bothChose(settings), ["player", { type: "start" }]);
 
 /** One of the two people of a room. */
-export const person = (name: string | null, changes: Partial<RoomMessage["player"]> = {}) => ({
+export const person = (name: Nickname | null, changes: Partial<RoomMessage["player"]> = {}) => ({
   name,
   connected: true,
   hasChosen: false,
   wantsRematch: false,
   ...changes,
 });
-export const ANA = person("Ana");
+export const ANA = person("koala");
 /** The person is the admin, and alone. */
 export const WAITING = { state: "waiting", gameId: null, rival: null } as const satisfies Partial<RoomMessage>;
 
@@ -154,9 +154,10 @@ export async function openApp({ small = false, language = "en", me = guest() }: 
     io: () => server.socket,
   });
   const user = userEvent.setup();
-  const view = render(<GameApp session={session} i18n={createI18n(language)} />);
+  const i18n = createI18n(language);
+  const view = render(<GameApp session={session} i18n={i18n} />);
   if (me) await server.answer(me);
-  return { ...view, server, user };
+  return { ...view, server, user, i18n };
 }
 
 /** In a game that has already started. */

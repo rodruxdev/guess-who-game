@@ -30,8 +30,8 @@ export function stepOf({ view, rival, rivalTyping }: Pick<GameMessage, "view" | 
   const isRetry = (question?.requests.length ?? 0) > 0;
   if (view.turn === "player") {
     if (view.phase === "asking") {
-      const isSameTurn = question?.turnNumber === view.turnNumber;
-      return isSameTurn ? "askAgain" : "ask";
+      // A guess always ends the turn, so this one was a question.
+      return last?.turnNumber === view.turnNumber ? "askAgain" : "ask";
     }
     if (view.phase === "answering") return isRetry ? "waitBetter" : "waitAnswer";
     if (view.phase === "reviewing") return "review";

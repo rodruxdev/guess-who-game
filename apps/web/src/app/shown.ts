@@ -1,4 +1,5 @@
 import type { GameMessage, RoomMessage } from "@whox-that/core/protocol";
+import type { Nickname } from "@whox-that/core/shared";
 import type { SessionSnapshot } from "../session";
 
 export type Screen = "home" | "waiting" | "choose" | "game" | "call" | "ending";
@@ -8,7 +9,7 @@ export interface FriendNews {
   /** In the last two, the time of a step was over: the friend didn't ask or answer, or the person didn't. */
   readonly what: "left" | "away" | "back" | "joined" | "late" | "youLate";
   /** Of the friend. */
-  readonly name: string | null;
+  readonly name: Nickname | null;
   /** How many messages the chat had. */
   readonly after: number;
 }
@@ -20,7 +21,7 @@ export interface Shown {
   /** Null outside a room. */
   readonly room: RoomMessage | null;
   /** The name of the friend of this game, also after they leave. */
-  readonly friend: string | null;
+  readonly friend: Nickname | null;
   /** Since this game or this wait started. On the final screen, since the end. */
   readonly news: readonly FriendNews[];
   /** On the final screen: the person wants the next game, so it can take the place of this one. */
@@ -59,7 +60,7 @@ function whatFriendDid(former: Shown, { rival: now }: RoomMessage): readonly Fri
   return former.news.at(-1)?.what === "joined" ? [] : tell("back");
 }
 
-function whoWasLate(former: GameMessage | null, now: GameMessage, name: string | null): readonly FriendNews[] {
+function whoWasLate(former: GameMessage | null, now: GameMessage, name: Nickname | null): readonly FriendNews[] {
   if (former?.id !== now.id) return [];
   const { own, other, claimWinAt } = now.view;
   const after = former.messages.length;

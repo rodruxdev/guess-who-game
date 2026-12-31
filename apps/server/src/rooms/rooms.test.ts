@@ -43,7 +43,7 @@ describe("a new room", () => {
       settings: { language: "pt", timerMinutes: 2, callMode: false },
       state: "waiting",
       gameId: null,
-      player: { name: "Ana", connected: true, hasChosen: false, wantsRematch: false },
+      player: { name: "koala", connected: true, hasChosen: false, wantsRematch: false },
       rival: null,
       admin: "player",
       adminChangeAt: null,
@@ -88,12 +88,12 @@ describe("a friend who joins", () => {
 
     const [ana, ben] = [await seen(rooms, ANA, code), await seen(rooms, BEN, code)];
     const both = { state: "choosing", version: ana.room.version, gameId: ana.game?.id };
-    expect(ana.room).toMatchObject({ ...both, player: { name: "Ana" }, rival: { name: "Ben" }, admin: "player" });
-    expect(ben.room).toMatchObject({ ...both, player: { name: "Ben" }, rival: { name: "Ana" }, admin: "rival" });
+    expect(ana.room).toMatchObject({ ...both, player: { name: "koala" }, rival: { name: "lynx" }, admin: "player" });
+    expect(ben.room).toMatchObject({ ...both, player: { name: "lynx" }, rival: { name: "koala" }, admin: "rival" });
     const game = { version: ana.room.version, rivalTyping: false, messages: [], summary: null };
     const view = { mode: "human", phase: "choosing", side: "player", other: { hasChosen: false, connected: true } };
-    expect(ana.game).toMatchObject({ ...game, view, rival: { type: "person", name: "Ben" } });
-    expect(ben.game).toMatchObject({ ...game, view, rival: { type: "person", name: "Ana" } });
+    expect(ana.game).toMatchObject({ ...game, view, rival: { type: "person", name: "lynx" } });
+    expect(ben.game).toMatchObject({ ...game, view, rival: { type: "person", name: "koala" } });
     expect(ana.game?.view.firstTurn).not.toBe(ben.game?.view.firstTurn);
     expect(await rooms.openRoomOf(BEN)).toBe(code);
   });
@@ -103,7 +103,7 @@ describe("a friend who joins", () => {
     const code = await twoFriends(rooms);
     const before = await seen(rooms, BEN, code);
 
-    expect(await rooms.join(BEN, code, "Benny")).toEqual(OK);
+    expect(await rooms.join(BEN, code, "panda")).toEqual(OK);
 
     const after = await seen(rooms, BEN, code);
     expect(after.room).toEqual({ ...before.room, sentAt: after.room.sentAt });
@@ -180,7 +180,7 @@ describe("the start", () => {
 
     expect(replies).toEqual([OK, OK]);
     const { room, game } = await seen(rooms, ANA, code);
-    expect(room).toMatchObject({ state: "ended", rival: { name: "Ben" } });
+    expect(room).toMatchObject({ state: "ended", rival: { name: "lynx" } });
     expect(game?.summary?.result).toEqual({ winner: "player", reason: "surrender" });
   });
 });

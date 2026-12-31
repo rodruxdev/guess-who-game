@@ -5,7 +5,7 @@ import type { FriendReason, SendReply } from "../session";
 import { AwayNotice } from "./AwayNotice";
 import { MessageList } from "./chat/MessageList";
 import { linesOf, messageText } from "./chat/messageText";
-import { useGameTexts } from "./friend";
+import { useGameTexts, useLanguage } from "./friend";
 import { SurrenderDialog } from "./GameDialogs";
 import { CallHeader, GameMenu } from "./GameHeader";
 import { GuessDialog } from "./GuessDialog";
@@ -36,6 +36,7 @@ interface Props {
 export function CallScreen(props: Props) {
   const { game, news, isSmall, isBlocked, isLost, error, onAct, onLeaveAndReport, onForgetError } = props;
   const t = useGameTexts();
+  const language = useLanguage();
   const { view, characters, messages } = game;
   const [dialog, setDialog] = useState<"guess" | "surrender" | "report" | null>(null);
   const closeDialog = () => setDialog(null);
@@ -62,7 +63,7 @@ export function CallScreen(props: Props) {
       <MovedCards down={view.other.down} />
       {/* For the eyes, AwayNotice is enough. */}
       <p aria-live="polite" className="sr-only">
-        {latest && <span key={latest.id}>{messageText(t, latest)}</span>}
+        {latest && <span key={latest.id}>{messageText(t, language, latest)}</span>}
       </p>
 
       <section ref={panel} aria-label={t("call.guesses")} className="flex min-h-0 min-w-0 flex-col bg-paper">

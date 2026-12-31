@@ -2,15 +2,15 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type GameState, viewFor } from "@whox-that/core/game";
 import { play } from "@whox-that/core/rival/testing";
-import { ANA, button, friendStarted, isBlocked, openRoom, refused, rejected, said, send } from "./testing";
+import { ANA, button, friendStarted, isBlocked, openRoom, rejected, said } from "./testing";
 
 afterEach(() => vi.unstubAllGlobals());
 
 const PLAYING = { state: "playing" } as const;
 const MY_TURN = friendStarted();
-const ASKED = play(MY_TURN, ["player", { type: "ask", text: "Is it old?" }]);
+const ASKED = play(MY_TURN, ["player", { type: "askReady", question: "ageGroup:elder" }]);
 const THEIR_TURN = play(MY_TURN, ["player", { type: "endTurn" }]);
-const THEY_ASK = play(THEIR_TURN, ["rival", { type: "ask", text: "Is it bald?" }]);
+const THEY_ASK = play(THEIR_TURN, ["rival", { type: "askReady", question: "hairPresent:no" }]);
 /** Two minutes to claim the win, from the moment 0 of the server. */
 const AWAY = play(MY_TURN, ["rival", { type: "disconnect" }]);
 
@@ -22,10 +22,10 @@ const openGame = (state: GameState, options?: Parameters<typeof openRoom>[2]) =>
 
 describe("the name of the friend", () => {
   it.each<[string, GameState, string]>([
-    ["my question", MY_TURN, "Ask about Ana's character, or make a guess."],
-    ["the answer", ASKED, "Ana is reading your question."],
-    ["the question", THEIR_TURN, "Ana's turnAna is choosing what to do."],
-    ["my answer", THEY_ASK, "Ana's turnAnswer about your character."],
+    ["my question", MY_TURN, "Ask about Koala's character, or make a guess."],
+    ["the answer", ASKED, "Koala is reading your question."],
+    ["the question", THEIR_TURN, "Koala's turnKoala is choosing what to do."],
+    ["my answer", THEY_ASK, "Koala's turnAnswer about your character."],
   ])("is in each step: %s", async (_, state, text) => {
     await openGame(state);
     expect(status()).toHaveTextContent(text);
@@ -39,13 +39,13 @@ describe("the name of the friend", () => {
       { id: "m3", role: "system", key: "event.guessed", params: { side: "rival", character: "Mira", correct: false } },
     ] as const;
     const { user } = await openGame(MY_TURN, { game: { messages: events } });
-    expect(await screen.findByRole("img", { name: "Ana's board: 24 of 24 cards up" })).toBeInTheDocument();
-    expect(screen.getByRole("main")).toHaveTextContent("Ana: 24 up");
-    for (const text of ["Ana's turn starts.", "Ana:", "Ana guessed Mira. That's not your character."]) {
+    expect(await screen.findByRole("img", { name: "Koala's board: 24 of 24 cards up" })).toBeInTheDocument();
+    expect(screen.getByRole("main")).toHaveTextContent("Koala: 24 up");
+    for (const text of ["Koala's turn starts.", "Koala:", "Koala guessed Mira. That's not your character."]) {
       expect(log().getByText(text)).toBeInTheDocument();
     }
     await user.click(button("Make a guess"));
-    expect(screen.getByRole("dialog")).toHaveTextContent("Who is Ana's character? If you're wrong, your turn ends.");
+    expect(screen.getByRole("dialog")).toHaveTextContent("Who is Koala's character? If you're wrong, your turn ends.");
   });
 
   it.each([
@@ -57,10 +57,13 @@ describe("the name of the friend", () => {
     expect(status()).toHaveTextContent(text);
   });
 
-  it("is only text", async () => {
-    const name = "<i>{{name}}$t(guest)";
-    await openRoom({ ...PLAYING, rival: { ...ANA, name } }, ASKED);
-    expect(status()).toHaveTextContent(`${name} is reading your question.`);
+  it.each([
+    ["en", "Dolphin's turn"],
+    ["es", "Turno de Delfín"],
+    ["pt", "Vez de Golfinho"],
+  ] as const)("is a nickname of the list, in %s", async (language, text) => {
+    await openRoom({ ...PLAYING, rival: { ...ANA, name: "dolphin" } }, THEIR_TURN, { language });
+    expect(status()).toHaveTextContent(text);
   });
 });
 
@@ -69,7 +72,7 @@ describe("giving up", () => {
     const { user, server } = await openGame(THEY_ASK);
     expect(screen.queryByRole("button", { name: "Leave" })).toBeNull();
     await user.click(button("Give up"));
-    expect(screen.getByRole("dialog", { name: "Give up?" })).toHaveTextContent("Ana wins this game.");
+    expect(screen.getByRole("dialog", { name: "Give up?" })).toHaveTextContent("Koala wins this game.");
     expect(inDialog("Keep playing")).toHaveFocus();
     expect(inDialog("Keep playing")).toHaveClass("bg-orange");
     await user.click(inDialog("Give up"));
@@ -97,25 +100,25 @@ describe("giving up", () => {
 });
 
 describe("the friend is away", () => {
-  const WAIT = "Ana is away. You can wait, or claim the win in 2:00.";
+  const WAIT = "Koala is away. You can wait, or claim the win in 2:00.";
 
   it("says it in words when it happens, and also when they come back", async () => {
     const { server } = await openGame(MY_TURN, { game: { messages: [said("player", "One")] } });
     await server.showRoom({ ...PLAYING, rival: { ...ANA, connected: false } }, AWAY, { messages: [said("player", "One")] });
-    expect(log().getByText("Ana is away.")).toBeVisible();
+    expect(log().getByText("Koala is away.")).toBeVisible();
     expect(screen.getByText(WAIT).closest("[aria-live], [role=status], [role=log]")).toBeNull();
     expect(claim()).toBeNull();
     await server.showRoom(PLAYING, MY_TURN, { messages: [said("player", "One"), said("rival", "Two")] });
     expect(screen.queryByText(WAIT)).toBeNull();
     const lines = screen.getByRole("log").textContent;
-    expect(lines).toMatch(/One.*Ana is away\.Ana is back\..*Two/);
+    expect(lines).toMatch(/One.*Koala is away\.Koala is back\..*Two/);
   });
 
   it("offers the win when the time of the server is over, without a message", async () => {
     const { user, server } = await openGame(AWAY, { game: { sentAt: 119_700 } });
-    expect(screen.getByText("Ana is away. You can wait, or claim the win in 0:01.")).toBeVisible();
+    expect(screen.getByText("Koala is away. You can wait, or claim the win in 0:01.")).toBeVisible();
     await waitFor(() => expect(claim()).toBeVisible());
-    expect(screen.getByText("Ana is away. You can claim the win.")).toHaveAttribute("aria-live", "polite");
+    expect(screen.getByText("Koala is away. You can claim the win.")).toHaveAttribute("aria-live", "polite");
     await user.click(claim()!);
     await user.click(claim()!);
     expect(server.actions()).toEqual([{ type: "claimWin" }]);
@@ -129,13 +132,13 @@ describe("the friend is away", () => {
     await server.showRoom(PLAYING, MY_TURN);
     expect(claim()).toBeNull();
     expect(screen.getByRole("alert")).toBeEmptyDOMElement();
-    expect(screen.getByRole("textbox", { name: "Your question" })).toHaveFocus();
+    expect(screen.getByRole("radio", { name: "Hair and eyes" })).toHaveFocus();
   });
 
   it("can also be there without playing", async () => {
     // They missed two turns, which only happens with a timer.
     await openGame(MY_TURN, { game: { view: { ...viewFor(MY_TURN, "player"), claimWinAt: 0 } } });
-    expect(screen.getByText("Ana isn't playing. You can claim the win.")).toBeVisible();
+    expect(screen.getByText("Koala isn't playing. You can claim the win.")).toBeVisible();
     expect(claim()).toBeVisible();
   });
 
@@ -146,7 +149,7 @@ describe("the friend is away", () => {
     await user.click(button("Ask a question"));
     expect(within(chat()).getByText(WAIT)).toBeVisible();
     expect(screen.getAllByText(WAIT)).toHaveLength(1);
-    expect(screen.getByText("With Ana")).toBeVisible();
+    expect(screen.getByText("With Koala")).toBeVisible();
   });
 });
 
@@ -162,32 +165,11 @@ describe("the cards that the friend moves", () => {
     await server.showRoom(PLAYING, lower(MY_TURN, 1, 2, 3));
     expect(told()).toBeNull();
     await wait(1_600);
-    expect(told()).toHaveTextContent("Ana lowered 3 cards. 21 cards are still up.");
+    expect(told()).toHaveTextContent("Koala lowered 3 cards. 21 cards are still up.");
     expect(told()).toHaveAttribute("aria-live", "polite");
     expect(told()).toHaveClass("sr-only");
     await server.showRoom(PLAYING, play(lower(MY_TURN, 1, 2, 3, 4), ["rival", { type: "setCard", position: 1, down: false }]));
     await wait(1_600);
-    expect(told()).toHaveTextContent("Ana lowered 1 card. Ana raised 1 card. 21 cards are still up.");
-  });
-});
-
-describe("a message for a friend", () => {
-  it("keeps the text when it has a link", async () => {
-    const text = "Messages can't have links.";
-    const { user, server } = await openGame(MY_TURN);
-    await send(user, "Your question", "See x.com");
-    await server.reply(refused("link_not_allowed"));
-    const field = screen.getByRole("textbox", { name: "Your question" });
-    expect(field).toHaveAccessibleDescription(text);
-    expect(field).toHaveValue("See x.com");
-    // The friend moves a card, which changes nothing here.
-    await server.showRoom(PLAYING, play(MY_TURN, ["rival", { type: "setCard", position: 0, down: true }]));
-    expect(field).toHaveAccessibleDescription(text);
-  });
-
-  it("goes in the language of the chat, and not of the screens", async () => {
-    const { user, server } = await openGame(THEY_ASK, { game: { language: "es" } });
-    await user.click(button("Yes"));
-    expect(server.actions()).toEqual([{ type: "answer", text: "Sí" }]);
+    expect(told()).toHaveTextContent("Koala lowered 1 card. Koala raised 1 card. 21 cards are still up.");
   });
 });
