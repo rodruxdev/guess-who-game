@@ -1,6 +1,6 @@
 import { setTimeout as wait } from "node:timers/promises";
 import type { Reply } from "@whox-that/core/protocol";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../http";
 import { createMonitor } from "./index";
 import type { Monitor } from "./monitoring";
@@ -37,6 +37,10 @@ class Shelf {
     return { name, read: () => Promise.resolve(`${name} ${this.#books}`) };
   }
 }
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("a call", () => {
   it("gives what the work gives, and is counted with how long it took", async () => {
@@ -195,6 +199,101 @@ describe("a trace", () => {
       ["socket act", null],
     ]);
     expect(new Set(spans.map((span) => span.spanContext().traceId)).size).toBe(2);
+  });
+});
+
+describe("somebody who repeats the same request", () => {
+  const seen = (all: readonly { name: string }[], wanted: string) => all.filter(({ name }) => name === wanted).length;
+
+  it("only leaves a sample of the traces, each one complete, and the numbers count them all", async () => {
+    vi.useFakeTimers({ toFake: ["performance"] });
+    const { monitor, valueOf, steps } = newMonitor();
+    const load = () => callTo(monitor, "redis", "load", () => Promise.resolve(OK));
+    const ask = async (name: string, times: number) => {
+      for (let time = 0; time < times; time++) await monitor.message!(name, load);
+    };
+
+    await ask("act", 100);
+    // The others have their own place.
+    await ask("watch", 1);
+    expect(await monitor.message!("start", load)).toEqual(OK);
+    vi.advanceTimersByTime(60_000);
+    await ask("act", 1);
+    await monitor.stop();
+
+    expect(["act", "watch", "start"].map((name) => seen(steps(), `socket ${name}`))).toEqual([20 + 1, 1, 1]);
+    // No step is alone, or inside of another trace.
+    expect(steps().filter(({ name }) => name === "redis load").map(({ inside }) => inside)).toHaveLength(23);
+    expect(steps().filter(({ name, inside }) => name === "redis load" && !inside)).toEqual([]);
+    expect(valueOf(REQUESTS, { operation: "act", result: "ok" })).toBe(101);
+    expect(valueOf(CALLS, { operation: "load", result: "ok" })).toBe(103);
+  });
+
+  it("still leaves what fails and what is slow, also only a sample", async () => {
+    vi.useFakeTimers({ toFake: ["performance", "Date"], now: 100_000 });
+    const { monitor, spans, steps } = newMonitor();
+    const act = (work: () => Reply) => monitor.message!("act", () => Promise.resolve(work()));
+    const fail = (): Reply => ({ ok: false, error: { code: "server_error" } });
+    const beSlow = () => {
+      vi.advanceTimersByTime(1_500);
+      return OK;
+    };
+    for (let time = 0; time < 20; time++) await act(() => OK);
+
+    await act(() => OK);
+    await act(fail);
+    await act(beSlow);
+    for (let time = 0; time < 50; time++) await act(fail);
+    await monitor.stop();
+
+    const [failed, slow] = spans.slice(20);
+    expect(steps()[20]).toMatchObject({ name: "socket act", inside: null, hasFailed: true, attributes: { result: "server_error" } });
+    expect(failed!.duration).toEqual([0, 0]);
+    expect(steps()[21]).toMatchObject({ hasFailed: false, attributes: { result: "ok" } });
+    // It says when it started, although it was only written at the end.
+    expect([slow!.startTime, slow!.duration]).toEqual([[100, 0], [1, 500_000_000]]);
+    expect(spans).toHaveLength(20 + 20);
+  });
+
+  it("doesn't put a turn of the rival that doesn't fit inside of a message", async () => {
+    vi.useFakeTimers({ toFake: ["performance"] });
+    const { monitor, steps } = newMonitor();
+    const rival = monitor.watch("rival", { answer: () => callTo(monitor, "openai", "answer", () => Promise.resolve("Yes")) });
+    for (let time = 0; time < 20; time++) await rival.answer();
+
+    await monitor.message!("act", async () => {
+      await rival.answer();
+      return OK;
+    });
+    await monitor.stop();
+
+    expect(seen(steps(), "openai answer")).toBe(20);
+    expect(steps().at(-1)).toMatchObject({ name: "socket act", inside: null });
+  });
+
+  it("only sends a sample of the same lines, and the output has them all", async () => {
+    vi.useFakeTimers({ toFake: ["performance"] });
+    const { monitor, lines, records } = newMonitor();
+    const app = createApp({ logLevel: "info", logTo: monitor.logTo, parts: {} });
+    app.get("/api/me", () => ({}));
+    app.get("/api/games", () => ({}));
+
+    for (let time = 0; time < 100; time++) await app.inject("/api/me");
+    await app.inject("/api/games");
+    await app.inject({ method: "POST", url: "/api/me" });
+    app.log.error({ err: failure() }, "It failed");
+    await app.close();
+    await monitor.stop();
+
+    expect(lines).toHaveLength(103);
+    const sent = records.map(({ body }) => JSON.parse(body as string) as Record<string, unknown>);
+    expect(sent.filter(({ route, status }) => route === "/api/me" && status === 200)).toHaveLength(20);
+    // The ones that say something else.
+    expect(sent.slice(20).map(({ msg, route, status }) => [msg, route, status])).toEqual([
+      ["request", "/api/games", 200],
+      ["request", "unknown", 404],
+      ["It failed", undefined, undefined],
+    ]);
   });
 });
 

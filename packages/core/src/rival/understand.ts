@@ -280,20 +280,29 @@ export function understandQuestion(
 
 export type Verdict = "yes" | "no" | "partly" | "dontKnow" | "invalid" | "unclear";
 
+/** Only what says it in the middle of a sentence too. "They don't know how to fight" is a no. */
 const DONT_KNOW =
-  "no (?:lo )?se|ni idea|no estoy segur[oa]|no tengo ni idea|quien sabe|nao (?:sei|tenho certeza|faco ideia)|sei la|(?:i )?(?:don t|dont|do not) know|dunno|idk|not sure|no idea|no clue|who knows|no recuerdo|nao lembro";
+  "no lo se|no se (?:si|que|quien|como|cual|cuando|donde|bien|nada|decir\\w*|la verdad|pero|creo|quizas?|tal vez)|(?<!tienen? )ni idea|no estoy segur[oa]|nao (?:sei|tenho certeza|faco ideia)|sei la|(?<!they )(?:don t|dont|do not) know|dunno|idk|not sure|(?<!(?:has|they have) )no (?:idea|clue)|(?:no|nao) se sabe|no recuerdo|nao lembro|(?<=^ )(?:who knows|quien sabe|quem sabe)|(?:who knows|quien sabe|quem sabe)(?= $)";
+/** "No sé" with its accent, or with nothing after it. Without them, "no se" can start "no se parece". */
+const NO_SE = /(?<!\p{L})no\s+(?:sé(?!\p{L})|se\s*(?:[^\p{L}\s]|$))/iu;
 const PARTLY =
   "mas o menos|mais ou menos|a medias|en parte|em parte|parcialmente|un poco|um pouco|algo|meio|sort of|kind of|kinda|partly|partially|somewhat|a (?:bit|little)|sometimes|a veces|as vezes|depende|depends|half|mitad|metade|yes and no|si y no|sim e nao";
+/** These have a "no" and mean the opposite. */
+const NO_DOUBT =
+  "(?:sin|no hay|no cabe|no tengo) (?:ninguna )?dudas?(?: alguna)?|sem (?:nenhuma )?duvidas?(?: nenhuma| alguma)?|nao (?:ha|tenho) (?:nenhuma )?duvidas?|(?:no|without (?:a|any)) doubts?(?: about it)?";
+/** Only polite words before an answer, with a "yes" or a "no" inside. */
+const IF_IM_RIGHT = "si mal no recuerdo|si no me equivoco|se nao me engano|if i m not (?:mistaken|wrong)";
 const FIRMLY_NO =
   "claro que n[ao]o?|por supuesto que no|of course not|no way|para nada|de jeito nenhum|nada de eso|en absoluto|de modo algum|creo que no|acho que nao|i don t think so";
 const YES =
   "si|sip|claro|correcto|exacto|exactamente|por supuesto|asi es|cierto|verdad(?:ero)?|obvio|afirmativo|efectivamente|sim|correto|exato|isso|com certeza|certo|verdade|verdadeiro|yes|yeah|yep|yup|ya|y|sure|of course|correct|right|true|indeed|absolutely|definitely|s";
 const NO =
-  "no|nop|nope|nah|nao|n|not|never|nunca|jamas|negativo|negative|incorrecto|incorreto|false|falso|wrong|tampoco|neither|ninguno|ninguna|nenhum|nenhuma|(?:isn|doesn|hasn|can|aren) t|sin|sem";
+  "no|nop|nope|nah|nao|n|not|never|nunca|jamas|negativo|negative|incorrecto|incorreto|false|falso|wrong|tampoco|neither|ninguno|ninguna|nenhum|nenhuma|(?:isn|doesn|hasn|can|aren|they don) t|sin|sem";
 const BARE_YES = "tiene|tem|es|e|puede|pode|he does|she does|it does|he is|she is|it is|does|is|lo es|la tiene|lo tiene";
 
 /** Whether an answer says only that, whatever the question. "No se casó" isn't "no sé". */
-export const isDontKnow = (text: string): boolean => new RegExp(`^ (?:${DONT_KNOW}) $`).test(toWords(text));
+export const isDontKnow = (text: string): boolean =>
+  new RegExp(`^ (?:no se|(?:i )?(?:${DONT_KNOW})) $`).test(toWords(text));
 
 /** Reads a typed answer to a question about one concept. */
 export function understandAnswer(
@@ -305,7 +314,12 @@ export function understandAnswer(
   if (/^\s*(?:👍|✅|✔)/u.test(text)) return "yes";
   if (/^\s*(?:👎|❌|✖)/u.test(text)) return "no";
   const words = toWords(text);
-  if (has(words, DONT_KNOW)) return "dontKnow";
+  const rest = words.replace(pattern(`${NO_DOUBT}|${IF_IM_RIGHT}`), "");
+  if (rest !== words) {
+    const verdict = understandAnswer(rest, asked, fallback, concepts);
+    return verdict === "unclear" && has(words, NO_DOUBT) ? "yes" : verdict;
+  }
+  if (has(words, DONT_KNOW) || NO_SE.test(text)) return "dontKnow";
   if (has(words, PARTLY)) return "partly";
   if (has(words, FIRMLY_NO)) return "no";
   if (startsWith(words, `(?:${NO})(?: .*)?`)) return "no";

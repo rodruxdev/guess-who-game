@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import { createClient, ErrorReply } from "redis";
 
 export interface Log {
@@ -14,6 +15,16 @@ export function reasonOf(error: Error & { code?: string }) {
   return error.code ?? error.constructor.name;
 }
 
+/**
+ * With `rediss:`, the name of the server. Many databases online share one address, and this says which one it is.
+ * Neither the client nor Node send it by themselves.
+ */
+function nameIn(url: string) {
+  const { protocol, hostname } = new URL(url);
+  const isName = protocol === "rediss:" && !hostname.startsWith("[") && isIP(hostname) === 0;
+  return isName ? ({ tls: true, servername: hostname } as const) : {};
+}
+
 /** One connection with Redis, which comes back by itself. `use` tells it apart in the logs. */
 export function createConnection(url: string, use: string) {
   const client = createClient({
@@ -21,6 +32,7 @@ export function createConnection(url: string, use: string) {
     // Without a connection, a command fails at once instead of waiting for it.
     disableOfflineQueue: true,
     socket: {
+      ...nameIn(url),
       // For a new connection that never answers. The checks keep the good ones from being silent for so long.
       socketTimeout: 2 * CHECK_MS,
       // The default one doesn't try again after that silence.

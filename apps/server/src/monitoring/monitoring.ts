@@ -10,6 +10,7 @@ import { atMost } from "../stop";
 import { type Exporters, telling } from "./exporters";
 import { createLogStream, type Write } from "./logs";
 import { createNumbers, type Entrance, type Numbers, type Part, type Readings } from "./numbers";
+import { createSample } from "./sample";
 import { lookedAt, type Looks, watched } from "./watching";
 
 const NAME = "whox-that-server";
@@ -22,6 +23,8 @@ const QUEUE = { maxQueueSize: 2_048, maxExportBatchSize: 512, scheduledDelayMill
 const LIMIT_MS = 15_000;
 /** To send what is left when the server stops. */
 const STOP_MS = 1_000;
+/** A trace that takes longer than this has to be seen. */
+const SLOW_SECONDS = 1;
 
 /** A request that is being measured. */
 interface MeasuredRequest {
@@ -112,23 +115,31 @@ export function createMonitor({
 
   const tracer = traces.getTracer(NAME);
   const { observe, ...count } = createNumbers(meters.getMeter(NAME));
+  const fits = createSample();
 
   /** Starts some work. It is a trace of its own, or a step of the trace that is open here, if there is one. */
   function open(name: string, labels: Attributes, isTrace: boolean) {
     const from = performance.now();
     const outside = contexts.active();
     // What a message leaves running after its answer isn't a part of it.
-    const isStep = trace.getSpan(outside)?.isRecording() ?? false;
-    const span = isTrace || isStep ? tracer.startSpan(name, { root: isTrace, attributes: labels }, outside) : null;
-    const inside = span ? trace.setSpan(outside, span) : outside;
+    const isStep = !isTrace && (trace.getSpan(outside)?.isRecording() ?? false);
+    const start = (startTime?: number) =>
+      tracer.startSpan(name, { root: isTrace, attributes: labels, startTime }, outside);
+    const span = isStep || (isTrace && fits(name)) ? start() : null;
+    const without = isTrace ? trace.deleteSpan(outside) : outside;
+    const inside = span ? trace.setSpan(outside, span) : without;
     return {
       within: <Result>(work: () => Result): Result => contexts.with(inside, work),
       /** Gives the seconds that it took. */
       end: (result: string, hasFailed: boolean, details: Attributes = {}): number => {
-        span?.setAttributes({ result, ...details });
-        if (hasFailed) span?.setStatus({ code: SpanStatusCode.ERROR });
-        span?.end();
-        return (performance.now() - from) / 1_000;
+        const seconds = (performance.now() - from) / 1_000;
+        // It didn't fit, but something is wrong. It is written now, without its steps.
+        const isNeeded = !span && isTrace && (hasFailed || seconds > SLOW_SECONDS) && fits(`${name}, failed or slow`);
+        const written = isNeeded ? start(Date.now() - seconds * 1_000) : span;
+        written?.setAttributes({ result, ...details });
+        if (hasFailed) written?.setStatus({ code: SpanStatusCode.ERROR });
+        written?.end();
+        return seconds;
       },
     };
   }

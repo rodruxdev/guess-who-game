@@ -930,10 +930,12 @@ Here almost all the time is for Redis. A request, a message and each call to the
 **What is never sent.** No messages, nicknames, room codes, ids of people, cookies, addresses, emails, characters or [codes for OpenAI](#ai-rival). Three rules make it so:
 
 - The numbers and the traces only have the labels above. A step that fails also has the type and the code of its error, never its text.
-- The logs are the same lines as in the standard output, which already hide the private parts. They lose the name of the computer.
+- The logs are some of the lines of the standard output, which already hide the private parts. They lose the name of the computer.
 - OpenTelemetry has libraries that measure Redis or the web requests by themselves. We don't use them, because they would send the codes of the rooms and the keys of Redis.
 
 `test/monitoring.test.ts` checks it: it takes the place of Grafana, complete games are played, and then it searches for each text, name, code, cookie and address in everything that arrived.
+
+**Only a sample is sent.** Anybody can repeat a request such as `GET /api/me` without end, and the free plan takes 50 GB of traces and 50 GB of logs each month. So in each minute, a server sends at most 20 traces of each kind of request, message or call to the rival, and 20 log lines with the same level, text, route and status (`monitoring/sample.ts`). A person who repeats one request doesn't hide the others, because each kind has its own 20. A trace that fails or takes more than 1 second has another 20 places, but there it comes without its steps. The numbers still count everything, and the standard output still has every line. By our estimate, somebody who repeated everything for a whole month would fill about 30 GB.
 
 **When Grafana doesn't answer**, the games don't notice it. Nobody waits for it, and each sending stops after 10 seconds. Up to 2,048 steps of traces and 2,048 lines of logs wait in memory, and what doesn't fit is lost. The numbers lose nothing, because each time the server sends the totals since its start. The standard output says once that the monitoring doesn't arrive, until it works again.
 
