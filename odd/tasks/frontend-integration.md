@@ -25,6 +25,10 @@ Text in quotes is the owner's, from 2026-12-30.
 - F15. Against the AI and the simple rival, the text stays open. Before the first game with the AI, a dialog says that it is from OpenAI, not to write personal data, and to ask the parents under 18. A filter stops emails and phone numbers before OpenAI, and each request has a code of the person that means nothing outside the game. Nobody asks for an email.
 - F16. "let's take the risk and continue with this. I'll be monitoring anyway and if the numbers of users start growing we'll need to think in the parent consent and somehow to detect children."
 - F17. "As we are removing the actual chat, you can later do a PR to remove all the logic related to report". That is, between friends. About the report of a wrong answer of the AI: "Keep that other type of report."
+- F18 (2026-12-30, night). About the login: "let's just start with the magic link". Google stays in the server, turned off, and its button only appears if the server has it. The owner has a domain.
+- F19. The database never has the email of anybody, only a code made from it. It replaces the encryption of F13. The owner knows the price: we can't write to the players.
+- F20. "I don't want to save google permissions": neither the tokens nor the list of what the person allowed. From the name, only the first one.
+- F21. "My objective is to finish all the code work and then just open the services and keys that this needs to work publicly." So everything that needs no account of the owner is built and tested now.
 
 ## Decisions
 
@@ -52,6 +56,11 @@ Each one is a branch on top of the previous one.
 - [x] W13 | F14 | worker | The free text between people goes away, with its check, its warning and its alert | PR 53
 - [x] W14 | F17 | worker | The reports between friends go away | PR 54
 - [x] W15 | F15 | worker | The dialog, the filter and the code before the AI | PR 55
+- [ ] W16 | F19, F20 | worker | The server saves a code in the place of the email, only the first name, and nothing about permissions | after W15
+- [ ] W17 | F18 | worker | The screens: sign in with a link, the account with its totals, sign out and delete | after W16
+- [ ] W18 | F21 | worker | The pages about privacy and for parents, as drafts for a lawyer | after W17
+- [ ] W19 | F21 | worker | Ready for the internet: the safest cookie, the headers, fewer Redis commands without players, and what T19 left for the hosting | after W18
+- [ ] W20 | F21 | with the owner | The deployment to the hosting that they choose | after W19
 
 ## Log
 
