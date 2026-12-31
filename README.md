@@ -72,6 +72,22 @@ The web app reads one more, only when it is built. So `npm run build` and `npm r
 |---|---|---|
 | `VITE_CONTACT_EMAIL` | The email where people can write to you. Everybody can read it in the pages [Privacy and For parents](#before-the-game-is-online). | The pages say that there is no contact address yet |
 
+### What the server needs
+
+**Memory: 256 MB.** It uses about 100 MB when it starts and 85 MB without players. With 300 games and 100 rooms at the same time, it was 200 MB. Some tools show up to 190 MB at the start. The difference is files that the system keeps there and takes away when it needs the memory. The objects of the server can use 128 MB. If you give it much more memory and many people play, raise that number in the last line of `apps/server/Dockerfile`.
+
+**Commands of Redis.** Many services count them, and the free plans have a limit each month. Some also count the ones inside of a script. We measured both with a real Redis:
+
+| What | Commands | Also inside of the scripts |
+|---|---|---|
+| One server for 30 days without players, however often the hosting asks for `/health` | 190,000 | 207,000 |
+| The same, with [Grafana](#see-how-the-server-works) | 216,000 | 233,000 |
+| A game against the simple rival | 200 | 700 |
+| A game with a friend | 400 | 1,300 |
+| A room where somebody stays connected without playing, each day | 11,500 | 34,000 |
+
+So with 500,000 commands a month, one server has enough for about 750 games with a friend, or 1,500 against the simple rival. If the service also counts inside of the scripts, for 220 or 400. We didn't measure a game against the AI: it needs two more commands for each call to OpenAI. [The architecture](docs/architecture.md#what-redis-has) says what each part costs.
+
 ### Before the game is online
 
 The pages `/guess-who-game/privacy/` and `/guess-who-game/parents/` say what the game does with the data of the people. They are drafts, and say it in their first line.

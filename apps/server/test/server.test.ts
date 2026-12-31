@@ -1,17 +1,12 @@
 import { execFile } from "node:child_process";
-import { once } from "node:events";
-import { connect, createServer } from "node:net";
-import type { AddressInfo } from "node:net";
-import { setTimeout as wait } from "node:timers/promises";
 import { promisify } from "node:util";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Browser, closeBrowsers, expectPrivate } from "./browser";
 import {
   FINE,
-  health,
   healthBecomes,
   killServers,
-  REDIS_PORT,
+  redisCable,
   startedServer,
   startServer,
   stopped,
@@ -20,19 +15,6 @@ import {
 
 const redis = (action: "start" | "stop" | "pause" | "unpause") =>
   promisify(execFile)("docker", ["compose", action, "redis"]);
-
-/** Accepts connections in front of Redis, but gives no answer until `answer()`. */
-async function silentRedis() {
-  let isSilent = true;
-  const front = createServer((socket) => {
-    socket.on("error", () => undefined);
-    if (isSilent) socket.resume();
-    else socket.pipe(connect(REDIS_PORT, "127.0.0.1")).pipe(socket);
-  }).listen(0, "127.0.0.1");
-  await once(front, "listening");
-  const { port } = front.address() as AddressInfo;
-  return { url: `redis://127.0.0.1:${port}`, connected: once(front, "connection"), answer: () => (isSilent = false) };
-}
 
 describe("the server", { timeout: 60_000 }, () => {
   beforeEach(() => redis("start"));
@@ -70,25 +52,7 @@ describe("the server", { timeout: 60_000 }, () => {
     expect(await exitCode).toBe(0);
   });
 
-  it("answers fast when Redis hangs, and then ends with 0 without waiting for it", async () => {
-    const started = await startedServer();
-
-    await redis("pause");
-    try {
-      const open = health(started);
-      await wait(300);
-      const end = stopped(started);
-      await wait(300);
-      await expect(health(started)).rejects.toThrow();
-
-      expect(await open).toEqual(WITHOUT_REDIS);
-      expect(await end).toEqual({ code: 0, isFast: true });
-    } finally {
-      await redis("unpause");
-    }
-  });
-
-  it("ends with 0 in the middle of a game when Redis hangs, without waiting for it", async () => {
+  it("answers fast when Redis hangs in the middle of a game, and then ends with 0 without waiting for it", async () => {
     const started = await startedServer();
     const ana = new Browser();
     await ana.enter(started);
@@ -96,8 +60,8 @@ describe("the server", { timeout: 60_000 }, () => {
     await redis("pause");
     try {
       ana.socket.emit("act", { action: { type: "setCard", position: 0, down: true } });
-      // By the time this answers, the server also waits for the list of pending work.
-      expect(await health(started)).toEqual(WITHOUT_REDIS);
+      // Nobody has to wait for the next check, because Redis owes an answer.
+      await healthBecomes(started, WITHOUT_REDIS, 3_000);
 
       expect(await stopped(started)).toEqual({ code: 0, isFast: true });
     } finally {
@@ -107,39 +71,12 @@ describe("the server", { timeout: 60_000 }, () => {
   });
 
   it("ends with 0 while Redis doesn't answer a new connection", async () => {
-    const { url, connected } = await silentRedis();
+    const { url, connected } = await redisCable({ isSilent: true });
     const started = await startServer({ REDIS_URL: url });
     await connected;
     await healthBecomes(started, WITHOUT_REDIS);
 
     expect(await stopped(started)).toEqual({ code: 0, isFast: true });
-  });
-
-  it("leaves a new connection that Redis never answers, and makes another one", async () => {
-    const { url, connected, answer } = await silentRedis();
-    const started = await startServer({ REDIS_URL: url });
-    await connected;
-    await healthBecomes(started, WITHOUT_REDIS);
-    answer();
-
-    await healthBecomes(started, FINE);
-    expect(started.output.logs).toContain("Redis doesn't answer");
-  });
-
-  it("leaves a connection without answers and makes a new one, also while it receives requests", async () => {
-    const started = await startedServer();
-
-    await redis("pause");
-    try {
-      const isLeft = async () => {
-        await health(started);
-        expect(started.output.logs).toContain('"reason":"silence"');
-      };
-      await vi.waitFor(isLeft, { timeout: 25_000, interval: 100 });
-    } finally {
-      await redis("unpause");
-    }
-    await healthBecomes(started, FINE);
   });
 
   it.each([

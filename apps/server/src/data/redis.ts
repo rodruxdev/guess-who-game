@@ -23,11 +23,12 @@ export function createRedis(url: string) {
     aliveAmong,
     /** Doesn't wait for Redis. It tries again by itself, now and whenever a connection is lost. */
     connect: (log: Log) => both.forEach((connection) => connection.connect(log)),
-    ping: () => Promise.all(both.map(({ client }) => client.ping())),
+    /** Fails if a connection is lost. It is slow if Redis owes an answer, and it sends nothing. */
+    works: () => Promise.all(both.map((connection) => connection.works())),
     /** Waits for the commands that have no answer yet. */
     close: () => Promise.all(both.map(({ client }) => client.close())),
-    gameStore: (log: Log) => createGameStore(commands.client, log),
-    roomStore: (log: Log) => createRoomStore(commands.client, log),
+    gameStore: (log: Log) => createGameStore(commands.client, listening.client, log),
+    roomStore: (log: Log) => createRoomStore(commands.client, listening.client, log),
     outbox: createOutbox(commands.client),
     limits: createLimits(commands.client),
     memoryUsed: () => memoryUsed(commands.client),

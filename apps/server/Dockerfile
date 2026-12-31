@@ -31,5 +31,6 @@ COPY --from=build --chown=nonroot:nonroot /data /data
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --start-interval=500ms \
   CMD ["/nodejs/bin/node", "-e", "fetch(`http://127.0.0.1:${process.env.PORT}/health`).then(({ ok }) => process.exit(ok ? 0 : 1), () => process.exit(1))"]
-# The image already runs this with Node, which receives the signal to stop.
-CMD ["apps/server/dist/main.js"]
+# The image already runs this with Node, which receives the signal to stop. Alone, Node would let its objects use 259 MB,
+# more than the whole container has. The README says how much memory the server needs.
+CMD ["--max-old-space-size=128", "apps/server/dist/main.js"]

@@ -36,6 +36,18 @@ const LOOP_CHECK_MS = 20;
 /** A reading that takes longer has failed. Without this, one that hangs would hold back all the numbers. */
 const READING_MS = 2_000;
 
+/** Some services charge each command, so Redis is asked only this often. The same value is sent meanwhile. */
+const ASK_REDIS_MS = 5 * 60_000;
+
+/** A value that doesn't change fast. After a failure, it asks again the next time. */
+function slowly<Value>(read: () => Value | Promise<Value>): () => Promise<Value> {
+  let last: { readonly value: Value; readonly at: number } | undefined;
+  return async () => {
+    if (!last || performance.now() - last.at >= ASK_REDIS_MS) last = { value: await read(), at: performance.now() };
+    return last.value;
+  };
+}
+
 async function inTime<Value>(reading: Value | Promise<Value>): Promise<Value> {
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<never>((_resolve, reject) => {
@@ -159,10 +171,12 @@ export function createNumbers(meter: Meter) {
     /** Once, when the server has everything. */
     observe: ({ connections, outbox, redisMemory, aiBudget }: Readings): void => {
       gauge("whox.connections", { description: "Connections that are open now" }, connections);
-      gauge("whox.outbox.entries", { description: "Entries that wait for SQLite. Every server sees the same ones." }, outbox);
+      gauge("whox.outbox.entries", { description: "Entries that wait for SQLite. Every server sees the same ones." }, slowly(outbox));
       gauge("whox.memory", { description: "Memory of the process", unit: "By" }, () => process.memoryUsage.rss());
-      if (redisMemory) gauge("whox.redis.memory_used", { description: "Used part of the memory of Redis, from 0 to 1" }, redisMemory);
-      if (aiBudget) gauge("whox.ai.budget_used", { description: "Spent part of today's money, from 0 to 1" }, aiBudget);
+      if (redisMemory) {
+        gauge("whox.redis.memory_used", { description: "Used part of the memory of Redis, from 0 to 1" }, slowly(redisMemory));
+      }
+      if (aiBudget) gauge("whox.ai.budget_used", { description: "Spent part of today's money, from 0 to 1" }, slowly(aiBudget));
 
       // It measures the time between two checks, so without any delay it is the time that we choose here.
       const loop = monitorEventLoopDelay({ resolution: LOOP_CHECK_MS });

@@ -99,8 +99,8 @@ export async function health({ address }: Pick<Server, "address">) {
 export const FINE = { status: 200, body: { status: "ok" } };
 export const WITHOUT_REDIS = { status: 503, body: { status: "unavailable", failing: ["redis"] } };
 
-export const healthBecomes = (server: Server, expected: typeof FINE | typeof WITHOUT_REDIS) =>
-  vi.waitFor(async () => expect(await health(server)).toEqual(expected), { timeout: 25_000, interval: 100 });
+export const healthBecomes = (server: Server, expected: typeof FINE | typeof WITHOUT_REDIS, timeout = 25_000) =>
+  vi.waitFor(async () => expect(await health(server)).toEqual(expected), { timeout, interval: 100 });
 
 export async function startedServer(environment?: Record<string, string>) {
   const server = await startServer(environment);
@@ -115,10 +115,16 @@ export async function stopped({ server, exitCode }: Server) {
   return { code: await exitCode, isFast: performance.now() - start < 3_000 };
 }
 
-/** Goes between a server and Redis, so a test can cut only that connection. */
-export async function redisCable() {
+/** Goes between a server and Redis, so a test can cut or silence only that connection, and see its commands. */
+export async function redisCable({ isSilent = false } = {}) {
   const sockets = new Set<Socket>();
+  /** A silent one gives no answer, and it never will. */
+  const lines: { isSilent: boolean }[] = [];
+  /** The names of all that the server has sent. */
+  const commands: string[] = [];
   const front = createServer((socket) => {
+    const line = { isSilent };
+    lines.push(line);
     const redis = connect(REDIS_PORT, "127.0.0.1");
     for (const end of [socket, redis]) {
       sockets.add(end);
@@ -128,12 +134,27 @@ export async function redisCable() {
         redis.destroy();
       });
     }
-    socket.pipe(redis).pipe(socket);
+    socket.on("data", (part) => {
+      for (const [, name] of part.toString("latin1").matchAll(/\*\d+\r\n\$\d+\r\n(\w+)\r\n/g)) commands.push(name!);
+      if (!line.isSilent) redis.write(part);
+    });
+    redis.on("data", (part) => line.isSilent || socket.write(part));
   }).listen(0, "127.0.0.1");
   await once(front, "listening");
   const { port } = front.address() as AddressInfo;
   return {
     url: `redis://127.0.0.1:${port}`,
+    connected: once(front, "connection"),
+    commands,
+    /** All the connections go on without an answer. */
+    silence() {
+      isSilent = true;
+      for (const line of lines) line.isSilent = true;
+    },
+    /** Only to the new ones. */
+    answer() {
+      isSilent = false;
+    },
     cut() {
       front.close();
       for (const socket of sockets) socket.destroy();

@@ -3,7 +3,8 @@ import type { Client } from "./connection";
 
 /** A server that doesn't say anything for so long isn't running. */
 const ALIVE_SECONDS = 45;
-const RENEW_MS = 15_000;
+/** This also shows that Redis answers, so the connection for the commands needs no other check. */
+const RENEW_MS = 30_000;
 
 const serverKey = (id: string) => `server:${id}`;
 

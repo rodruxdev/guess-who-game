@@ -31,8 +31,16 @@ export interface HandOver {
 }
 
 export interface WorkStore<Type extends string> {
-  /** The work that is due. Nobody else receives it until `until`. */
-  takeWork(now: number, until: number): Promise<readonly Work<Type>[]>;
+  /**
+   * Takes the work that is due. Nobody else receives it until `until`. `nextDue` is when some work is due again, also
+   * the one that a server has now. Infinity if there is none.
+   */
+  takeWork(now: number, until: number): Promise<{ readonly work: readonly Work<Type>[]; readonly nextDue: number }>;
+  /**
+   * Tells when some work is due, each time that any server plans it before all the others. Also tells 0 when some of
+   * that may be lost, such as after a time without connection.
+   */
+  onSoonerWork(tell: (due: number) => void): void;
 }
 
 /** "rival": its turn. "end": the person left and the time to come back is over. */

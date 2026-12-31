@@ -61,7 +61,7 @@ Each one is a branch on top of the previous one.
 - [x] W17 | F18 | worker | The screens: sign in with a link, the account with its totals, sign out and delete | PR 57
 - [x] W18 | F21 | worker | The pages about privacy and for parents, as drafts for a lawyer | PR 58
 - [x] W19 | F21 | worker | Ready for the internet: the fonts without Google, nothing in an account that nobody uses, the safest cookies and the headers | PR 59
-- [ ] W22 | F21, F22 | worker | Few Redis commands without players, so a free plan is possible, and a server that fits in little memory | after W19
+- [x] W22 | F21, F22 | worker | Few Redis commands without players, so a free plan is possible, and a server that fits in little memory | PR 60
 - [ ] W21 | F21, F22 | parent and worker | A guide and an example of `.env` to test everything on the owner's computer | after W22
 - [ ] W20 | F21 | with the owner | The deployment to the hosting that they choose | after W19
 
@@ -87,3 +87,4 @@ Each one is a branch on top of the previous one.
 - FL18 (2026-12-31). W17 evidence: lint, typecheck, 2,190 unit tests, 90 with real servers and 5 browser tests pass, and the link works with the real nginx image. Decided: the tab that the link opens takes the game by itself, and `compose.yaml` sends the links to the port of the web app. `docs/frontend-integration.md` only has the manual checks now: W21 moves them and deletes it.
 - FL19 (2026-12-31). W18 evidence: lint, typecheck, 2,221 unit tests and 5 browser tests pass, and the pages work with the real nginx image. Each fact of the pages was compared with the code. Found: Google Fonts receives the address of everybody, the log of nginx had addresses and links, and nobody reads the language of an account. The second one is fixed here, and the others in W19.
 - FL20 (2026-12-31). W19 evidence: lint, typecheck, 2,314 unit tests, 92 with real servers and 5 browser tests pass, and every screen works with the real images and the new policy. Found: `rediss://` didn't send the name of the server, and Grafana had no limit. For T19, when the game is online: the https cookies in a browser, Firefox and Safari, and an encrypted Redis.
+- FL21 (2026-12-31). W22 evidence: lint, typecheck, 2,323 unit tests, 94 with real servers and 5 browser tests pass. Measured with a real Redis: 190,000 commands in 30 days without players (6,960,000 before), 200 for a game against the simple rival and 400 with a friend. Memory: 256 MB is right. Accepted: a connection that dies without closing is noticed in up to 40 seconds.

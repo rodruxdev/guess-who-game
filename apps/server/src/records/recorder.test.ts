@@ -3,7 +3,8 @@ import type { Archive, Entry, FinishedGame, Outbox, Report } from "./entries";
 import { createRecorder } from "./recorder";
 
 const SECOND = 1_000;
-const HOUR = 60 * 60 * SECOND;
+const MINUTE = 60 * SECOND;
+const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 const GAME: FinishedGame = {
@@ -29,10 +30,8 @@ const REPORT: Report = {
 /** A recorder with these entries in its outbox. */
 function start(...entries: Entry[]) {
   const waiting = new Set(entries);
-  const outbox: Outbox = {
-    some: () => Promise.resolve([...waiting]),
-    remove: (entry) => Promise.resolve(void waiting.delete(entry)),
-  };
+  const some = vi.fn<Outbox["some"]>(() => Promise.resolve([...waiting]));
+  const outbox: Outbox = { some, remove: (entry) => Promise.resolve(void waiting.delete(entry)) };
   const kept: Entry[] = [];
   const keep = vi.fn<Archive["keep"]>((entry) => Promise.resolve(void kept.push(entry)));
   const forgetReports = vi.fn<Archive["forgetReports"]>(() => Promise.resolve());
@@ -40,7 +39,7 @@ function start(...entries: Entry[]) {
   const logs: object[] = [];
   const log = { error: (details: object) => void logs.push(details) };
   const recorder = createRecorder({ outbox, archive: { keep, forgetReports, forgetSessions }, now: Date.now, log });
-  return { recorder, waiting, kept, keep, forgetReports, forgetSessions, logs };
+  return { recorder, waiting, kept, some, keep, forgetReports, forgetSessions, logs };
 }
 
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
@@ -79,6 +78,34 @@ it("tries again every 30 seconds while the archive fails, and says it once, with
 
   expect(kept).toEqual([REPORT]);
   expect([...waiting]).toEqual([]);
+  await recorder.stop();
+});
+
+it("looks at an empty outbox every 5 minutes, and soon again if it can't or if something waits there", async () => {
+  const { recorder, waiting, kept, some, keep } = start();
+  recorder.run();
+
+  await pass(5 * MINUTE);
+  expect(some).toHaveBeenCalledTimes(1);
+  await pass(MINUTE);
+  expect(some).toHaveBeenCalledTimes(2);
+
+  // Without Redis.
+  some.mockRejectedValueOnce(new Error("no"));
+  await pass(5 * MINUTE);
+  expect(some).toHaveBeenCalledTimes(4);
+
+  keep.mockRejectedValueOnce(new Error("no"));
+  waiting.add(GAME);
+  recorder.deliver([GAME]);
+  await pass(30 * SECOND);
+  expect(kept).toEqual([GAME]);
+
+  // It never gives all of them at once.
+  waiting.add(REPORT);
+  some.mockResolvedValueOnce([GAME]);
+  await pass(MINUTE);
+  expect(kept).toEqual([GAME, GAME, REPORT]);
   await recorder.stop();
 });
 

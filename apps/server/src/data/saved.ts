@@ -1,6 +1,7 @@
 import type { HandOver, Place, Plan, Work } from "../games";
 import { CHANGES_CHANNEL, CLOSINGS_CHANNEL } from "./announcements";
 import type { Client, Log } from "./connection";
+import { hear } from "./hearing";
 import { named, nameOf } from "./names";
 import { OUTBOX_KEY } from "./outbox";
 
@@ -31,13 +32,25 @@ const MAX_WORK = 100;
  *          …  pairs for the outbox: the name of an entry, and its JSON
  */
 
+/**
+ * Every server knows when the next work is due, and doesn't ask until then. So they only have to hear of some work that
+ * is due before all the rest. The channel has the name of the list.
+ */
+const PLAN_WORK = `
+local function planWork(work, due)
+  local nextDue = redis.call("ZRANGE", KEYS[2], 0, 0, "WITHSCORES")[2]
+  redis.call("ZADD", KEYS[2], due, work)
+  if not nextDue or tonumber(due) < tonumber(nextDue) then redis.call("PUBLISH", KEYS[2], due) end
+end`;
+
 /** The place of each of its people lasts as long as the value, unless they are already in another one. */
 const WRITE = `
+${PLAN_WORK}
 redis.call("SET", KEYS[1], ARGV[3], "PXAT", ARGV[4])
 local firstEntry = 7 + 2 * tonumber(ARGV[6])
 for i = 7, firstEntry - 1, 2 do
   if ARGV[i + 1] == "" then redis.call("ZREM", KEYS[2], ARGV[i])
-  else redis.call("ZADD", KEYS[2], ARGV[i + 1], ARGV[i]) end
+  else planWork(ARGV[i], ARGV[i + 1]) end
 end
 for i = firstEntry, #ARGV, 2 do redis.call("HSET", KEYS[3], ARGV[i], ARGV[i + 1]) end
 for i = 4, #KEYS do
@@ -77,11 +90,15 @@ redis.call("DEL", KEYS[4])
 redis.call("PUBLISH", "${CHANGES_CHANNEL}", ARGV[1])
 return 1`;
 
-/** ARGV[3] is some work, and ARGV[4] is when it is due. */
+/** ARGV[3] is some work, and ARGV[4] is when it is due. If it is already done, it stays out of the list. */
 const MOVE_WORK = `
-${CHECK_VERSION}
-redis.call("ZADD", KEYS[2], "XX", ARGV[4], ARGV[3])
+${PLAN_WORK}
+if redis.call("ZSCORE", KEYS[2], ARGV[3]) then planWork(ARGV[3], ARGV[4]) end
 return 1`;
+
+const MOVE_WORK_OF_VERSION = `
+${CHECK_VERSION}
+${MOVE_WORK}`;
 
 /** From ARGV[3], all its work. */
 const REMOVE = `
@@ -96,20 +113,30 @@ return 1`;
 
 /**
  * KEYS[1] is the list. ARGV are now, until when the work is taken, how much, and how the keys of the
- * values start. The work of a value that is gone is removed.
+ * values start. The work of a value that is gone is removed. It returns when some work is due again, or
+ * nothing, and what it has taken. It reads one more than it can take, to know that too with only one command.
  */
 const TAKE_WORK = `
-local taken = {}
-for _, work in ipairs(redis.call("ZRANGE", KEYS[1], "-inf", ARGV[1], "BYSCORE", "LIMIT", 0, ARGV[3])) do
+local nextDue, taken = false, {}
+local first = redis.call("ZRANGE", KEYS[1], 0, ARGV[3], "WITHSCORES")
+for i = 1, #first, 2 do
+  local work, due = first[i], first[i + 1]
+  if i > 2 * tonumber(ARGV[3]) or tonumber(due) > tonumber(ARGV[1]) then
+    nextDue = due
+    break
+  end
   if redis.call("EXISTS", ARGV[4] .. string.match(work, ":(.*)")) == 1 then
     redis.call("ZADD", KEYS[1], ARGV[2], work)
     table.insert(taken, work)
   else redis.call("ZREM", KEYS[1], work) end
 end
-return taken`;
+if #taken > 0 and (not nextDue or tonumber(ARGV[2]) < tonumber(nextDue)) then nextDue = ARGV[2] end
+return {nextDue, taken}`;
 
 export interface SavedOptions {
   readonly redis: Client;
+  /** Hears what the servers say. */
+  readonly listening: Client;
   readonly log: Log;
   readonly type: Place["type"];
   /** Of the values that this version of the server can read. */
@@ -123,6 +150,7 @@ export interface SavedOptions {
  */
 export function createSaved<Value extends { readonly version: number }, WorkType extends string>({
   redis,
+  listening,
   log,
   type,
   format,
@@ -179,23 +207,28 @@ export function createSaved<Value extends { readonly version: number }, WorkType
   }
 
   return {
-    /** The work that is due. Nobody else receives it until `until`. */
-    async takeWork(now: number, until: number): Promise<readonly Work<WorkType>[]> {
-      const taken = await redis.eval(TAKE_WORK, {
+    /** The work that is due, which nobody else receives until `until`, and when some work is due again. */
+    async takeWork(now: number, until: number): Promise<{ work: readonly Work<WorkType>[]; nextDue: number }> {
+      const reply = await redis.eval(TAKE_WORK, {
         keys: [workKey],
         arguments: [String(now), String(until), String(MAX_WORK), keyOf("")],
       });
-      return (taken as string[]).map((name) => named<WorkType>(name));
+      const [nextDue, taken] = reply as [string | null, string[]];
+      return { work: taken.map((name) => named<WorkType>(name)), nextDue: nextDue === null ? Infinity : Number(nextDue) };
     },
+
+    /** Tells when some work is due, if it is before all the rest. Tells 0 after a time without hearing the others. */
+    onSoonerWork: (tell: (due: number) => void) =>
+      hear(listening, log, { [workKey]: (due) => tell(Number(due)) }, () => tell(0)),
 
     /** Changes when some work is due. Does nothing if it is already done. */
     async moveWork(work: Work<WorkType>, due: number): Promise<void> {
-      await redis.zAdd(workKey, { value: nameOf(work), score: due }, { condition: "XX" });
+      await run(MOVE_WORK, work.id, [], "", [nameOf(work), String(due)]);
     },
 
     /** The same. False if the saved value isn't this version, because a newer one has its own plan. */
     moveWorkOf: (id: string, { version }: Value, type: WorkType, due: number) =>
-      run(MOVE_WORK, id, [], String(version), [nameOf({ type, id }), String(due)]),
+      run(MOVE_WORK_OF_VERSION, id, [], String(version), [nameOf({ type, id }), String(due)]),
 
     /** Null also if this server can't read it. It stays for another version of the server. */
     async load(id: string): Promise<Value | null> {

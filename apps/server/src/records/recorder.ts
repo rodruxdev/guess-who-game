@@ -1,8 +1,10 @@
 import { setTimeout as wait } from "node:timers/promises";
 import type { Archive, Entry, Outbox } from "./entries";
 
-/** How often a server looks at what is still in the outbox. */
+/** How often a server looks at the outbox, if it knows that something waits there. */
 const LOOK_MS = 30_000;
+/** The same if it knows of nothing. Each entry is delivered at once, so only a server that stops or dies leaves some. */
+const QUIET_MS = 5 * 60_000;
 const FORGET_EVERY_MS = 60 * 60_000;
 /** A look ends after so many, because all the others would probably fail too. */
 const MAX_FAILURES = 3;
@@ -31,6 +33,7 @@ export function createRecorder({ outbox, archive, now, log }: RecorderOptions): 
   const delivering = new Set<Promise<void>>();
   let looking = Promise.resolve();
   let forgetAt = 0;
+  let lookAt = 0;
 
   /** Runs some work, and says if it went well. A failure is logged once, until the same work goes well again. */
   function attempts(message: string) {
@@ -51,14 +54,17 @@ export function createRecorder({ outbox, archive, now, log }: RecorderOptions): 
   const forgetting = attempts("The old reports and sessions weren't deleted");
 
   /** Another server may do the same at once, because the archive never keeps an entry twice. */
-  const keep = (entry: Entry) =>
-    keeping(
+  const keep = async (entry: Entry): Promise<boolean> => {
+    const isKept = await keeping(
       async () => {
         await archive.keep(entry);
         await outbox.remove(entry);
       },
       { entry: entry.type },
     );
+    if (!isKept) lookAt = 0;
+    return isKept;
+  };
 
   async function look(): Promise<void> {
     for (;;) {
@@ -75,14 +81,21 @@ export function createRecorder({ outbox, archive, now, log }: RecorderOptions): 
         // The server is stopping.
         return;
       }
-      await reading(async () => {
+      if (now() < lookAt) continue;
+      // Before it asks, so a delivery that fails meanwhile still counts.
+      lookAt = now() + QUIET_MS;
+      const isRead = await reading(async () => {
         let failures = 0;
+        const entries = await outbox.some();
+        // There can be more of them.
+        if (entries.length > 0) lookAt = 0;
         // One by one, because each failure of a SQLite in a file can stop the whole process for a moment.
-        for (const entry of await outbox.some()) {
+        for (const entry of entries) {
           if (failures === MAX_FAILURES || stopping.signal.aborted) return;
           if (!(await keep(entry))) failures++;
         }
       });
+      if (!isRead) lookAt = 0;
     }
   }
 
