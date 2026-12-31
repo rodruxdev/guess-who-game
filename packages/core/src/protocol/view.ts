@@ -17,6 +17,7 @@ export const endReasonSchema = z.enum([
   "no_discards",
   "message_limit",
   "abandoned",
+  "reported",
 ]);
 
 const questionSchema = z.strictObject({
@@ -46,7 +47,8 @@ export const viewSchema = z
   .strictObject({
     side: sideSchema,
     mode: z.enum(["human", "ai"]),
-    phase: z.enum(["choosing", "asking", "answering", "reviewing", "lowering", "ended"]),
+    callMode: z.boolean(),
+    phase: z.enum(["choosing", "asking", "answering", "reviewing", "lowering", "calling", "ended"]),
     firstTurn: sideSchema,
     turn: sideSchema,
     turnNumber: countSchema,
@@ -115,6 +117,7 @@ export const rejectionSchema = z
       "wrong_phase",
       "not_your_turn",
       "already_chosen",
+      "not_ready",
       "unknown_character",
       "invalid_position",
       "card_unchanged",
@@ -123,6 +126,7 @@ export const rejectionSchema = z
       "guess_needs_confirmation",
       "surrender_not_offered",
       "ai_games_only",
+      "human_games_only",
       "connection_unchanged",
       "claim_not_available",
       "clarify_not_available",

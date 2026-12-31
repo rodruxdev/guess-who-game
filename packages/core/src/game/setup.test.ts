@@ -3,6 +3,7 @@ import { createGame, createRematch, type Side, viewFor } from "./index";
 import { Driver, IDS, NAMES, newGame, other, seeded, started } from "./testing";
 
 const setup = { characters: IDS, names: NAMES, mode: "human" } as const;
+const start = { type: "start" } as const;
 
 describe("creating a game", () => {
   it("gives both sides the same 24 characters in different positions, all up", () => {
@@ -29,6 +30,8 @@ describe("creating a game", () => {
     ["a character without a name", { names: { ...NAMES, "id-03": [] } }],
     ["a name with no letters", { names: { ...NAMES, "id-03": ["-"] } }],
     ["a timer in an AI game", { mode: "ai", timerMinutes: 1 } as const],
+    ["call mode with a timer", { callMode: true, timerMinutes: 1 } as const],
+    ["call mode in an AI game", { mode: "ai", callMode: true } as const],
     ["an unknown timer", { timerMinutes: 3 as 5 }],
     ["a message limit of 0", { mode: "ai", messageLimit: 0 } as const],
   ])("refuses %s", (_, change) => {
@@ -62,13 +65,16 @@ describe("rematch", () => {
 });
 
 describe("choosing", () => {
-  it("starts the first turn once both sides chose, even the same character", () => {
-    const game = newGame();
+  const choose = (character: string) => ({ type: "choose", character }) as const;
+
+  it("starts an AI game once both sides chose, even the same character", () => {
+    const game = newGame({ mode: "ai" });
     const first = game.state.firstTurn;
-    game.do("player", { type: "choose", character: "id-04" });
+    game.do("player", choose("id-04"));
     expect(game.events).toEqual([{ type: "chose", side: "player" }]);
     expect(viewFor(game.state, "rival")).toMatchObject({ phase: "choosing", toAct: null });
-    game.do("rival", { type: "choose", character: "id-04" });
+    game.rejects("player", start, "not_ready");
+    game.do("rival", choose("id-04"));
     expect(game.events).toEqual([
       { type: "chose", side: "rival" },
       { type: "turnStarted", side: first, turnNumber: 1 },
@@ -78,6 +84,33 @@ describe("choosing", () => {
       expect(view).toMatchObject({ phase: "asking", turn: first, toAct: first });
       expect(view.own.secret).toBe("id-04");
     }
+  });
+
+  it("waits for the start in a game between people", () => {
+    const game = newGame({ timerMinutes: 1 }).rejects("player", start, "not_ready");
+    const first = game.state.firstTurn;
+    game.do("player", choose("id-04")).rejects("player", start, "not_ready");
+    game.do("rival", choose("id-05"));
+    expect(game.events).toEqual([{ type: "chose", side: "rival" }]);
+    expect(viewFor(game.state, "player")).toMatchObject({
+      phase: "choosing",
+      toAct: null,
+      turnNumber: 0,
+      deadline: null,
+      other: { hasChosen: true },
+    });
+    game.rejects("player", { type: "ask", text: "Tall?" }, "wrong_phase");
+    game.rejects("player", choose("id-06"), "already_chosen");
+
+    game.do("rival", start);
+    expect(game.events).toEqual([{ type: "turnStarted", side: first, turnNumber: 1 }]);
+    expect(viewFor(game.state, "player")).toMatchObject({
+      phase: "asking",
+      turn: first,
+      toAct: first,
+      deadline: game.now + 60_000,
+    });
+    game.rejects("player", start, "wrong_phase");
   });
 
   it("rejects a second choice, an unknown character and playing too early", () => {

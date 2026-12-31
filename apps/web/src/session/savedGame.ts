@@ -46,6 +46,7 @@ const gameSchema = z.strictObject({
   mode: z.literal("ai"),
   aiSide: z.literal("rival"),
   timerMinutes: z.null(),
+  callMode: z.literal(false),
   messageLimit: z.number().int().positive(),
   characters: z.array(z.string()).length(CHARACTER_COUNT),
   names: z.record(z.string(), z.array(z.string()).min(1)),

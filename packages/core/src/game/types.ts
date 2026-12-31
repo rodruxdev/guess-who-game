@@ -12,6 +12,8 @@ export type Phase =
   | "answering"
   | "reviewing"
   | "lowering"
+  /** The whole of a game in call mode: both sides guess and move their cards when they want. */
+  | "calling"
   | "ended";
 
 export interface GameSetup {
@@ -24,6 +26,8 @@ export interface GameSetup {
   readonly aiSide?: Side;
   /** Per-step timer, or null for none. AI games never have one. */
   readonly timerMinutes?: TimerMinutes | null;
+  /** For two people who talk in a call: no chat, no turns and no timer. Default: false. */
+  readonly callMode?: boolean;
   /** AI games only; counts both sides. Default: DEFAULT_MESSAGE_LIMIT. */
   readonly messageLimit?: number;
 }
@@ -63,10 +67,11 @@ export type EndReason =
   | "unknown_answers"
   | "no_discards"
   | "message_limit"
-  | "abandoned";
+  | "abandoned"
+  | "reported";
 
 export interface GameResult {
-  /** null means a draw. */
+  /** null means that nobody won: a draw or a report. */
   readonly winner: Side | null;
   readonly reason: EndReason;
 }
@@ -87,6 +92,7 @@ export interface GameState {
   readonly mode: Mode;
   readonly aiSide: Side | null;
   readonly timerMinutes: TimerMinutes | null;
+  readonly callMode: boolean;
   readonly messageLimit: number | null;
   readonly characters: readonly string[];
   readonly names: Readonly<Record<string, readonly string[]>>;
@@ -149,6 +155,8 @@ export type RejectionCode =
   | "wrong_phase"
   | "not_your_turn"
   | "already_chosen"
+  /** The game can't start until both sides have chosen. */
+  | "not_ready"
   | "unknown_character"
   | "invalid_position"
   | "card_unchanged"
@@ -157,6 +165,7 @@ export type RejectionCode =
   | "guess_needs_confirmation"
   | "surrender_not_offered"
   | "ai_games_only"
+  | "human_games_only"
   | "connection_unchanged"
   | "claim_not_available"
   | "clarify_not_available"
@@ -199,11 +208,13 @@ export interface OtherView {
 export interface GameView {
   readonly side: Side;
   readonly mode: Mode;
+  readonly callMode: boolean;
   readonly phase: Phase;
   readonly firstTurn: Side;
+  /** While choosing and in call mode it means nothing: see `toAct`. */
   readonly turn: Side;
   readonly turnNumber: number;
-  /** The side the game is waiting for; null while choosing and once ended. */
+  /** The side the game is waiting for; null while choosing, in call mode and once ended. */
   readonly toAct: Side | null;
   readonly canGuess: boolean;
   /** Requests for a better answer left on the open question. */

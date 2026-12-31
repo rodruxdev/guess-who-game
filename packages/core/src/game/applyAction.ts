@@ -7,6 +7,7 @@ import {
   canSurrender,
   claimWinAt,
   clarificationsLeft,
+  isBeingPlayed,
   openQuestion,
   otherSide,
   requestsLeft,
@@ -119,6 +120,8 @@ function perform(move: Move, action: Action): Verdict {
   switch (action.type) {
     case "choose":
       return choose(move, action.character);
+    case "start":
+      return start(move);
     case "ask":
       return ask(move, action.text);
     case "guess":
@@ -147,6 +150,8 @@ function perform(move: Move, action: Action): Verdict {
       return setConnected(move, true);
     case "claimWin":
       return claimWin(move);
+    case "report":
+      return report(move);
     case "abandon":
       return abandon(move);
     case "tick":
@@ -161,9 +166,17 @@ function choose(move: Move, character: string): Verdict {
   if (!state.characters.includes(character)) return reject("unknown_character");
   state.sides[side].secret = character;
   events.push({ type: "chose", side });
-  if (state.sides[otherSide(side)].secret !== null) {
-    startTurn(move, state.firstTurn);
-  }
+  // Nobody has to start an AI game: the second choice does it, and the first one is too early.
+  if (state.mode === "ai") start(move);
+  return null;
+}
+
+function start(move: Move): Verdict {
+  const { phase, sides, firstTurn, callMode } = move.state;
+  if (phase !== "choosing") return reject("wrong_phase");
+  if (sides.player.secret === null || sides.rival.secret === null) return reject("not_ready");
+  if (callMode) enter(move, "calling");
+  else startTurn(move, firstTurn);
   return null;
 }
 
@@ -286,6 +299,13 @@ function claimWin(move: Move): Verdict {
   return null;
 }
 
+function report(move: Move): Verdict {
+  if (move.state.mode !== "human") return reject("human_games_only");
+  if (!isBeingPlayed(move.state)) return reject("wrong_phase");
+  end(move, null, "reported");
+  return null;
+}
+
 function abandon(move: Move): Verdict {
   if (move.state.mode !== "ai") return reject("ai_games_only");
   end(move, otherSide(move.side), "abandoned");
@@ -342,7 +362,7 @@ function guess(move: Move, character: string): Verdict {
   });
   events.push({ type: "guessed", side, character, correct });
   if (correct) end(move, side, "correct_guess");
-  else passTurn(move);
+  else if (state.phase !== "calling") passTurn(move);
   return null;
 }
 
@@ -363,9 +383,10 @@ function setCard({ state, side, events }: Move, position: number, down: boolean)
 /** At any step of your own turn: some players talk in a call and don't use the chat. */
 function endTurn(move: Move): Verdict {
   const { state, side } = move;
-  if (state.phase === "choosing") return reject("wrong_phase");
+  const waitingFor = sideToAct(state);
+  if (waitingFor === null) return reject("wrong_phase");
   // While the other side answers, or on its turn, there is nothing of yours to end.
-  if (state.turn !== side || sideToAct(state) !== side) return reject("not_your_turn");
+  if (state.turn !== side || waitingFor !== side) return reject("not_your_turn");
   closeAnswered(state);
   passTurn(move);
   return null;

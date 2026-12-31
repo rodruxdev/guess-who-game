@@ -224,6 +224,7 @@ export const es: Translation = {
       drawUnknownRival: "El rival respondió «No lo sé» {{times}} veces.",
       drawNoCards: "El rival no bajó ninguna carta en {{turns}} de sus turnos seguidos.",
       drawMessages: "El chat llegó a su límite de {{count}} mensajes.",
+      reported: "Un jugador salió de la partida y reportó al otro, así que nadie gana.",
     },
   },
 };

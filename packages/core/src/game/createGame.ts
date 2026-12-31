@@ -19,13 +19,14 @@ export function createRematch(
   cast: Pick<GameSetup, "characters" | "names"> = previous,
 ): GameState {
   if (previous.phase !== "ended") throw new Error("The previous game is still being played");
-  const { mode, timerMinutes } = previous;
+  const { mode, timerMinutes, callMode } = previous;
   const setup: GameSetup = {
     characters: cast.characters,
     names: cast.names,
     mode,
     aiSide: previous.aiSide ?? undefined,
     timerMinutes,
+    callMode,
     messageLimit: previous.messageLimit ?? undefined,
   };
   return build(setup, otherSide(previous.firstTurn), random);
@@ -33,7 +34,7 @@ export function createRematch(
 
 function build(setup: GameSetup, firstTurn: Side, random: Random): GameState {
   validate(setup);
-  const { mode, timerMinutes = null } = setup;
+  const { mode, timerMinutes = null, callMode = false } = setup;
   const isAi = mode === "ai";
   const characters = [...setup.characters];
   const newSide = (): SideState => ({
@@ -48,6 +49,7 @@ function build(setup: GameSetup, firstTurn: Side, random: Random): GameState {
     mode,
     aiSide: isAi ? (setup.aiSide ?? "rival") : null,
     timerMinutes,
+    callMode,
     messageLimit: isAi ? (setup.messageLimit ?? DEFAULT_MESSAGE_LIMIT) : null,
     characters,
     names: Object.fromEntries(characters.map((id) => [id, [...(setup.names[id] ?? [])]])),
@@ -68,7 +70,8 @@ function build(setup: GameSetup, firstTurn: Side, random: Random): GameState {
 }
 
 function validate(setup: GameSetup): void {
-  const { characters, names, mode, timerMinutes = null, messageLimit = DEFAULT_MESSAGE_LIMIT } = setup;
+  const { characters, names, mode, timerMinutes = null, callMode = false } = setup;
+  const { messageLimit = DEFAULT_MESSAGE_LIMIT } = setup;
   const check = (valid: boolean, problem: string) => {
     if (!valid) throw new Error(`Invalid game setup: ${problem}`);
   };
@@ -84,6 +87,8 @@ function validate(setup: GameSetup): void {
     `the timer must be null or one of these minutes: ${TIMER_MINUTES.join(", ")}`,
   );
   check(mode !== "ai" || timerMinutes === null, "AI games have no timer");
+  check(!callMode || mode === "human", "call mode is only for games between people");
+  check(!callMode || timerMinutes === null, "call mode has no timer");
   check(Number.isInteger(messageLimit) && messageLimit > 0, "the message limit must be 1 or more");
 }
 
