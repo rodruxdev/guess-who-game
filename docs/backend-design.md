@@ -48,11 +48,7 @@ Finished games, reports, [accounts](architecture.md#what-an-account-keeps) and t
 
 ## Signing in
 
-The server [does its part](architecture.md#signing-in). These parts of the web app are missing:
-
-1. The screen with the ways to sign in that `GET /api/me` gives, and the text for an `?error=` in the address.
-2. The button to sign out, and the one to delete the account.
-3. A new connection after signing in or out, because each connection keeps its person.
+Built, in [the server](architecture.md#signing-in) and on [the screens](architecture.md#an-account-on-the-screens).
 
 ## AI
 
@@ -79,5 +75,5 @@ Grafana keeps 14 days and shows how things work now. SQLite has what we compare 
 
 ## Run it on a computer
 
-The [README](../README.md#everything-with-docker) explains it. The web app plays every game with the server: against the AI, against the simple rival, and with friends, with turns or on a call. [frontend-integration.md](frontend-integration.md) has the screens that are missing.
+The [README](../README.md#everything-with-docker) explains it. The web app plays every game with the server: against the AI, against the simple rival, and with friends, with turns or on a call.
 

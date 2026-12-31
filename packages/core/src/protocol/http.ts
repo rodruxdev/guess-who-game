@@ -49,6 +49,12 @@ export const signInByEmailSchema = z.strictObject({
   metadata: z.strictObject({ language: languageSchema }),
 });
 
+/** The reply of `POST /api/auth/sign-in/magic-link`. */
+export const linkSentSchema = z.strictObject({ status: z.literal(true) });
+
+/** The reply of `POST /api/auth/sign-out` and of `POST /api/auth/delete-user`, which has a message. */
+export const signedOutSchema = z.strictObject({ success: z.literal(true), message: z.string().optional() });
+
 /** The body of `POST /api/games`. It replies with a `gamePlaceSchema`. */
 export const newGameSchema = z.strictObject({
   opponent: z.enum(["ai", "simple"]),

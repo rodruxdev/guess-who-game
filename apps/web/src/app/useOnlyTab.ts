@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { isBackFromSignIn } from "./signInReturn";
 
 const LOCK = "whox-that.playing-tab";
 /** A page that is being reloaded needs a moment to let go. Until then, nothing is shown. */
@@ -10,8 +11,11 @@ const LETTING_GO_MS = 500;
  */
 export function useOnlyTab() {
   const [place, setPlace] = useState<"unknown" | "here" | "elsewhere">("unknown");
-  /** A new object asks again: waiting for a turn, or taking it from the other tab. */
-  const [request, setRequest] = useState({ steal: false });
+  /**
+   * A new object asks again: waiting for a turn, or taking it from the other tab. The link of an email opens a new
+   * tab, and the person wants to go on there. The other one would still have the connection of who they were before.
+   */
+  const [request, setRequest] = useState(() => ({ steal: isBackFromSignIn() }));
 
   useEffect(() => {
     let isOver = false;

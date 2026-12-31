@@ -66,6 +66,7 @@ function openTab() {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  history.replaceState(null, "", "/");
   localStorage.clear();
 });
 
@@ -91,6 +92,24 @@ describe("only one tab plays", () => {
     await first.plays();
     await second.isBlocked();
   });
+
+  it.each(["?from=sign-in", "?from=sign-in&error=INVALID_TOKEN", "?error=access_denied"])(
+    "moves the game by itself to the tab that comes back from signing in: %s",
+    async (search) => {
+      useLocks(new FakeLocks());
+      const first = openTab();
+      await first.plays();
+      history.replaceState(null, "", `/play/${search}`);
+      const second = openTab();
+      await second.plays();
+      await first.isBlocked();
+      // GameApp has already cleaned the address.
+      history.replaceState(null, "", "/play/");
+      await first.playHere();
+      await first.plays();
+      await second.isBlocked();
+    },
+  );
 
   it("goes on by itself when the other tab is closed", async () => {
     useLocks(new FakeLocks());

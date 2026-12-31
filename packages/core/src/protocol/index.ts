@@ -14,10 +14,12 @@ export {
 export type { ChatMessage, GameMessage } from "./gameMessage";
 export {
   joinRoomSchema,
+  linkSentSchema,
   meSchema,
   newGameSchema,
   newRoomSchema,
   SIGN_IN_WAYS,
+  signedOutSchema,
   signInByEmailSchema,
   signInReplySchema,
   signInSchema,

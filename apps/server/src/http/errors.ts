@@ -13,6 +13,12 @@ export function sendError(reply: FastifyReply, code: Code, status: number = HTTP
   return reply.code(status).send({ error: { code } });
 }
 
+/** For an address that a person opens. The page of the game has a text for them, and here they would only see a code. */
+export function goBackWithError(reply: FastifyReply, code: Code) {
+  sent.set(reply, code);
+  return reply.redirect(`/?error=${code}`);
+}
+
 /** The browser gets a code. The text of an error may repeat what it sent, or say how the server works. */
 export function answerError(error: FastifyError, request: FastifyRequest, reply: FastifyReply) {
   // Any value can be thrown, also null.

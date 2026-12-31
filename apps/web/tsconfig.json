@@ -4,5 +4,7 @@
     "jsx": "react-jsx"
   },
   "include": ["src", "e2e"],
+  // It is of Node, as the config that also uses it.
+  "exclude": ["e2e/email.ts"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

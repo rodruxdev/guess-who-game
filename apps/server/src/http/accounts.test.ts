@@ -1,4 +1,4 @@
-import { errorBodySchema, gamePlaceSchema, meSchema, roomPlaceSchema } from "@whox-that/core/protocol";
+import { errorBodySchema, gamePlaceSchema, linkSentSchema, meSchema, roomPlaceSchema, signedOutSchema } from "@whox-that/core/protocol";
 import type { InjectOptions } from "fastify";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Place } from "../games";
@@ -7,6 +7,7 @@ import { createPlayers } from "../players";
 import { newAccounts, PUBLIC_URL, readable, REAL_EMAIL } from "../players/testing";
 import { MemoryRoomStore, newRooms } from "../rooms/testing";
 import { addAccounts, addGames, createApp, createPlaces } from "./index";
+import { errorOf } from "./errors";
 import { newLimits } from "./testing";
 
 const EMAIL = "ana@example.com";
@@ -66,6 +67,12 @@ async function start(options: Parameters<typeof newAccounts>[0] = {}) {
   const { accounts, archive, sent } = await newAccounts({ handOver: whereabouts.handOver, ...options });
   const app = createApp({ logLevel: "trace", logTo: { write: (line) => void lines.push(line) }, proxies: 1, parts: {} });
   apps.push(app);
+  /** The code of the error of each request, for who measures them. */
+  const errors: unknown[] = [];
+  app.addHook("onResponse", (_request, reply, done) => {
+    errors.push(errorOf(reply));
+    done();
+  });
   const { counts, limits } = newLimits();
   const shared = { players: createPlayers(accounts), limits, networksKey: Buffer.alloc(32, "k") };
   addAccounts(app, { accounts, ...shared });
@@ -74,7 +81,7 @@ async function start(options: Parameters<typeof newAccounts>[0] = {}) {
   addGames(app, { games, rooms, places: whereabouts, signIn, totalsOf: archive.totalsOf, isFull, now: Date.now, ...shared });
   /** The address of the last link, as a browser asks for it. */
   const lastLink = () => sent.at(-1)!.link.replace(PUBLIC_URL, "");
-  return { app, lines, counts, sent, lastLink, newBrowser: (address?: string) => new Browser(app, address) };
+  return { app, archive, errors, lines, counts, sent, lastLink, newBrowser: (address?: string) => new Browser(app, address) };
 }
 
 const codeOf = (response: { json: () => unknown }) => errorBodySchema.parse(response.json()).error.code;
@@ -85,7 +92,7 @@ describe("signing in by email", () => {
     const [home, phone] = [newBrowser(), newBrowser()];
     const game = await home.newGame();
 
-    expect((await home.askForLink()).statusCode).toBe(200);
+    expect(linkSentSchema.parse((await home.askForLink()).json())).toEqual({ status: true });
     expect(sent).toMatchObject([{ email: EMAIL, language: "pt" }]);
     const asked = home.cookies.get("asked")!;
     const back = await home.send("GET", lastLink());
@@ -178,7 +185,7 @@ describe("signing in by email", () => {
     await home.send("GET", lastLink());
     expect((await home.me()).returnTo).toEqual(game);
 
-    expect((await home.send("POST", "/api/auth/sign-out")).statusCode).toBe(200);
+    expect(signedOutSchema.parse((await home.send("POST", "/api/auth/sign-out", {})).json())).toEqual({ success: true });
 
     expect([...home.cookies.keys()]).toEqual(["guest"]);
     expect(await home.me()).toMatchObject({ type: "guest", returnTo: null });
@@ -196,6 +203,46 @@ describe("signing in by email", () => {
     expect(lines.join("")).toContain('"code":"EAUTH"');
     expect(lines.join("")).not.toMatch(/SECRET|example\.com/);
   });
+});
+
+describe("a link that can't be used", () => {
+  it("goes back to the page of the game that asked for it, with the error", async () => {
+    const { lastLink, newBrowser } = await start();
+    const home = newBrowser();
+    const callbackURL = "/guess-who-game/?from=sign-in";
+    await home.send("POST", LINK, { email: EMAIL, callbackURL, metadata: { language: "en" } });
+
+    expect((await home.send("GET", lastLink())).headers.location).toBe(`${PUBLIC_URL}${callbackURL}`);
+    expect((await home.send("GET", lastLink())).headers.location).toBe(`${PUBLIC_URL}${callbackURL}&error=INVALID_TOKEN`);
+  });
+
+  it.each([
+    ["the server fails", "server_error", (link: string) => link],
+    ["somebody has changed it", "invalid_request", (link: string) => link.replace("%2Fplay", "https%3A%2F%2FSECRET.test")],
+  ])("goes to the start of the game when %s, because nobody could read a code there", async (_when, code, change) => {
+    const { archive, errors, lines, lastLink, newBrowser } = await start();
+    const home = newBrowser();
+    await home.askForLink();
+    if (code === "server_error") await archive.close();
+
+    const { statusCode, headers } = await home.send("GET", change(lastLink()));
+
+    expect([statusCode, headers.location, headers["cache-control"]]).toEqual([302, `/?error=${code}`, "no-store"]);
+    // Whoever measures the requests also knows that it failed.
+    expect(errors.at(-1)).toBe(code);
+    expect(lines.join("")).not.toMatch(/SECRET|token=/);
+  });
+});
+
+it("deletes the account, and the browser is the guest of before", async () => {
+  const { lastLink, newBrowser } = await start();
+  const home = newBrowser();
+  await home.askForLink();
+  await home.send("GET", lastLink());
+
+  expect(signedOutSchema.safeParse((await home.send("POST", "/api/auth/delete-user", {})).json()).success).toBe(true);
+
+  expect(await home.me()).toMatchObject({ type: "guest", totals: null });
 });
 
 describe("the requests of the accounts", () => {

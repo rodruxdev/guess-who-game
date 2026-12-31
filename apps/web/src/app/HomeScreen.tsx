@@ -10,8 +10,8 @@ import { isRoomCode } from "./roomCode";
 import { RoomCodeField } from "./RoomCodeField";
 import { APP_TITLE } from "./title";
 import { Button } from "./ui/Button";
-import { Dialog } from "./ui/Dialog";
 import { SendButton } from "./ui/SendButton";
+import type { AccountNews } from "./useAccount";
 import { WritingDialog } from "./WritingDialog";
 
 interface Props {
@@ -21,6 +21,8 @@ interface Props {
   isEntering: boolean;
   /** Why the last game couldn't start. */
   error: ErrorKey | null;
+  /** What has just happened with the account. */
+  news: AccountNews | null;
   onLanguage: (language: Language) => void;
   /** The person may have to read something before it. */
   onNewGame: (opponent: Opponent) => void;
@@ -31,24 +33,26 @@ interface Props {
   onJoinRoom: (code: string) => void;
   /** After `me` has failed. */
   onAskAgain: () => void;
+  onSignIn: () => void;
+  onAccount: () => void;
 }
 
-type Open = "signIn" | "writing" | null;
-
 export function HomeScreen(props: Props) {
-  const { language, me, isEntering, error, onLanguage, onNewGame, onResume, onAskAgain } = props;
-  const { onCreateRoom, onJoinRoom } = props;
+  const { language, me, isEntering, error, news, onLanguage, onNewGame, onResume, onAskAgain } = props;
+  const { onCreateRoom, onJoinRoom, onSignIn, onAccount } = props;
   const { t } = useTranslation();
-  const [open, setOpen] = useState<Open>(null);
+  const [isReading, setReading] = useState(false);
   const [code, setCode] = useState("");
   const mainNoteId = useId();
   const [isCodeWrong, setCodeWrong] = useState(false);
-  const returnTo = me?.ok ? me.value.returnTo : null;
+  // Without an answer nobody knows it, so there is no button for the account.
+  const who = me?.ok ? me.value : null;
+  const returnTo = who?.returnTo ?? null;
   const canResume = returnTo !== null;
   const isRoom = returnTo !== null && "roomCode" in returnTo;
   // Without knowing if there is an unfinished game, a new one could end it without a warning.
   const hasFailed = me?.ok === false;
-  const aiGamesLeft = me?.ok ? me.value.aiGamesLeft : null;
+  const aiGamesLeft = who?.aiGamesLeft ?? null;
   /** The orange button. A new game ends the unfinished one, so continuing it goes first. */
   const main = canResume ? "resume" : aiGamesLeft === 0 ? "simple" : "ai";
   /** Why nothing can start now. It takes the place of the note of the main button, and is about all of them. */
@@ -60,7 +64,6 @@ export function HomeScreen(props: Props) {
     ...(name === main && { noteId: mainNoteId }),
     ...(waiting !== null && { "aria-describedby": mainNoteId }),
   });
-  const close = () => setOpen(null);
   const join = (event: FormEvent) => {
     event.preventDefault();
     const isRight = isRoomCode(code);
@@ -87,9 +90,21 @@ export function HomeScreen(props: Props) {
             </button>
           ))}
         </div>
-        <Button look="outline" onClick={() => setOpen("signIn")}>
-          {t("home.signIn")}
-        </Button>
+        {who?.type === "guest" && who.signIn.length > 0 && (
+          <Button look="outline" onClick={onSignIn}>
+            {t("home.signIn")}
+          </Button>
+        )}
+        {who?.type === "account" && (
+          <Button
+            look="outline"
+            className="max-w-44 truncate"
+            aria-label={who.name === null ? undefined : `${who.name}, ${t("account.yours")}`}
+            onClick={onAccount}
+          >
+            {who.name ?? t("account.yours")}
+          </Button>
+        )}
       </header>
 
       <main className="my-auto grid gap-7 small:gap-5">
@@ -101,6 +116,10 @@ export function HomeScreen(props: Props) {
             {APP_TITLE}
           </h1>
           <p className="max-w-[40ch] text-lg">{t("home.pitch")}</p>
+          {/* Always there, or a screen reader could miss its text. */}
+          <p role="status" className="border-l-4 border-blue pl-3 font-semibold not-empty:mt-4">
+            {news && t(`account.${news}`)}
+          </p>
         </div>
 
         <div className="grid gap-3">
@@ -148,7 +167,7 @@ export function HomeScreen(props: Props) {
       </main>
 
       <footer className="text-[13px] leading-snug text-muted">
-        <Button look="quiet" className="mb-1 -ml-1 text-left text-[15px]" onClick={() => setOpen("writing")}>
+        <Button look="quiet" className="mb-1 -ml-1 text-left text-[15px]" onClick={() => setReading(true)}>
           {t("writing.title")}
         </Button>
         <p>{t("home.footer")}</p>
@@ -162,20 +181,7 @@ export function HomeScreen(props: Props) {
         )}
       </footer>
 
-      {open === "writing" && <WritingDialog onClose={close} />}
-      {open === "signIn" && (
-        <Dialog
-          title={t("soon.title")}
-          onClose={close}
-          actions={
-            <Button look="primary" onClick={close}>
-              {t("action.close")}
-            </Button>
-          }
-        >
-          <p>{t("soon.signIn")}</p>
-        </Dialog>
-      )}
+      {isReading && <WritingDialog onClose={() => setReading(false)} />}
     </div>
   );
 }

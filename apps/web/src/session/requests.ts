@@ -3,15 +3,22 @@ import {
   gamePlaceSchema,
   HTTP_STATUS,
   type joinRoomSchema,
+  linkSentSchema,
   meSchema,
   type newGameSchema,
   type newRoomSchema,
   roomCodeSchema,
   roomPlaceSchema,
+  signedOutSchema,
+  type signInByEmailSchema,
+  signInReplySchema,
+  type signInSchema,
 } from "@whox-that/core/protocol";
 import type { z } from "zod";
 
 const TIME_LIMIT_MS = 10_000;
+/** The server waits 10 seconds for an email server that doesn't answer, and then it says so. */
+const EMAIL_LIMIT_MS = 15_000;
 
 /**
  * `unreachable` is ours: nobody answers, it takes too long, or something else answers, such as the proxy while
@@ -31,9 +38,14 @@ export type Fetch = (path: string, options: RequestInit) => Promise<Response>;
 /** Everything that the browser asks with HTTP. No function here ever fails: it gives a code. */
 export function createRequests(fetch: Fetch = globalThis.fetch) {
   /** With a body it is a POST. */
-  async function request<Value>(schema: z.ZodType<Value>, path: string, body?: object): Promise<Answer<Value>> {
+  async function request<Value>(
+    schema: z.ZodType<Value>,
+    path: string,
+    body?: object,
+    limitMs = TIME_LIMIT_MS,
+  ): Promise<Answer<Value>> {
     const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), TIME_LIMIT_MS);
+    const timer = setTimeout(() => abort.abort(), limitMs);
     try {
       const response = await fetch(path, {
         signal: abort.signal,
@@ -72,6 +84,17 @@ export function createRequests(fetch: Fetch = globalThis.fetch) {
       if (!code) return { ok: false, code: "room_not_found" };
       return request(roomPlaceSchema, `/api/rooms/${code}/join`, person);
     },
+
+    /** Sends an email with a link that signs in whoever opens it. */
+    askForLink: (link: z.input<typeof signInByEmailSchema>) =>
+      request(linkSentSchema, "/api/auth/sign-in/magic-link", link, EMAIL_LIMIT_MS),
+
+    /** Gives the address of Google or GitHub, where the browser has to go. */
+    signInWith: (way: z.input<typeof signInSchema>) => request(signInReplySchema, "/api/auth/sign-in/social", way),
+
+    signOut: () => request(signedOutSchema, "/api/auth/sign-out", {}),
+
+    deleteAccount: () => request(signedOutSchema, "/api/auth/delete-user", {}),
   };
 }
 

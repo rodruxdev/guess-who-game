@@ -10,14 +10,11 @@ The board is a 3D scene drawn for this game. It works on desktop and phones, in 
 - The same against the **simple rival**, without a limit. It follows a script and isn't an AI, so it only understands questions about looks, home, abilities and similar facts. If the AI stops in the middle of a game, the simple rival can go on.
 - A game with a **friend**, in a room with a code or a link. Nobody writes: one of you chooses a question from a list, and the other one answers "Yes", "No" or "I don't know". Each one reads it in their language. Each step can have a limit of 1, 2 or 5 minutes. If you talk on a call, you can play without the questions and without turns. If your friend goes away, you can wait or claim the win, and after the end you can play again.
 - A friend has a nickname from a list of animals.
+- **An account**, if the server has [a way to sign in](#let-people-sign-in): with a link by email, Google or GitHub, and never with a password. It gives 3 games against the AI each day, and keeps the wins, losses and draws. What a guest was playing comes along. We don't save the email.
 - The server runs the game, so nobody can find the rival's character in the browser. An unfinished game waits there for 24 hours, and a lost connection comes back by itself.
 - Without WebGL, a flat board replaces the 3D scene. Without pictures, the cards show names.
 
-## Coming soon
-
-- Signing in. Its button only explains that it is not ready.
-
-The server can already do it, but the web app has no screens for it yet. [`docs/frontend-integration.md`](docs/frontend-integration.md) has the steps that are missing. See also the [brief](docs/release-1-brief.md) and the [backend design](docs/backend-design.md).
+The [brief](docs/release-1-brief.md) says what the first release has, and the [backend design](docs/backend-design.md) has the decisions about the server.
 
 ## Run it
 
@@ -81,7 +78,7 @@ Without these variables, everyone plays as a guest. Each way to sign in needs it
 
 | Variable | What it is |
 |---|---|
-| `PUBLIC_URL` | The address that people write in the browser, without a path, such as `https://game.example`. By default, `http://localhost:` and the port. Always open the game with this address: with `127.0.0.1` instead of `localhost`, signing in fails. |
+| `PUBLIC_URL` | The address of the web app in the browser, without a path, such as `https://game.example`. With `docker compose up` it is already `http://localhost:8080`. For `npm run dev`, write `http://localhost:5173`. Always open the game with this address: with `127.0.0.1` instead of `localhost`, signing in fails. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | From Google. The second one is a secret. |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | From GitHub. The second one is a secret. |
 | `EMAIL_URL` | A secret: the email server with its user and password, such as `smtps://user:password@smtp.example`. Write `@` as `%40` inside the user or the password, and other symbols in the same way. |
@@ -92,7 +89,7 @@ Without these variables, everyone plays as a guest. Each way to sign in needs it
 1. Open the [Google Cloud console](https://console.cloud.google.com/) and create a project.
 2. In "Google Auth Platform", write the name of the app and an email for questions. Choose "External" users.
 3. In "Clients", create a client of the type "Web application".
-4. In "Authorized redirect URIs", add the address where Google sends people back: `http://localhost:3000/api/auth/callback/google`. For the server on the internet, `https://game.example/api/auth/callback/google`.
+4. In "Authorized redirect URIs", add the address where Google sends people back. It is the `PUBLIC_URL` and `/api/auth/callback/google`: `http://localhost:8080/api/auth/callback/google` for `docker compose up`, `http://localhost:5173/api/auth/callback/google` for `npm run dev`, and `https://game.example/api/auth/callback/google` on the internet.
 5. Copy the client ID and the client secret.
 6. The app can stay in testing. It only asks for the name and the email, so anybody can sign in, without a list of people, a warning or a review. See "The only exception" in [the help of Google](https://support.google.com/cloud/answer/15549945).
 
@@ -100,14 +97,18 @@ Without these variables, everyone plays as a guest. Each way to sign in needs it
 
 1. In GitHub, open Settings, "Developer settings", "OAuth Apps", and create one.
 2. In "Homepage URL", write the `PUBLIC_URL`.
-3. In "Authorization callback URL", write `http://localhost:3000/api/auth/callback/github`. An app of GitHub has only one of these, so make another app for the server on the internet, with `https://game.example/api/auth/callback/github`.
+3. In "Authorization callback URL", write the same address as for Google, but with `github` at the end: `http://localhost:8080/api/auth/callback/github` for `docker compose up`. An app of GitHub has only one of these, so make another app for each of the others.
 4. Create a client secret, and copy it with the client ID.
 
 **Links by email**
 
 These are the steps for [Resend](https://resend.com). Its free plan sends 100 emails a day. Any other service with SMTP also works.
 
-**To try it on your computer,** you only need steps 3 and 4, with `EMAIL_FROM=Whox that? <onboarding@resend.dev>`. Without a domain of yours, Resend [only sends to the email of your own account](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain).
+**To try it on your computer,** you don't need a domain. But then Resend [only sends to the email of your own account](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain).
+
+1. Do steps 3 and 4 of the next list, and write `EMAIL_URL` in the file `.env` at the root. Also write `EMAIL_FROM=Whox that? <onboarding@resend.dev>`. Then run `docker compose up --build`.
+2. Open <http://localhost:8080>, start a game and leave it. Choose "Sign in", and write the email of your account of Resend.
+3. Open the link of the email in the same browser. You are signed in, and "Continue game" is there. If the email isn't there, look in the spam.
 
 **For everybody,** you need a domain:
 
@@ -177,7 +178,7 @@ Enter without a text shows what the game waits for, and how long is left.
 | `npm run grafana` | Sends the charts and the alerts to [Grafana Cloud](#in-grafana-cloud) |
 | `npm run deploy` | Publishes `apps/web/dist` to GitHub Pages; build first. **Don't use it now:** there is no server there, so nobody could start a game. |
 
-The browser tests in `apps/web/e2e` play on the real 3D board with the built server, against the simple rival and between two friends, and check accessibility. They use their own ports and remove their Redis at the end. Before the first run, install their browser. The variable keeps the browsers that other projects use:
+The browser tests in `apps/web/e2e` play on the real 3D board with the built server, against the simple rival and between two friends, sign in with a link from a small email server of their own, and check accessibility. They use their own ports and remove their Redis at the end. Before the first run, install their browser. The variable keeps the browsers that other projects use:
 
 ```sh
 PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright install --only-shell chromium

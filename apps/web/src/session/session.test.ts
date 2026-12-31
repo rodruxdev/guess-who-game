@@ -323,6 +323,71 @@ describe("a friend room", () => {
   });
 });
 
+describe("an account", () => {
+  const BACK = "/play/?from=sign-in";
+
+  it.each<[string, (session: ReturnType<typeof newSession>) => Promise<unknown>, unknown, object]>([
+    [
+      "a link by email",
+      ({ askForLink }) => askForLink("ana@example.com", "pt", BACK),
+      ["/api/auth/sign-in/magic-link", { email: "ana@example.com", callbackURL: BACK, metadata: { language: "pt" } }],
+      { status: true },
+    ],
+    [
+      "the address of GitHub",
+      ({ signInWith }) => signInWith("github", BACK),
+      ["/api/auth/sign-in/social", { provider: "github", callbackURL: BACK }],
+      { url: "https://github.com/login", redirect: true },
+    ],
+  ])("starts with %s, and the person is still who they were", async (_, ask, request, value) => {
+    const session = await atHome(GAME);
+    const { me } = session.getSnapshot();
+    const answered = ask(session);
+    expect(asked()).toEqual(["/api/me", request]);
+    await answer(value);
+    expect(await answered).toEqual({ ok: true, value });
+    expect(asked()).toHaveLength(2);
+    expect(session.getSnapshot().me).toBe(me);
+  });
+
+  it.each([
+    ["signOut", "/api/auth/sign-out"],
+    ["deleteAccount", "/api/auth/delete-user"],
+  ] as const)("ends with %s: the connection of the account closes, and the person is asked again", async (name, path) => {
+    const session = await playing();
+    const ended = session[name]();
+    expect(asked().at(-1)).toEqual([path, {}]);
+    expect(session.getSnapshot().connection).toBe("connected");
+    await answer({ success: true });
+    expect(await ended).toMatchObject({ ok: true });
+    expect(socket.active).toBe(false);
+    expect(session.getSnapshot()).toMatchObject({ place: null, game: null, me: null });
+    expect(asked().at(-1)).toBe("/api/me");
+    await answer(guest(NEXT));
+    session.resume();
+    expect(socket.attempts).toBe(2);
+    socket.open();
+    expect(sent().at(-1)).toEqual(["watch", NEXT]);
+  });
+
+  it.each(["signOut", "deleteAccount"] as const)("is still there if %s fails", async (name) => {
+    const session = await playing();
+    const ended = session[name]();
+    await answer(REFUSED("server_error"), 500);
+    expect(await ended).toEqual({ ok: false, code: "server_error" });
+    expect(session.getSnapshot()).toMatchObject({ place: GAME, connection: "connected" });
+    expect(asked()).toHaveLength(2);
+    expect(reports).toEqual([]);
+  });
+
+  it("reports what the server refuses, such as with a wrong PUBLIC_URL, without the email", async () => {
+    const session = await atHome();
+    void session.askForLink("ana@example.com", "en", BACK);
+    await answer(REFUSED("invalid_request"), 400);
+    expect(reports).toEqual([{ code: "invalid_request" }]);
+  });
+});
+
 describe("the snapshot", () => {
   it("is the same object until something changes", async () => {
     const { subscribe, getSnapshot } = await playing();

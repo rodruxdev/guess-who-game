@@ -4,12 +4,14 @@ interface Props extends ComponentProps<"input"> {
   label: string;
   /** What is wrong with it. */
   error: string | null;
+  /** The id of something else that a screen reader reads with it. */
+  describedBy?: string;
   /** Next to it, such as its button. */
   children?: ReactNode;
 }
 
 /** A line of text to write, with its name over it and its error under it. */
-export function Field({ label, error, children, className = "", ...props }: Props) {
+export function Field({ label, error, describedBy, children, className = "", ...props }: Props) {
   const id = useId();
   const errorId = useId();
   return (
@@ -23,7 +25,7 @@ export function Field({ label, error, children, className = "", ...props }: Prop
           autoComplete="off"
           spellCheck={false}
           aria-invalid={error !== null}
-          aria-describedby={error === null ? undefined : errorId}
+          aria-describedby={error === null ? describedBy : errorId}
           {...props}
           className={`min-h-12 w-full min-w-0 rounded-md border-2 border-edge bg-white px-3.5 placeholder:text-hint aria-invalid:border-error ${className}`}
         />

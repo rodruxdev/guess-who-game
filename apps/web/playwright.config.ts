@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig, devices } from "@playwright/test";
+import { EMAIL_PORT } from "./e2e/email";
 
 const ADDRESS = "http://localhost:4317/guess-who-game/";
 /** From scripts/with-stores.js, with the `DATABASE_URL`. */
@@ -34,6 +35,10 @@ export default defineConfig({
       env: {
         PORT: SERVER_PORT,
         REDIS_URL: `redis://127.0.0.1:${REDIS_PORT}`,
+        // The address of the browser, where the links of the emails go.
+        PUBLIC_URL: new URL(ADDRESS).origin,
+        EMAIL_URL: `smtp://127.0.0.1:${EMAIL_PORT}`,
+        EMAIL_FROM: "The game <game@example.com>",
         OPENAI_API_KEY: "",
         OTEL_EXPORTER_OTLP_ENDPOINT: "",
       },

@@ -54,6 +54,31 @@ describe("each request", () => {
     expect(await createRequests(fetch).joinRoom(code, {})).toEqual({ ok: false, code: "room_not_found" });
     expect(fetch).not.toHaveBeenCalled();
   });
+
+  it("sends a link to an email, and tells nobody else the email", async () => {
+    const fetch = answering({ status: true });
+    const link = { email: "ana@example.com", callbackURL: "/play/?from=sign-in", metadata: { language: "es" } } as const;
+    expect(await createRequests(fetch).askForLink(link)).toEqual({ ok: true, value: { status: true } });
+    expect(sentWith(fetch)).toEqual(post("/api/auth/sign-in/magic-link", link));
+  });
+
+  it("asks where Google is", async () => {
+    const reply = { url: "https://accounts.google.com/x", redirect: true };
+    const fetch = answering(reply);
+    const way = { provider: "google", callbackURL: "/play/?from=sign-in" } as const;
+    expect(await createRequests(fetch).signInWith(way)).toEqual({ ok: true, value: reply });
+    expect(sentWith(fetch)).toEqual(post("/api/auth/sign-in/social", way));
+  });
+
+  it.each([
+    ["signOut", "sign-out", { success: true }],
+    ["deleteAccount", "delete-user", { success: true, message: "User deleted" }],
+  ] as const)("asks for %s", async (name, path, reply) => {
+    const fetch = answering(reply);
+    expect(await createRequests(fetch)[name]()).toEqual({ ok: true, value: reply });
+    expect(sentWith(fetch)).toEqual(post(`/api/auth/${path}`, {}));
+    expect(await createRequests(answering({ success: false }))[name]()).toEqual(UNREACHABLE);
+  });
 });
 
 describe("a request that fails", () => {
@@ -91,6 +116,16 @@ describe("a slow server", () => {
     const done = vi.fn();
     void createRequests(fetch).getMe().then(done);
     await vi.advanceTimersByTimeAsync(9_999);
+    expect(done).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(done).toHaveBeenCalledExactlyOnceWith(UNREACHABLE);
+  });
+
+  it("has more time to send an email, because the server also waits 10 seconds for the email server", async () => {
+    const done = vi.fn();
+    const link = { email: "ana@example.com", metadata: { language: "en" } } as const;
+    void createRequests((_, { signal }) => stopped(signal)).askForLink(link).then(done);
+    await vi.advanceTimersByTimeAsync(14_999);
     expect(done).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(done).toHaveBeenCalledExactlyOnceWith(UNREACHABLE);
