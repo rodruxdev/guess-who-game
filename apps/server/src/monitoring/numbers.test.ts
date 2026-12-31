@@ -5,6 +5,7 @@ import type { AiCall } from "../ai";
 import type { FinishedGame, Report } from "../records";
 import { newMonitor } from "./testing";
 
+const MINUTE = 60_000;
 const LANGUAGE = { language: "en" } as const;
 const GAME: FinishedGame = {
   ...LANGUAGE,
@@ -91,6 +92,29 @@ describe("the numbers", () => {
       expect(valueOf("whox.redis.memory_used")).toBe(sent);
       expect(valueOf("whox.connections")).toBe(7);
     }
+  });
+
+  it("ask Redis every 5 minutes, and send the same meanwhile, but ask again soon after a failure", async () => {
+    vi.useFakeTimers();
+    const { monitor, valueOf } = newMonitor();
+    const outbox = vi.fn(() => Promise.resolve(3)).mockRejectedValueOnce(new Error("no Redis"));
+    monitor.observe({ connections: () => 7, outbox });
+
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(valueOf("whox.outbox.entries")).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    outbox.mockResolvedValue(4);
+    for (let minutes = 0; minutes < 4; minutes++) {
+      expect(valueOf("whox.outbox.entries")).toBe(3);
+      await vi.advanceTimersByTimeAsync(MINUTE);
+    }
+    expect(outbox).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(MINUTE);
+
+    expect(outbox).toHaveBeenCalledTimes(3);
+    expect(valueOf("whox.outbox.entries")).toBe(4);
+    vi.useRealTimers();
+    await monitor.stop();
   });
 
   it("don't wait for a reading that never ends", async () => {

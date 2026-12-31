@@ -25,7 +25,7 @@ function newServer() {
 const servers = [newServer(), newServer()] as const;
 const [one, two] = servers;
 
-beforeAll(() => until(() => Promise.all(servers.map(({ redis }) => redis.ping()))));
+beforeAll(() => until(() => Promise.all(servers.map(({ redis }) => redis.works()))));
 afterAll(() => Promise.all(servers.map(({ redis }) => redis.close())));
 
 it("keeps every action when two servers change the same version", async () => {
@@ -64,10 +64,15 @@ it("gives each work to one server, in order of time, until its lease ends", asyn
 
   const taken = await Promise.all(servers.map(({ store }) => store.takeWork(30, 40)));
 
-  expect(taken.filter((list) => list.length > 0)).toEqual([[first, second]]);
-  expect(await one.store.takeWork(39, 50)).toEqual([third]);
+  // Both servers know when to look again.
+  const byLength = taken.toSorted((a, b) => a.work.length - b.work.length);
+  expect(byLength).toEqual([{ work: [], nextDue: 31 }, { work: [first, second], nextDue: 31 }]);
+  expect(await one.store.takeWork(39, 50)).toEqual({ work: [third], nextDue: 40 });
   // Both leases end at the same moment, so there is no order between them.
-  expect(new Set(await two.store.takeWork(40, 50))).toEqual(new Set([first, second]));
+  const again = await two.store.takeWork(40, 45);
+  expect(new Set(again.work)).toEqual(new Set([first, second]));
+  // Its own lease ends before the one of the third.
+  expect(again.nextDue).toBe(45);
   await Promise.all([first, second, third].map((work) => one.store.moveWork(work!, Date.now() + HOUR)));
 });
 
@@ -76,11 +81,46 @@ it("forgets the work of a game that is gone, and doesn't create work by moving i
   await redisCli("DEL", `game:${gone.id}`);
   await one.store.moveWork(gone, 10);
 
-  expect(await one.store.takeWork(30, 40)).toEqual([]);
+  expect((await one.store.takeWork(30, 40)).work).toEqual([]);
 
   expect(await redisCli("ZSCORE", "work:game", `end:${gone.id}`)).toBe("");
   await one.store.moveWork(gone, 10);
-  expect(await one.store.takeWork(30, 40)).toEqual([]);
+  expect(await redisCli("ZSCORE", "work:game", `end:${gone.id}`)).toBe("");
+});
+
+it("takes 100 at most, and the rest is due at once", async () => {
+  const each = (command: string) => redisCli("EVAL", `for i = 1, 101 do ${command} end`, "0");
+  await each("redis.call('SET', 'game:many' .. i, '', 'EX', 60) redis.call('ZADD', 'work:game', i, 'end:many' .. i)");
+
+  const [most, rest] = [await one.store.takeWork(200, 300), await two.store.takeWork(200, 300)];
+
+  expect([most.work.length, most.nextDue]).toEqual([100, 101]);
+  expect(rest).toEqual({ work: [{ type: "end", id: "many101" }], nextDue: 300 });
+  await each("redis.call('ZREM', 'work:game', 'end:many' .. i)");
+});
+
+it("tells every server only the work that is due before all the rest, and 0 when it hears again", async () => {
+  const [first, second] = [1, 2].map(() => randomUUID());
+  const works = await Promise.all(
+    [first!, second!].map(async (ana) => ({ type: "end", id: await one.games.start(ana, { language: "en" }) }) as const),
+  );
+  const redis = createRedis(REDIS_URL);
+  const heard: number[] = [];
+  redis.gameStore(log).onSoonerWork((due) => heard.push(due));
+  redis.connect(log);
+  await until(() => expect(heard).toEqual([0]));
+
+  await one.store.moveWork(works[0]!, 20);
+  await one.store.moveWork(works[1]!, 30);
+  const game = (await two.store.load(works[1]!.id))!;
+  const plan = { deleteAt: Date.now() + HOUR, work: { end: 10 } };
+  expect(await two.store.save({ ...game, version: game.version + 1 }, plan)).toBe(true);
+
+  await until(() => expect(heard).toEqual([0, 20, 10]));
+  await redisCli("CLIENT", "KILL", "TYPE", "pubsub");
+  await until(() => expect(heard).toEqual([0, 20, 10, 0]));
+  await Promise.all(works.map((work) => one.store.moveWork(work, Date.now() + HOUR)));
+  await redis.close();
 });
 
 it("saves a new game only if its person is still where they were", async () => {
@@ -145,7 +185,7 @@ it("knows how much memory of Redis is used, only if it has a maximum and tells i
   await redisCli(...user, "on", ">SECRET", "~*", "&*", "+@all", "-info");
   const redis = createRedis(REDIS_URL.replace("//", "//silent:SECRET@"));
   redis.connect(log);
-  await until(() => redis.ping());
+  await until(() => redis.works());
   try {
     const used = (await one.redis.memoryUsed())!;
     expect(used).toBeGreaterThan(0.01);
@@ -260,7 +300,7 @@ it("knows nothing of the money without Redis, and what it couldn't settle stays 
   const cable = await redisCable();
   const redis = createRedis(cable.url);
   redis.connect(log);
-  await until(() => redis.ping());
+  await until(() => redis.works());
   const budget = redis.budget(() => Date.UTC(2001, 0, 3));
   const { reserve } = await budget.reserve(30, 100);
 
@@ -484,7 +524,7 @@ it("knows which servers are running, and one that loses its key gets it again wh
   const cable = await redisCable();
   const redis = createRedis(cable.url);
   redis.connect(log);
-  await until(() => redis.ping());
+  await until(() => redis.works());
   const running = [one.redis.serverId, two.redis.serverId, redis.serverId];
   const key = `server:${redis.serverId}`;
 
@@ -498,7 +538,7 @@ it("knows which servers are running, and one that loses its key gets it again wh
   await cable.join();
 
   await until(async () => expect(await one.redis.aliveAmong([redis.serverId])).toEqual(new Set([redis.serverId])));
-  await until(() => redis.ping());
+  await until(() => redis.works());
   await redis.close();
   cable.cut();
 });

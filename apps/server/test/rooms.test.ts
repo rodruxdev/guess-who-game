@@ -22,7 +22,7 @@ let two: Server;
 beforeAll(async () => {
   redis.connect(log);
   [one, two] = await Promise.all([startedServer(), startedServer()]);
-  await until(() => redis.ping());
+  await until(() => redis.works());
 }, 30_000);
 afterAll(() => redis.close());
 afterAll(endAll);

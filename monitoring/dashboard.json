@@ -469,7 +469,7 @@
       "id": 13,
       "type": "timeseries",
       "title": "Calls each minute",
-      "description": "Each server looks at its pending work every second, so Redis has calls also when nobody plays.",
+      "description": "Without players, Redis has almost none. Each request to /health counts here as one, but it sends nothing to Redis.",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "gridPos": { "x": 0, "y": 35, "w": 8, "h": 8 },
       "interval": "1m",

@@ -80,7 +80,8 @@ describe.concurrent("a game through the server", { timeout: 80_000 }, () => {
     expect(await send(ana.socket, "leave", {})).toEqual({ ok: true });
 
     await until(() => expect(ana.game.view.phase).toBe("ended"));
-    // The servers look at what is missing every 30 seconds.
+    // It looks at what is missing 30 seconds after its start, and then every 5 minutes.
+    await startedServer();
     expect(await finishedGame(gameId, 40_000)).toMatchObject({ winner: "rival", reason: "surrender" });
   });
 

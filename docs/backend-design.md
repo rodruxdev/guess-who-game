@@ -15,7 +15,7 @@ The [brief](release-1-brief.md) says what the game does. The [task document](../
 | Permanent data | SQLite, hosted once online | Free at this size. The server keeps nothing on its own disk, so an update has no outage. |
 | AI | OpenAI, behind the `Rival` interface | Changing the model touches one folder. |
 | Monitoring | Grafana Cloud, free plan | Nothing to host. The server uses OpenTelemetry, so the tool can change. |
-| Hosting | Not chosen | The server is a normal container, so Railway, Fly.io or an own server all work. |
+| Hosting | Not chosen | The server is a normal container, so Railway, Fly.io or an own server all work. [What it needs](../README.md#what-the-server-needs) fits in small plans. |
 
 ## Packages
 

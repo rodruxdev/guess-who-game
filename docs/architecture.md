@@ -473,7 +473,20 @@ All of this is the same for a room, except the rival's turn.
 
 **The rival's turn.** The server that saves your action also starts the rival. What you write waits with the game until the rival says if it is a valid message. You can move cards meanwhile. The rival's reply is applied to the newest version of the game, and only if the game still waits for that reply. If the rival fails, the server asks it again after 1 second and after 3 more. Then it leaves the game as it was, and tries again when you act or watch. The AI [does something else](#games-against-the-ai).
 
-**Pending work** is what a server has to do later, such as the rival's turn or the end of the 24 hours. It is a list in Redis: what to do, in which game and when. Every second, each server takes what is due, and nobody else gets that work for 25 seconds. The rival has 20 seconds at most, so this is enough. If the server dies, another one takes the work afterwards. When two servers do the same work anyway, the check of the version drops the second result. Rooms have a list of their own, with 10 seconds, because nothing there waits for a rival.
+**Pending work** is what a server has to do later, such as the rival's turn or the end of the 24 hours. It is a list in Redis: what to do, in which game and when. A server takes what is due, and nobody else gets that work for 25 seconds. The rival has 20 seconds at most, so this is enough. If the server dies, another one takes the work afterwards. When two servers do the same work anyway, the check of the version drops the second result. Rooms have a list of their own, with 10 seconds, because nothing there waits for a rival.
+
+**When a server looks at the lists.** Some services charge each command of Redis, so the servers don't ask all the time (`games/pendingWork.ts`). The answer to each look also says when some work is due again. Each second, the server compares that time with its own clock, which costs nothing, and it only asks when the time is over. So work starts 1 second late at most. These are the difficult cases:
+
+| What happens | What the servers do |
+|---|---|
+| Some work is planned for sooner than all the rest | The script that plans it announces the time, and every server looks at that moment |
+| That arrives while a server is looking | It keeps the time that is sooner |
+| A server dies with some work | The others look at the same moments, so they know when its 25 seconds end |
+| A server stops | It gives its work back for now, which is also announced |
+| An announcement is lost | A server only misses one if it loses the connection. When it hears again, it looks at once. Usually that takes a moment, but up to 40 seconds if the connection is lost [without being closed](#running-it). |
+| The clocks of two servers aren't equal | Each one looks by its own clock, and the first one takes the work |
+
+And each server looks every 5 minutes anyway, for what nobody has thought of.
 
 **The end of a game.** An unfinished game is a draw: after 24 hours without an action, or when the person starts another game or enters a room. The message `leave` gives up, which is a loss. Somebody who is losing can avoid it by starting another game, and we accept that, because the totals are only for themselves. Redis deletes a game 1 hour after its end, which is enough for a rematch or a last look. If no server ended it, Redis deletes it 10 minutes after those 24 hours.
 
@@ -743,7 +756,7 @@ Two friends play without writing. One chooses a question, and the other one answ
 
 A room has to know who is connected: the friend sees it, and the times above depend on it. For each person it saves the name of one connection, with the id of the server and the id of the socket. A new connection replaces the name. When an old one closes, its name is no longer there and nothing changes. So a page can be loaded again, or opened in another server, in any order.
 
-When a connection closes, its server tells the room at once, also when the server stops. But a server that dies can't tell it. So each server has a key in Redis that lasts 45 seconds, and renews it every 15. While somebody is connected, `settle` also runs every 30 seconds, and closes the connections of the servers without a key. The friend sees it a little more than a minute later at most.
+When a connection closes, its server tells the room at once, also when the server stops. But a server that dies can't tell it. So each server has a key in Redis that lasts 45 seconds, and renews it every 30. While somebody is connected, `settle` also runs every 30 seconds, and closes the connections of the servers without a key. The friend sees it a little more than a minute later at most.
 
 When Redis comes back after a failure, each server tells the rooms again who is connected. If a game or a room was lost with Redis, its people get `closed` with the reason `lost`, and their connection stays for the next game.
 
@@ -792,7 +805,19 @@ Redis never has the address, only a hash of it made with a key. It stays for 10 
 | `limit:ai:trial:<id>` | The AI game of a guest | 30 days after it |
 | `limit:<what>:person:<id>`, `limit:<what>:network:<hash>`, `limit:link:email:<hash>` | How many times they have entered, joined or signed in | 10 minutes after the first one |
 
-The announcements aren't there, because Redis doesn't keep them. There are three kinds: something changed, a room closed, and a person connected.
+The announcements aren't there, because Redis doesn't keep them. There are four kinds: something changed, a room closed, a person connected, and some work is due before the rest.
+
+**Without players, a server is almost silent.** Some free plans count the commands, such as 500,000 a month. These are all the ones of a server that nobody uses:
+
+| What | How often | In 30 days |
+|---|---|---|
+| Renews its key `server:<id>`, which also shows that Redis answers | Every 30 seconds | 86,000 |
+| Checks the connection that listens to the announcements | Every 30 to 35 seconds | 78,000 |
+| Looks at the two lists of [pending work](#a-question-with-two-servers) | Every 5 minutes | 17,000, and as many inside of the scripts |
+| Looks at the outbox | Every 5 minutes | 9,000 |
+| Reads three [numbers for Grafana](#monitoring), only with monitoring | Every 5 minutes | 26,000 |
+
+Together they are about 190,000, or 216,000 with monitoring, and 17,000 more for a service that also counts the commands inside of a script. `test/quiet.test.ts` fails if a server sends more than 250,000. The [README](../README.md#what-the-server-needs) says what a game costs.
 
 ### What lasts
 
@@ -815,14 +840,14 @@ sequenceDiagram
   Server->>SQLite: keep the entry
   SQLite-->>Server: kept
   Server->>Redis: remove it from the outbox
-  loop every 30 seconds, each server
+  loop every 5 minutes, each server
     Server->>Redis: is anything still in the outbox?
     Server->>SQLite: keep it
     Server->>Redis: remove it
   end
 ```
 
-**The outbox** is a list in Redis with the entries that SQLite doesn't have yet. Redis saves the end of a game and its entry together, so neither exists without the other. Two servers can send the same entry, but its id can be in the table only once, so the second time nothing happens.
+**The outbox** is a list in Redis with the entries that SQLite doesn't have yet. Redis saves the end of a game and its entry together, so neither exists without the other. Two servers can send the same entry, but its id can be in the table only once, so the second time nothing happens. A server that couldn't send an entry, or that finds some in the outbox, looks again after 30 seconds. If a server dies before it sends one, another one does it 5 minutes later at most. Nobody waits for it: only the totals of an account are late.
 
 The line of a game is written when it ends. So the calls of the AI that end later aren't in it: the last check of the answers, and a turn that was cut because the person left. The budget of the day does count them.
 
@@ -895,7 +920,7 @@ It answers two questions: does the server work well now, and what happened when 
 
 - **Grafana** is a website that keeps what a server tells about itself, shows it in charts and sends an email when something is wrong. We use its free plan, [Grafana Cloud](https://grafana.com/products/cloud/).
 - **OpenTelemetry** is a common format to send it. Many other tools understand it too, so nothing in the code depends on Grafana.
-- **A number** is a count or a time, such as how many games started. Grafana has one value of each number per minute.
+- **A number** is a count or a time, such as how many games started. Grafana has one value of each number per minute. Redis is asked for its own ones only every 5 minutes, and the same value is sent meanwhile.
 - **A trace** is the story of one request or message: all that the server did to answer it, and how long each step took.
 
 **What is measured.** `numbers.ts` has the complete list, and nothing else can create a number.
@@ -925,7 +950,7 @@ socket act                            4 ms
 └─ redis roomStore.save               2 ms
 ```
 
-Here almost all the time is for Redis. A request, a message and each call to the rival are a trace of their own. What a message leaves running after its answer isn't in its trace. Work that nobody asked for, such as the look at the pending work each second, has numbers and no trace, or it would hide the others. `/health` isn't measured, for the same reason.
+Here almost all the time is for Redis. A request, a message and each call to the rival are a trace of their own. What a message leaves running after its answer isn't in its trace. Work that nobody asked for, such as the looks at the pending work, has numbers and no trace, or it would hide the others. `/health` isn't measured, for the same reason.
 
 **What is never sent.** No messages, nicknames, room codes, ids of people, cookies, addresses, emails, characters or [codes for OpenAI](#ai-rival). Three rules make it so:
 
@@ -958,11 +983,17 @@ To change a number, change `numbers.ts` and the files that use it. A test fails 
 
 **Build.** Vite puts the server and the parts of the core that it uses in `dist`, because Node can't run the source files of the core. `dist/main.js` has the code, and the list of characters is in a file next to it. The npm packages and the migrations stay outside.
 
-**`GET /health`** answers 200 when Redis works. If not, it answers 503 with the name of the part that fails. It waits 1 second at most, also when Redis hangs. The server uses two connections with Redis, because one that listens to announcements can't do anything else, and `/health` checks both. The server can start before Redis, and connects again by itself. It also checks the connections every 5 seconds, because Redis can disappear without closing them.
+**`GET /health`** answers 200 when Redis works. If not, it answers 503 with the name of the part that fails. It sends nothing to Redis, so the hosting can ask as often as it wants. The server uses two connections with Redis, because one that listens to announcements can't do anything else, and `/health` looks at both:
+
+- If one is closed, the server already knows it.
+- If Redis owes an answer to any command, `/health` waits for it, 1 second at most. So while people play, it notices at once that Redis hangs.
+- Without players, each connection asks something every 30 to 35 seconds. Redis can disappear without closing the connection, and then `/health` notices it with the next one.
+
+After 5 seconds without an answer, the server leaves the connection and makes a new one. It leaves a new one that never answers after 40 seconds. The server can also start before Redis, and connects by itself.
 
 **Stopping.** After SIGTERM or Ctrl+C, the server does this in order:
 
-1. It takes no more pending work, stops its rivals and gives their turns back to the list, so another server takes them in a second. At the same time it cuts the sockets, and tells the rooms who went away. The browsers connect again by themselves. This takes 1 second at most.
+1. It takes no more pending work, stops its rivals and gives their turns back to the list. That is announced, so another server takes them in a second. At the same time it cuts the sockets, and tells the rooms who went away. The browsers connect again by themselves. This takes 1 second at most.
 2. It takes no new requests and cuts the connections that haven't sent a complete one. The others have 5 seconds to get their answer.
 3. It waits for the entries that are on their way to SQLite, and closes Redis. Both together take 1 second at most.
 4. It closes SQLite.
@@ -1082,6 +1113,7 @@ The 3D code loads after the first screen. Without WebGL, the same props go to a 
 | `apps/server/test/accounts.test.ts` | With a small email server on the same computer: a guest starts a game, signs in with the link that arrives, and goes on in another browser and another server. A guest who opens the link of somebody else keeps the game. No email is in SQLite, Redis or Grafana. |
 | `apps/server/test/monitoring.test.ts` | Everything that a server sends to Grafana during complete games, and that nothing in it is private. Also a server that can't send it. |
 | `apps/server/test/server.test.ts` | How the process starts and ends, and a Redis that stops, hangs and returns. |
+| `apps/server/test/quiet.test.ts` | A server without players: how many commands it sends to Redis in a minute, and that it notices by itself a Redis that doesn't answer. |
 | `apps/web/e2e` | Five tests in a real browser, with the built web app and server, a real Redis and the 3D board. Three are against the simple rival: a turn with the mouse, a phone with reload and a second tab, and a whole game with the keyboard. In another one, two people play a whole game in a room, one in English and the other in Spanish, and choose again. In the last one, a guest signs in with the link of an email and goes on with the game. They also check accessibility. |
 
 The games, the rooms and the accounts in `apps/server/test` have a last check that is the same for all their tests. Everything that a person received must follow the schemas and, before the end, not have the character of the other side. The logs of every server, also of one that died, must not have a text, a name, a room code, a cookie, an email, the token of a link or the address of a person.

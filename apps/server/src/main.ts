@@ -47,7 +47,7 @@ const app = createApp({
   logTo: monitor.logTo,
   proxies: config.proxies,
   isHttps,
-  parts: { redis: redis.ping },
+  parts: { redis: redis.works },
   openRequest: monitor.request,
 });
 /** Another key from the same secret for each use, so one never tells anything about the others. */

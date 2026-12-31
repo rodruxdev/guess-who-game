@@ -10,13 +10,14 @@ import { createCards } from "./cards";
 import type { Game } from "./game";
 import { createGames, type Games, type GamesOptions } from "./games";
 import type { Log } from "./log";
-import type { GameStore, GameWork, HandOver, Place, Plan, Work } from "./store";
+import type { GameStore, GameWork, HandOver, Place, Plan, Work, WorkStore } from "./store";
 
 /** Keeps values with their work and their people, as text, as Redis does. */
-export class MemorySaved<Value extends { readonly version: number }, Type extends string> {
+export class MemorySaved<Value extends { readonly version: number }, Type extends string> implements WorkStore<Type> {
   private readonly values = new Map<string, { text: string; deleteAt: number }>();
   /** When each work is due, by "type:id". */
   readonly work = new Map<string, number>();
+  private readonly servers: ((due: number) => void)[] = [];
   /** All the entries that were saved. */
   readonly outbox: Entry[] = [];
   /** Runs before each save, for a test that needs something to happen in between. */
@@ -30,12 +31,24 @@ export class MemorySaved<Value extends { readonly version: number }, Type extend
     return saved && saved.deleteAt > Date.now() ? (JSON.parse(saved.text) as Value) : null;
   }
 
+  private nextDue = () => Math.min(...this.work.values());
+
+  tell = (due: number) => this.servers.forEach((tell) => tell(due));
+
+  onSoonerWork = (tell: (due: number) => void) => void this.servers.push(tell);
+
+  protected planWork(name: string, due: number) {
+    const next = this.nextDue();
+    this.work.set(name, due);
+    if (due < next) this.tell(due);
+  }
+
   private write(id: string, value: Value, { deleteAt, work, entries = [] }: Plan<Type>) {
     this.values.set(id, { text: JSON.stringify(value), deleteAt });
     this.outbox.push(...entries);
     for (const [type, due] of Object.entries(work) as [Type, number | null][]) {
       if (due === null) this.work.delete(`${type}:${id}`);
-      else this.work.set(`${type}:${id}`, due);
+      else this.planWork(`${type}:${id}`, due);
     }
   }
 
@@ -76,12 +89,11 @@ export class MemorySaved<Value extends { readonly version: number }, Type extend
   takeWork = (now: number, until: number) => {
     const due = [...this.work].filter(([, at]) => at <= now).map(([name]) => name);
     due.forEach((name) => this.work.set(name, until));
-    return Promise.resolve(
-      due.map((name) => {
-        const [type, id] = name.split(":") as [Type, string];
-        return { type, id };
-      }),
-    );
+    const work = due.map((name) => {
+      const [type, id] = name.split(":") as [Type, string];
+      return { type, id };
+    });
+    return Promise.resolve({ work, nextDue: this.nextDue() });
   };
 }
 
@@ -95,7 +107,7 @@ export class MemoryStore extends MemorySaved<Game, GameWork> implements GameStor
     this.writeHandedOver({ type: "game", id: game.id }, game, plan, handOver);
 
   moveWork = ({ type, id }: Work<GameWork>, due: number) => {
-    if (this.work.has(`${type}:${id}`)) this.work.set(`${type}:${id}`, due);
+    if (this.work.has(`${type}:${id}`)) this.planWork(`${type}:${id}`, due);
     return Promise.resolve();
   };
 }

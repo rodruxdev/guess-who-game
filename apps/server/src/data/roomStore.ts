@@ -4,9 +4,10 @@ import { createSaved } from "./saved";
 
 const peopleOf = ({ people }: Room) => Object.values(people).flatMap((person) => (person ? [person.personId] : []));
 
-export function createRoomStore(redis: Client, log: Log): RoomStore {
+export function createRoomStore(redis: Client, listening: Client, log: Log): RoomStore {
   const { create, save, handOver, moveWorkOf, remove, ...others } = createSaved<Room, "room">({
     redis,
+    listening,
     log,
     type: "room",
     format: ROOM_FORMAT,
