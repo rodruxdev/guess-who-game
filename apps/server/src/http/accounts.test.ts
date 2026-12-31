@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Place } from "../games";
 import { MemoryStore, newGames } from "../games/testing";
 import { createPlayers } from "../players";
-import { newAccounts, PUBLIC_URL } from "../players/testing";
+import { newAccounts, PUBLIC_URL, readable, REAL_EMAIL } from "../players/testing";
 import { MemoryRoomStore, newRooms } from "../rooms/testing";
 import { addAccounts, addGames, createApp, createPlaces } from "./index";
 import { newLimits } from "./testing";
@@ -20,6 +20,8 @@ afterEach(async () => {
 /** A browser that keeps its cookies. */
 class Browser {
   readonly cookies = new Map<string, string>();
+  /** All that has arrived. */
+  readonly received: unknown[] = [];
 
   constructor(
     private readonly app: ReturnType<typeof createApp>,
@@ -30,6 +32,7 @@ class Browser {
     const cookie = [...this.cookies].map(([name, value]) => `${name}=${value}`).join("; ");
     const headers = { host: "game.test", "x-forwarded-for": this.address, cookie, ...(method === "POST" && { origin }) };
     const response = await this.app.inject({ method, url, payload, headers });
+    this.received.push(response.headers, response.body);
     for (const { name, value } of response.cookies) {
       if (value === "") this.cookies.delete(name);
       // The value of the header, before anybody decodes it.
@@ -77,7 +80,7 @@ async function start(options: Parameters<typeof newAccounts>[0] = {}) {
 const codeOf = (response: { json: () => unknown }) => errorBodySchema.parse(response.json()).error.code;
 
 describe("signing in by email", () => {
-  it("brings the game of the guest to every browser of the account, and the logs have nothing private", async () => {
+  it("brings the game of the guest to every browser of the account, and the logs and the messages have nothing private", async () => {
     const { lines, sent, lastLink, newBrowser } = await start();
     const [home, phone] = [newBrowser(), newBrowser()];
     const game = await home.newGame();
@@ -97,7 +100,8 @@ describe("signing in by email", () => {
     const logs = lines.join("");
     expect(logs).toContain('"route":"/api/auth/*"');
     const tokens = sent.map(({ link }) => new URL(link).searchParams.get("token")!);
-    for (const secret of [EMAIL, "token=", asked, ...tokens, ...home.cookies.values(), "203.0.113.1"]) {
+    expect(readable(logs + JSON.stringify([...home.received, ...phone.received]))).not.toMatch(REAL_EMAIL);
+    for (const secret of ["code.invalid", "token=", asked, ...tokens, ...home.cookies.values(), "203.0.113.1"]) {
       expect(logs).not.toContain(secret);
     }
   });
@@ -198,6 +202,7 @@ describe("the requests of the accounts", () => {
   it.each([
     ["a wrong email", "POST", LINK, { email: "SECRET", metadata: { language: "en" } }, 400],
     ["no language", "POST", LINK, { email: EMAIL }, 400],
+    ["another address for the link", "POST", LINK, { email: EMAIL, metadata: { language: "en", to: "SECRET@example.com" } }, 400],
     ["an unknown field", "POST", LINK, { email: EMAIL, metadata: { language: "en" }, name: "SECRET" }, 400],
     ["another site to go back", "POST", LINK, { email: EMAIL, metadata: { language: "en" }, callbackURL: "https://SECRET.test" }, 400],
     ["a way that this server doesn't have", "POST", "/api/auth/sign-in/social", { provider: "google" }, 400],

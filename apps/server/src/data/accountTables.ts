@@ -14,8 +14,9 @@ export const accounts = sqliteTable(
   "accounts",
   {
     id: text("id").primaryKey(),
-    /** As Google or GitHub gives it, so it may not be good to show. Empty for who came with a link by email. */
+    /** The first word of the one in Google or GitHub, so it may not be good to show. Empty for who came with a link by email. */
     name: text("name").notNull(),
+    /** Never the email, only a code made from it. */
     email: text("email").notNull(),
     emailVerified: integer("email_verified", { mode: "boolean" }).notNull(),
     /** Empty. */
@@ -58,8 +59,8 @@ export const providers = sqliteTable(
     providerId: text("provider").notNull(),
     /** Who the person is there. */
     accountId: text("provider_account_id").notNull(),
-    scope: text("scope"),
     /** From here to the password, empty. */
+    scope: text("scope"),
     accessToken: text("access_token"),
     refreshToken: text("refresh_token"),
     idToken: text("id_token"),
@@ -82,7 +83,7 @@ export const verifications = sqliteTable(
     id: text("id").primaryKey(),
     /** For a link, a hash of its token. */
     identifier: text("identifier").notNull(),
-    /** For a link, a JSON with the email. */
+    /** For a link, a JSON with the code of the email. */
     value: text("value").notNull(),
     expiresAt: time("expires_at").notNull(),
     createdAt: time("created_at").notNull(),

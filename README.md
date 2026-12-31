@@ -67,7 +67,7 @@ The server reads these variables, and the ones to [let people sign in](#let-peop
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Where the server sends [how it works](#see-how-the-server-works), such as `http://127.0.0.1:4318` | It sends nothing |
 | `OTEL_EXPORTER_OTLP_HEADERS` | A secret. What that address asks for to let the server in, such as `Authorization=Basic%20abc`. | None |
 | `DATABASE_URL` | Where SQLite is. A file, such as `file:/data/whox-that.db`, or a hosted database, such as `libsql://database.example?authToken=...`. An address with `https:` also works. The token is a secret. | |
-| `REPORTS_KEY` | A secret that encrypts the reports: 32 bytes in base64. `openssl rand -base64 32` makes one. It also signs the cookies of the accounts, so the server doesn't start with the key for development if `PUBLIC_URL` is on the internet. With `NODE_ENV=production`, as in the image of Docker, it doesn't start either without a `PUBLIC_URL`. If you change or lose it, nobody can read the reports that it encrypted, and everybody has to sign in again. | |
+| `REPORTS_KEY` | A secret that encrypts the reports: 32 bytes in base64. `openssl rand -base64 32` makes one. It also signs the cookies of the accounts and makes [the code that replaces each email](docs/architecture.md#signing-in), so the server doesn't start with the key for development if `PUBLIC_URL` is on the internet. With `NODE_ENV=production`, as in the image of Docker, it doesn't start either without a `PUBLIC_URL`. **Keep a copy in a safe place, such as a password manager.** If you change or lose it, nobody can read the reports that it encrypted, and everybody has to sign in again. A link by email then can't find the account of before, and starts a new one without its totals. Google and GitHub still find it. | |
 
 ### Before the AI is online
 
@@ -94,7 +94,7 @@ Without these variables, everyone plays as a guest. Each way to sign in needs it
 3. In "Clients", create a client of the type "Web application".
 4. In "Authorized redirect URIs", add the address where Google sends people back: `http://localhost:3000/api/auth/callback/google`. For the server on the internet, `https://game.example/api/auth/callback/google`.
 5. Copy the client ID and the client secret.
-6. While the app is in testing, only the people that you add in "Audience" can sign in. Publish it there for everybody. It only asks for the name and the email, so Google doesn't have to review it.
+6. The app can stay in testing. It only asks for the name and the email, so anybody can sign in, without a list of people, a warning or a review. See "The only exception" in [the help of Google](https://support.google.com/cloud/answer/15549945).
 
 **GitHub**
 
@@ -105,9 +105,19 @@ Without these variables, everyone plays as a guest. Each way to sign in needs it
 
 **Links by email**
 
-1. Choose a service that sends emails with SMTP, and prove there that your domain is yours. It gives you some lines for the DNS of the domain (SPF and DKIM). Without them, the emails go to spam.
-2. Copy its server, user and password to `EMAIL_URL`. The port is 465 if you don't write one, and the connection is always encrypted.
-3. Turn off the option that counts who opens the links, if it has one. It changes the links, and it could open them before the person.
+These are the steps for [Resend](https://resend.com). Its free plan sends 100 emails a day. Any other service with SMTP also works.
+
+**To try it on your computer,** you only need steps 3 and 4, with `EMAIL_FROM=Whox that? <onboarding@resend.dev>`. Without a domain of yours, Resend [only sends to the email of your own account](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain).
+
+**For everybody,** you need a domain:
+
+1. In "Domains", add your domain. Resend gives you some lines for its DNS, which prove that it is yours. Without them, it sends nothing.
+2. In the configuration of the domain, leave the tracking of opens and clicks off. It changes the links.
+3. In "API keys", create one that can only send emails ("Sending access").
+4. Write `EMAIL_URL=smtps://resend:<the API key>@smtp.resend.com`. The user is always `resend`. The port is 465 if you don't write one, and the connection is always encrypted.
+5. In `EMAIL_FROM`, use an address of that domain.
+
+The game never saves the email of a person, but Resend [keeps what it sends for 30 days](https://resend.com/docs/knowledge-base/account-quotas-and-limits), with the address.
 
 ### Play in a terminal
 

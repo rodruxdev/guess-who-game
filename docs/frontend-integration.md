@@ -30,7 +30,7 @@ Everything about accounts is here, except their lines in [section 2](#2-the-erro
 | `POST /api/auth/delete-user` | None | The same |
 
 - **`callbackURL`** is the path of the game where the browser comes back, such as `/`. If something failed, the address also has `?error=` with a code, such as `INVALID_TOKEN` for an old link or `email_not_verified`. Take it out of the address after you read it.
-- **`GET /api/me`** says who they are. `signIn` has the ways that this server has, so show only those. `totals` is null for a guest, and also if the server can't read them now. `name` can be null in an account, because the link by email gives none.
+- **`GET /api/me`** says who they are. `signIn` has the ways that this server has, so show only those. `totals` is null for a guest, and also if the server can't read them now. `name` is only the first word of the one in Google or GitHub. It can be null in an account, because the link by email gives none.
 - **`aiGamesLeft`** is 1 for a guest, once, and 3 each day for an account. It is 0 for everybody if the server has no AI or has spent the money of the day. A new guest can also have 0, because all the guests of a network share 5 each day.
 - **After signing in or out, connect the socket again** and ask for `GET /api/me`. A connection keeps the person that it had at the start.
 - **What a guest was doing comes with them**, unless the account already had an unfinished game or a room. Then the account keeps its own. With a link by email, it only comes in the browser that asked for the link. If it doesn't come, it is there again after signing out. So look at `returnTo` again.
@@ -42,7 +42,7 @@ Everything about accounts is here, except their lines in [section 2](#2-the-erro
 | Sign in, from the home screen | A dialog with the ways of `signIn`. Without any, there is no button for it. | "Go on with Google", "Go on with GitHub", and a field for the email with "Send me a link" |
 | The link was sent | "Look at your email. The link works for 10 minutes, and only once." If it is too late: "This link doesn't work any more. Ask for another one." | "Close" |
 | Signed in | The name, or "Your account" without one, the games against the AI that are left today, and the wins, losses and draws against each kind of rival. | "Sign out" |
-| Delete the account | A dialog: "This deletes your name, your email and your totals. You can't undo it." | "Keep it", "Delete my account" |
+| Delete the account | A dialog: "This deletes your account, with your name and your totals. You can't undo it." | "Keep it", "Delete my account" |
 
 A friend never sees the name of the account: only the nickname, or "Guest".
 

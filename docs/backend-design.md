@@ -44,7 +44,7 @@ Redis only has [what is happening now](architecture.md#what-redis-has), and that
 
 ### SQLite: only what must last
 
-Finished games, reports, [accounts](architecture.md#what-an-account-keeps) and their totals [are built](architecture.md#what-lasts).
+Finished games, reports, [accounts](architecture.md#what-an-account-keeps) and their totals [are built](architecture.md#what-lasts). An account has as little as possible about the person: a code in the place of the email, the first word of their name, and their id in Google or GitHub.
 
 ## Signing in
 

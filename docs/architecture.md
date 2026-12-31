@@ -427,7 +427,7 @@ sequenceDiagram
 
   Note over Ana: a guest, in the middle of a game
   Ana->>Server: POST /api/auth/sign-in/magic-link (her email)
-  Server->>SQLite: a hash of a new token, for 10 minutes
+  Server->>SQLite: a hash of a new token and a code of her email, for 10 minutes
   Server->>Email: a link with the token
   Server-->>Ana: the cookie asked, for 10 minutes
   Email-->>Ana: the email
@@ -447,6 +447,8 @@ sequenceDiagram
 
 **One account for each email.** The three ways give the same account if the email is the same. This is safe because Google or GitHub must have verified the email. If not, the person gets the error `email_not_verified`.
 
+**The email is never saved.** The person writes it each time, so the server never needs to read it. In its place there is a code (`players/emailCode.ts`), such as `ee715d…@code.invalid`. It is a hash of the email in lower case, made with a key that comes from `REPORTS_KEY`. The same email always gives the same code, so the three ways find the same account. Without the key, nobody can find the email from the code. The real address only goes to the email server.
+
 **When something fails** at the end of any of the three, the browser goes back to the game with a code in the address, such as `?error=INVALID_TOKEN`.
 
 **The cookie saves work.** A second cookie, signed by the server, says for 5 minutes who the person is. So most requests don't ask SQLite. The other side is that a session that ends in one browser can still work in another one for those 5 minutes.
@@ -461,7 +463,7 @@ The request that creates the session also has the guest cookie. So the server kn
 
 **Only the browser that asked can bring its game.** If not, somebody could send a friend a link to their own account. The friend opens it in the middle of a game, the game goes to that account, and its owner sees the character.
 
-- With a link, the cookie `asked` proves it. It has a signature of the last email that this browser asked a link for, made with the secret of the accounts. The server compares it with the email of the account in SQLite, and deletes it once it has been used.
+- With a link, the cookie `asked` proves it. It has a signature of the code of the last email that this browser asked a link for, made with the secret of the accounts. The server compares it with the code of the account in SQLite, and deletes it once it has been used.
 - Google and GitHub need nothing more, because the code only works in the browser that started.
 - Without that proof, the person is signed in, but their game or room stays with the guest. After signing out, they go on with it.
 
@@ -729,7 +731,7 @@ The line of a game is written when it ends. So the calls of the AI that end late
 
 **When SQLite fails**, the games go on, and a server can also start without it. The entries wait in the outbox, and any server sends them later. The log says it once, until it works again. `/health` doesn't look at SQLite, because a new server wouldn't fix it. But Redis keeps the outbox in memory, so what is waiting is lost if Redis is lost.
 
-**Encryption.** `REPORTS_KEY` encrypts a report before it leaves the game, with AES-256-GCM. This also notices any change: a text can't be read if somebody changed it or moved it to another report. The key is never in the database, so a stolen database shows no text. We can read the reports with `npm run reports`, which is in `apps/server/reports`. If the key changes, the former reports can't be read any more, and everybody has to sign in again. Every hour, a server deletes the ones that are older than 30 days.
+**Encryption.** `REPORTS_KEY` encrypts a report before it leaves the game, with AES-256-GCM. This also notices any change: a text can't be read if somebody changed it or moved it to another report. The key is never in the database, so a stolen database shows no text. We can read the reports with `npm run reports`, which is in `apps/server/reports`. If the key changes, the former reports can't be read any more, and everybody has to sign in again. A link by email then starts a new account, because [the codes of the emails](#signing-in) are others. Google and GitHub still find the account of before, by the id of the person there. Every hour, a server deletes the ones that are older than 30 days.
 
 **Tables.** `data/tables.ts` and `data/accountTables.ts` describe them with Drizzle, a library that writes the SQL and knows the type of each column. After a change there, `npm run tables` compares it with the last version and writes a file with the difference in `apps/server/migrations`. Each of these files is a **migration**, and Git keeps them. Before its first query, a server applies the ones that the database doesn't have. If two servers do it at once, only one succeeds, and the other one sees it done when it tries again.
 
@@ -739,13 +741,13 @@ The line of a game is written when it ends. So the calls of the AI that end late
 
 | Table | What it has | Kept |
 |---|---|---|
-| `accounts` | The email, the name that Google or GitHub gave, and the language of the browser that created it | Until the person deletes the account |
-| `providers` | Which user of Google or GitHub it is | With the account |
+| `accounts` | A [code of the email](#signing-in), the first word of the name in Google or GitHub, and the language of the browser that created it | Until the person deletes the account |
+| `providers` | The id of the person in Google or GitHub | With the account |
 | `sessions` | The token of each browser, and when it ends | Until it ends or the person signs out, 30 days at most |
-| `verifications` | The links that nobody has opened yet, with their email, and the trips to Google or GitHub | 10 minutes, and until the next cleaning |
+| `verifications` | The links that nobody has opened yet, with the code of their email, and the trips to Google or GitHub | 10 minutes, and until the next cleaning |
 | `totals` | Wins, losses and draws | With the account |
 
-Better Auth decides the columns of the first four tables. We leave some of them empty on purpose: the picture, the address and the browser of each session, and the tokens of Google and GitHub.
+Better Auth decides the columns of the first four tables. We leave some of them empty on purpose: the picture, the address and the browser of each session, and the tokens and the permissions of Google and GitHub. The email and the rest of the name aren't in any table.
 
 `POST /api/auth/delete-user` deletes all of it at once. The lines of the finished games stay, because they have nobody's name. The totals go first, so if something fails, the person can try again. Every hour, a server also deletes the sessions and the links whose time is over, and any totals without an account.
 
@@ -970,13 +972,13 @@ The 3D code loads after the first screen. Without WebGL, the same props go to a 
 | `apps/web/src/session` | The requests, the connection and the snapshot, without a network: the test is the server. They run in Node. |
 | `apps/web/src` | The texts and the calculations of the board, in a simulated browser. |
 | `apps/web/src/app/*.test.tsx` | The screens and dialogs, with the flat board. The test gives the messages of the server, and checks what each button sends. |
-| `apps/server/src` | How the server runs a game and a room, with a store in memory and a clock that the test moves. Also the routes, the sockets, the cookies, the accounts with fake emails and a fake GitHub, the logs, the records, the monitoring and stopping. Without Redis, but with a real SQLite in a temporary folder. |
+| `apps/server/src` | How the server runs a game and a room, with a store in memory and a clock that the test moves. Also the routes, the sockets, the cookies, the accounts with fake emails and a fake Google and GitHub, the logs, the records, the monitoring and stopping. Without Redis, but with a real SQLite in a temporary folder. |
 | `apps/server/reports` | What `npm run reports` shows. |
 | `apps/server/test/store.test.ts` | What is saved in a real Redis, two servers that change the same game or room, and the limits and the budget of the AI that they share. |
 | `apps/server/test/games.test.ts` | Complete games against built servers as real processes, with real sockets. Servers stop or die in the rival's turn, connections drop, and Redis goes away. The games that end are in SQLite, also when one server can't open it. |
 | `apps/server/test/ai.test.ts` | Games against the AI, with a small fake OpenAI on the same computer: it fails three times and the simple rival goes on until the end, that game doesn't count, there is no budget, a guest has no more games, and an answer is reported. Also that only OpenAI sees its key and the codes of the people, and that it never receives an email. |
 | `apps/server/test/rooms.test.ts` | Two friends in two of those servers: a complete game, call mode, refusals, lost connections, rematches and what time does. The test doesn't wait for minutes. It moves the times of the saved room back, and the servers do the rest. |
-| `apps/server/test/accounts.test.ts` | With a small email server on the same computer: a guest starts a game, signs in with the link that arrives, and goes on in another browser and another server. A guest who opens the link of somebody else keeps the game. |
+| `apps/server/test/accounts.test.ts` | With a small email server on the same computer: a guest starts a game, signs in with the link that arrives, and goes on in another browser and another server. A guest who opens the link of somebody else keeps the game. No email is in SQLite, Redis or Grafana. |
 | `apps/server/test/monitoring.test.ts` | Everything that a server sends to Grafana during complete games, and that nothing in it is private. Also a server that can't send it. |
 | `apps/server/test/server.test.ts` | How the process starts and ends, and a Redis that stops, hangs and returns. |
 | `apps/web/e2e` | Four tests in a real browser, with the built web app and server, a real Redis and the 3D board. Three are against the simple rival: a turn with the mouse, a phone with reload and a second tab, and a whole game with the keyboard. In the other one, two people play a whole game in a room, one in English and the other in Spanish, and choose again. They also check accessibility. |

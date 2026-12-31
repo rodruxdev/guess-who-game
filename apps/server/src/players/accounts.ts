@@ -2,10 +2,12 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import type { SIGN_IN_WAYS } from "@whox-that/core/protocol";
 import { type Language, LANGUAGES } from "@whox-that/core/shared";
 import type { DBAdapterInstance, GenericEndpointContext } from "better-auth";
+import { createAuthMiddleware } from "better-auth/api";
 import { betterAuth } from "better-auth/minimal";
 import { magicLink } from "better-auth/plugins/magic-link";
 import { personOfAccount } from "../records";
 import type { SendLink } from "./email";
+import { createEmailCode } from "./emailCode";
 import { guestIn } from "./guests";
 import type { Visitor } from "./players";
 
@@ -29,6 +31,8 @@ export interface AccountsOptions {
   readonly publicUrl: string;
   /** Signs the cookies. */
   readonly secret: string;
+  /** Makes the codes that we save in the place of the emails. With another key, a link starts a new account. */
+  readonly emailKey: Buffer;
   /** Each way to sign in is null if this server doesn't have it. */
   readonly google: App | null;
   readonly github: App | null;
@@ -55,6 +59,12 @@ function languageIn(header: string | null | undefined): Language {
   return wanted.flatMap((start) => LANGUAGES.filter((language) => language === start))[0] ?? "en";
 }
 
+/** The first word of a name. Somebody could have written their email there. */
+function firstNameIn(name: string | null | undefined): string {
+  const [first = ""] = (name ?? "").trim().split(/\s+/, 1);
+  return first.includes("@") ? "" : first;
+}
+
 /** The error that says what happened, such as the one of SQLite. Better Auth and Drizzle put it inside their own. */
 function causeOf(error: unknown): unknown {
   if (!(error instanceof Error) || "code" in error || !(error.cause instanceof Error)) return error;
@@ -68,12 +78,21 @@ const withCause = <Result>(work: Promise<Result>): Promise<Result> =>
 
 /** The accounts and their sessions, with Better Auth. No other file knows it. */
 export function createAccounts(options: AccountsOptions) {
-  const { database, publicUrl, secret, google, github, sendLink, handOver, forgetTotals, log } = options;
+  const { database, publicUrl, secret, emailKey, google, github, sendLink, handOver, forgetTotals, log } = options;
+  const codeOf = createEmailCode(emailKey);
   const askedOptions = { path: "/api/auth", httpOnly: true, secure: publicUrl.startsWith("https:"), sameSite: "lax" } as const;
 
-  /** The value of `ASKED` for an email. Better Auth signs its cookies with the same secret, but never this text. */
-  const signatureOf = (email: string) =>
-    createHmac("sha256", secret).update(`${ASKED}:${email.toLowerCase()}`).digest("base64url");
+  /** The value of `ASKED` for the code of an email. Better Auth signs its cookies with the same secret, but never this text. */
+  const signatureOf = (code: string) => createHmac("sha256", secret).update(`${ASKED}:${code}`).digest("base64url");
+
+  /** What Better Auth takes from a profile of Google or GitHub. Without an email, the person can't sign in. */
+  const mapProfileToUser = ({ email, name }: { email?: string | null; name?: string | null }) => ({
+    email: email && codeOf(email),
+    name: firstNameIn(name),
+  });
+
+  /** Better Auth takes the code for the email, and saves it. The real one goes in `to`, only for `sendMagicLink`. */
+  const withCode = ({ email }: { email: string }) => ({ email: codeOf(email), metadata: { to: email } });
 
   /**
    * Whether the browser that has just signed in is the one that wanted to. If not, somebody else could have sent
@@ -97,15 +116,24 @@ export function createAccounts(options: AccountsOptions) {
     basePath: "/api/auth",
     secret,
     trustedOrigins: [publicUrl],
-    socialProviders: { ...(google && { google }), ...(github && { github }) },
+    socialProviders: {
+      ...(google && { google: { ...google, mapProfileToUser } }),
+      ...(github && { github: { ...github, mapProfileToUser } }),
+    },
+    hooks: {
+      // The rest of the body stays.
+      before: createAuthMiddleware(({ path, body }) =>
+        Promise.resolve(path === "/sign-in/magic-link" ? { context: { body: withCode(body as { email: string }) } } : undefined),
+      ),
+    },
     plugins: sendLink
       ? [
           magicLink({
             expiresIn: LINK_SECONDS,
             storeToken: "hashed",
-            async sendMagicLink({ email, url, metadata }, context) {
-              await sendLink(email, url, languageIn(String(metadata?.language)));
-              context?.setCookie(ASKED, signatureOf(email), { ...askedOptions, maxAge: LINK_SECONDS });
+            async sendMagicLink({ email: code, url, metadata }, context) {
+              await sendLink(String(metadata?.to), url, languageIn(String(metadata?.language)));
+              context?.setCookie(ASKED, signatureOf(code), { ...askedOptions, maxAge: LINK_SECONDS });
             },
           }),
         ]
@@ -116,7 +144,7 @@ export function createAccounts(options: AccountsOptions) {
       // A person can delete their account whenever they signed in.
       freshAge: 0,
     },
-    // Their tokens are only needed to know who the person is, so they are never saved.
+    // Their tokens are only needed to know who the person is, so they are never saved, and the permissions neither.
     account: { updateAccountOnSignIn: false },
     user: {
       additionalFields: { language: { type: "string", required: false, input: false, defaultValue: "en" } },
@@ -140,6 +168,7 @@ export function createAccounts(options: AccountsOptions) {
           before: () =>
             Promise.resolve({
               data: {
+                scope: null,
                 accessToken: null,
                 refreshToken: null,
                 idToken: null,
@@ -200,7 +229,7 @@ export function createAccounts(options: AccountsOptions) {
       const setCookies = headers.getSetCookie();
       if (!response) return { person: null, setCookies };
       const { id, name } = response.user;
-      const account = { id, name: name.trim() || null };
+      const account = { id, name: name || null };
       return { person: { id: personOfAccount(id), account }, setCookies };
     },
 
