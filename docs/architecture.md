@@ -805,13 +805,13 @@ The line of a game is written when it ends. So the calls of the AI that end late
 
 | Table | What it has | Kept |
 |---|---|---|
-| `accounts` | A [code of the email](#signing-in), the first word of the name in Google or GitHub, and the language of the browser that created it | Until the person deletes the account |
+| `accounts` | A [code of the email](#signing-in), the first word of the name in Google or GitHub, and when it was created and changed | Until the person deletes the account |
 | `providers` | The id of the person in Google or GitHub | With the account |
 | `sessions` | The token of each browser, and when it ends | Until it ends or the person signs out, 30 days at most |
 | `verifications` | The links that nobody has opened yet, with the code of their email, and the trips to Google or GitHub | 10 minutes, and until the next cleaning |
 | `totals` | Wins, losses and draws | With the account |
 
-Better Auth decides the columns of the first four tables. We leave some of them empty on purpose: the picture, the address and the browser of each session, and the tokens and the permissions of Google and GitHub. The email and the rest of the name aren't in any table.
+Better Auth decides the columns of the first four tables, and fails without one of them. So the dates are there, but nothing else reads them. We leave some of them empty on purpose: the picture, the address and the browser of each session, and the tokens and the permissions of Google and GitHub. The email and the rest of the name aren't in any table.
 
 `POST /api/auth/delete-user` deletes all of it at once. The lines of the finished games stay, because they have nobody's name. The totals go first, so if something fails, the person can try again. Every hour, a server also deletes the sessions and the links whose time is over, and any totals without an account.
 

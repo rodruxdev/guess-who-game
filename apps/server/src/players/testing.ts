@@ -74,10 +74,9 @@ export async function newAccounts(options: Partial<AccountsOptions> = {}) {
     accounts.handle({ method: "POST", url: `/api/auth/${path}`, headers: { cookie, origin }, body });
 
   /** Goes to an address of the server, as a browser does with a link. */
-  function open(link: string, cookie = "", language = "en") {
+  function open(link: string, cookie = "") {
     const { pathname, search } = new URL(link);
-    const headers = { cookie, "accept-language": language };
-    return accounts.handle({ method: "GET", url: pathname + search, headers, body: {} });
+    return accounts.handle({ method: "GET", url: pathname + search, headers: { cookie }, body: {} });
   }
 
   /** Returns the link, and the cookies that the browser gets when it asks. */

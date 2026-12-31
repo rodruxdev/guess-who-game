@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -61,8 +61,8 @@ afterEach(async () => {
 
 const urlOf = (...path: string[]) => pathToFileURL(join(folder, ...path)).href;
 
-function openArchive(url = urlOf("test.db")) {
-  const archive = createArchive({ url, tables: TABLES });
+function openArchive(url = urlOf("test.db"), tables = TABLES) {
+  const archive = createArchive({ url, tables });
   opened.push(archive);
   return archive;
 }
@@ -76,8 +76,8 @@ async function addAccounts(archive: ReturnType<typeof createArchive>, ...ids: st
   await inFile(urlOf("test.db"), async (client) => {
     for (const id of ids) {
       await client.execute(
-        `INSERT INTO accounts (id, name, email, email_verified, language, created_at, updated_at)
-          VALUES ('${id}', '', '${id}@example.com', 1, 'en', 0, 0)`,
+        `INSERT INTO accounts (id, name, email, email_verified, created_at, updated_at)
+          VALUES ('${id}', '', '${id}@example.com', 1, 0, 0)`,
       );
     }
   });
@@ -182,7 +182,7 @@ describe("the archive", () => {
     const archive = openArchive();
     await archive.reports();
     await inFile(urlOf("test.db"), async (client) => {
-      await client.execute("INSERT INTO accounts VALUES ('ana', '', 'ana@example.com', 1, null, 'en', 0, 0)");
+      await client.execute("INSERT INTO accounts VALUES ('ana', '', 'ana@example.com', 1, null, 0, 0)");
       for (const id of ["ana", "gone"]) await client.execute(`INSERT INTO totals VALUES ('${id}', 'ai', 1, 0, 0)`);
     });
 
@@ -208,7 +208,7 @@ describe("the archive", () => {
     await Promise.all(archives.map((archive, index) => archive.keep({ ...GAME, id: `game-${index}` })));
 
     expect(await rowsOf("finished_games")).toHaveLength(2);
-    expect(await rowsOf("__drizzle_migrations")).toHaveLength(4);
+    expect(await rowsOf("__drizzle_migrations")).toHaveLength(5);
   });
 
   it("doesn't fail before the first query, and tries again with the next one", async () => {
@@ -230,4 +230,31 @@ describe("the archive", () => {
     expect(error).toMatchObject({ code: expect.stringMatching(/^SQLITE_/) as unknown });
     expect(String(error)).not.toContain("encrypted");
   });
+});
+
+it("opens a database from when an account had a language, and keeps the account with its totals", async () => {
+  // Only the migrations of that time.
+  const before = join(folder, "before");
+  await cp(TABLES, before, { recursive: true });
+  const journal = join(before, "meta/_journal.json");
+  const { entries, ...others } = JSON.parse(await readFile(journal, "utf8")) as { entries: unknown[] };
+  await writeFile(journal, JSON.stringify({ ...others, entries: entries.slice(0, 4) }));
+  const old = openArchive(urlOf("test.db"), before);
+  await old.reports();
+  const account = { id: "ana", name: "Ana", email: "code", email_verified: 1, image: null, created_at: 1, updated_at: 2 };
+  await inFile(urlOf("test.db"), (client) =>
+    client.execute(
+      `INSERT INTO accounts (id, name, email, email_verified, language, created_at, updated_at)
+        VALUES ('ana', 'Ana', 'code', 1, 'pt', 1, 2)`,
+    ),
+  );
+  const played = { rival: "simple", accounts: [{ account: "ana", result: "win" }] } as const;
+  await old.keep({ ...GAME, ...played });
+  await old.close();
+
+  const now = openArchive();
+  await now.keep({ ...GAME, ...played, id: "game-2" });
+
+  expect(await rowsOf("accounts")).toEqual([account]);
+  expect((await now.totalsOf("ana")).simple).toEqual({ wins: 2, losses: 0, draws: 0 });
 });

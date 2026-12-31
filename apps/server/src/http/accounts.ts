@@ -25,11 +25,11 @@ export function addAccounts(app: FastifyInstance, { accounts, players, limits, n
 
   async function answer(request: FastifyRequest, reply: FastifyReply, body: object = {}) {
     const { method, url, headers, log } = request;
-    const { cookie, origin, "accept-language": language } = headers;
+    const { cookie, origin } = headers;
     const response = await accounts.handle({
       method,
       url,
-      headers: { ...(cookie && { cookie }), ...(origin && { origin }), ...(language && { "accept-language": language }) },
+      headers: { ...(cookie && { cookie }), ...(origin && { origin }) },
       body,
     });
     for (const setCookie of response.headers.getSetCookie()) reply.header("set-cookie", setCookie);

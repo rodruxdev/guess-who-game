@@ -133,8 +133,8 @@ export const pt: Texts = {
               ],
               ["Quantos jogos você ganhou, perdeu e empatou", "Para mostrar isso a você.", WITH_ACCOUNT],
               [
-                "O idioma do seu navegador e o dia em que você criou a conta",
-                "O jogo ainda não usa esses dados.",
+                "O dia em que você criou a conta",
+                "O programa que usamos para as contas precisa dele. Não usamos esse dado para mais nada.",
                 WITH_ACCOUNT,
               ],
               [

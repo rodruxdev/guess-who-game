@@ -1,4 +1,3 @@
-import type { Language } from "@whox-that/core/shared";
 import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import type { FinishedGame } from "../records";
 
@@ -21,7 +20,6 @@ export const accounts = sqliteTable(
     emailVerified: integer("email_verified", { mode: "boolean" }).notNull(),
     /** Empty. */
     image: text("image"),
-    language: text("language").$type<Language>().notNull(),
     createdAt: time("created_at").notNull(),
     updatedAt: time("updated_at").notNull(),
   },

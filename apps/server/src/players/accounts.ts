@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { SIGN_IN_WAYS } from "@whox-that/core/protocol";
-import { type Language, LANGUAGES } from "@whox-that/core/shared";
+import type { Language } from "@whox-that/core/shared";
 import type { DBAdapterInstance, GenericEndpointContext } from "better-auth";
 import { createAuthMiddleware } from "better-auth/api";
 import { betterAuth } from "better-auth/minimal";
@@ -49,14 +49,8 @@ export interface AccountsRequest {
   /** The path with its query. */
   readonly url: string;
   /** Only these, so nothing else of the person is ever saved. */
-  readonly headers: Readonly<Partial<Record<"cookie" | "origin" | "accept-language", string>>>;
+  readonly headers: Readonly<Partial<Record<"cookie" | "origin", string>>>;
   readonly body: object;
-}
-
-/** The first of our languages that the browser asks for, such as "pt" in "pt-BR,pt;q=0.9". */
-function languageIn(header: string | null | undefined): Language {
-  const wanted = (header ?? "").split(",").map((part) => part.trim().slice(0, 2).toLowerCase());
-  return wanted.flatMap((start) => LANGUAGES.filter((language) => language === start))[0] ?? "en";
 }
 
 /** The first word of a name. Somebody could have written their email there. */
@@ -132,7 +126,8 @@ export function createAccounts(options: AccountsOptions) {
             expiresIn: LINK_SECONDS,
             storeToken: "hashed",
             async sendMagicLink({ email: code, url, metadata }, context) {
-              await sendLink(String(metadata?.to), url, languageIn(String(metadata?.language)));
+              // `http` has already checked the language.
+              await sendLink(String(metadata?.to), url, metadata?.language as Language);
               context?.setCookie(ASKED, signatureOf(code), { ...askedOptions, maxAge: LINK_SECONDS });
             },
           }),
@@ -147,7 +142,6 @@ export function createAccounts(options: AccountsOptions) {
     // Their tokens are only needed to know who the person is, so they are never saved, and the permissions neither.
     account: { updateAccountOnSignIn: false },
     user: {
-      additionalFields: { language: { type: "string", required: false, input: false, defaultValue: "en" } },
       // Before, so if something fails, the person is still there to try again.
       deleteUser: { enabled: true, beforeDelete: ({ id }) => forgetTotals(id) },
       // Or somebody could take the account of an email that isn't theirs.
@@ -158,10 +152,7 @@ export function createAccounts(options: AccountsOptions) {
     },
     databaseHooks: {
       user: {
-        create: {
-          before: (_user, context) =>
-            Promise.resolve({ data: { image: null, language: languageIn(context?.headers?.get("accept-language")) } }),
-        },
+        create: { before: () => Promise.resolve({ data: { image: null } }) },
       },
       account: {
         create: {

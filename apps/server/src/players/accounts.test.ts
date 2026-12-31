@@ -30,14 +30,16 @@ describe("a link by email", () => {
     const token = new URL(link).searchParams.get("token")!;
     expect(JSON.stringify(await rowsOf("verifications"))).not.toContain(token);
 
-    const first = await open(link, "", "fr,pt-BR;q=0.9,es;q=0.8");
+    const first = await open(link);
     expect([first.status, first.headers.get("location")]).toEqual([302, `${PUBLIC_URL}/play`]);
     for (const setCookie of first.headers.getSetCookie()) expect(setCookie).toMatch(/^__Secure-.*HttpOnly.*Secure/);
     const { person } = await accounts.recognize(cookiesOf(first), true);
     const [row] = await rowsOf("accounts");
     const id = row?.id as string;
     expect(person).toEqual({ id: personOfAccount(id), account: { id, name: null } });
-    expect(row).toMatchObject({ email: expect.stringMatching(EMAIL_CODE) as string, email_verified: 1, name: "", image: null, language: "pt" });
+    // All that an account has. Better Auth needs the dates.
+    const dates = { created_at: expect.any(Number) as number, updated_at: expect.any(Number) as number };
+    expect(row).toEqual({ id, email: expect.stringMatching(EMAIL_CODE) as string, email_verified: 1, name: "", image: null, ...dates });
 
     const second = await open(link);
     expect(reasonOf(second)).toBe("INVALID_TOKEN");
