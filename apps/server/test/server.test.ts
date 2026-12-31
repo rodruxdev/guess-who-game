@@ -143,9 +143,9 @@ describe("the server", { timeout: 60_000 }, () => {
   });
 
   it.each([
-    ["https", "https://localhost:3000", /^__Host-guest=[^;]+; .*; Path=\/; .*; Secure$/],
-    ["http", "http://localhost:3000", /^guest=(?!.*Secure)/],
-  ])("remembers a guest with the safest cookie of an address with %s", async (_how, PUBLIC_URL, cookie) => {
+    ["https", "https://localhost:3000", /^__Host-guest=[^;]+; .*; Path=\/; .*; Secure$/, "max-age=31536000"],
+    ["http", "http://localhost:3000", /^guest=(?!.*Secure)/, null],
+  ])("has the safest cookie and headers of an address with %s", async (_how, PUBLIC_URL, cookie, onlyHttps) => {
     const { address } = await startedServer({ PUBLIC_URL });
     const newGame = { opponent: "simple", language: "en" };
     const headers = { "content-type": "application/json" };
@@ -153,6 +153,7 @@ describe("the server", { timeout: 60_000 }, () => {
     const response = await fetch(`${address}/api/games`, { method: "POST", headers, body: JSON.stringify(newGame) });
 
     expect(response.headers.get("set-cookie")).toMatch(cookie);
+    expect(response.headers.get("strict-transport-security")).toBe(onlyHttps);
   });
 
   it("ends with 1 and names a wrong variable", async () => {

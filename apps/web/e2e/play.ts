@@ -6,8 +6,10 @@ import { type BrowserContext, type ConsoleMessage, expect, type Page, test as ba
 /** Only the pictures come from other sites. The game works without them, so their failures don't count. */
 const PICTURE_SITES = ["last-airbender-api.fly.dev", "vignette.wikia.nocookie.net"];
 const OTHER_SITES = new RegExp(`${PICTURE_SITES.join("|").replaceAll(".", "\\.")}|Game error: pictures_not_loaded`);
+/** But the policy of the page must let the browser ask for them. */
 const isFromOtherSites = (message: ConsoleMessage): boolean =>
-  OTHER_SITES.test(message.text()) || OTHER_SITES.test(message.location().url);
+  !message.text().includes("Content Security Policy") &&
+  (OTHER_SITES.test(message.text()) || OTHER_SITES.test(message.location().url));
 
 function collectErrors(context: BrowserContext, errors: string[], baseURL?: string): void {
   const { host: ours } = new URL(baseURL!);

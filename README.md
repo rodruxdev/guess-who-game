@@ -80,7 +80,8 @@ The pages `/guess-who-game/privacy/` and `/guess-who-game/parents/` say what the
 2. Ask OpenAI for zero data retention: [the next part](#before-the-ai-is-online) says why.
 3. Write in the page about privacy which companies have the server and its data, which one sends the emails, and for how long they keep the logs and the emails. Today it says that the server isn't chosen yet.
 4. Ask a lawyer to check both pages, in the three languages. The texts are in `apps/web/src/app/pages/texts`.
-5. Then turn off the line of the draft: `IS_DRAFT` in `apps/web/src/app/pages/draft.ts`. Change `LAST_CHANGE` there too.
+5. If something else than the nginx of this repository serves the pages, tell it to add the headers of `apps/web/nginx.conf`. The most important rules are [already in the pages](docs/architecture.md#what-a-page-may-do).
+6. Then turn off the line of the draft: `IS_DRAFT` in `apps/web/src/app/pages/draft.ts`. Change `LAST_CHANGE` there too.
 
 ### Before the AI is online
 

@@ -1,4 +1,6 @@
 {
   "extends": "../../tsconfig.node.json",
-  "include": ["vite.config.ts", "playwright.config.ts", "e2e/email.ts"]
+  // Vite asks for the whole name of a file that its config imports.
+  "compilerOptions": { "allowImportingTsExtensions": true },
+  "include": ["vite.config.ts", "policy.ts", "playwright.config.ts", "e2e/email.ts"]
 }

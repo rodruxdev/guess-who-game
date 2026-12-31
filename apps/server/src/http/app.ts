@@ -1,6 +1,7 @@
 import { fastify } from "fastify";
 import { closeWithoutWaiting } from "./closing";
 import { answerError, hideErrors, sendError } from "./errors";
+import { addHeaders, safeHeaders } from "./headers";
 import { addHealth } from "./health";
 import type { Parts } from "./health";
 import { PrivateLogs, serializers } from "./logs";
@@ -20,12 +21,15 @@ interface AppOptions {
   logTo?: { write(line: string): void };
   /** How many proxies of ours are in front. Each one adds an address to `x-forwarded-for`. */
   proxies?: number;
+  /** For the address that people see. */
+  isHttps?: boolean;
   parts: Parts;
   /** Measures the requests. */
   openRequest?: OpenRequest;
 }
 
-export function createApp({ logLevel, logTo, proxies = 0, parts, openRequest }: AppOptions) {
+export function createApp({ logLevel, logTo, proxies = 0, isHttps = false, parts, openRequest }: AppOptions) {
+  const headers = safeHeaders(isHttps);
   const app = fastify({
     logger: { level: logLevel, serializers, stream: logTo },
     logController: new PrivateLogs(),
@@ -36,15 +40,16 @@ export function createApp({ logLevel, logTo, proxies = 0, parts, openRequest }: 
     // From the connection itself back to the first address of the header. Anybody can write more of them there,
     // but only before the ones of our proxies. With a number, Fastify would trust none.
     trustProxy: (_address, position) => position < proxies,
-    // For an address that can't be read, which never reaches the error handler.
-    frameworkErrors: (error, request, reply) => void answerError(error, request, reply),
+    // For an address that can't be read, which never reaches the hooks or the error handler.
+    frameworkErrors: (error, request, reply) => void answerError(error, request, reply.headers(headers)),
   });
   closeWithoutWaiting(app);
   hideErrors(app);
+  addHeaders(app, headers);
   // Before the others, so it also sees what they refuse.
   if (openRequest) measureRequests(app, openRequest);
-  app.addHook("onRequest", ({ method, headers }, reply, next) => {
-    if (method === "POST" && !isSameHost(headers)) sendError(reply, "invalid_request");
+  app.addHook("onRequest", (request, reply, next) => {
+    if (request.method === "POST" && !isSameHost(request.headers)) sendError(reply, "invalid_request");
     else next();
   });
   addHealth(app, parts);

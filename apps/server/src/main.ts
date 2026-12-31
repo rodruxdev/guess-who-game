@@ -36,6 +36,7 @@ const { version } = JSON.parse(readFileSync(new URL("../package.json", import.me
 
 const config = configOrExit();
 const exporters = config.monitoring && createExporters(config.monitoring.endpoint, config.monitoring.headers);
+const isHttps = config.publicUrl.startsWith("https:");
 const monitor = createMonitor({ exporters, version });
 const { count } = monitor;
 const redis = monitor.watch("redis", createRedis(config.redisUrl));
@@ -45,6 +46,7 @@ const app = createApp({
   logLevel: config.logLevel,
   logTo: monitor.logTo,
   proxies: config.proxies,
+  isHttps,
   parts: { redis: redis.ping },
   openRequest: monitor.request,
 });
@@ -139,7 +141,7 @@ const accounts =
         log: app.log,
       })
     : null;
-const players = createPlayers(accounts, publicUrl.startsWith("https:"));
+const players = createPlayers(accounts, isHttps);
 const limiting = { players, limits: redis.limits, networksKey: keyFor("networks") };
 if (accounts) addAccounts(app, { accounts, ...limiting });
 addGames(app, {

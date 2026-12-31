@@ -311,6 +311,33 @@ On its own, the game asks two other sites, and each one sees the address of the 
 
 **The font** comes from our own server (`src/fonts.css`). The files are in the npm package `@fontsource/chakra-petch`, and are the same ones that Google Fonts has. `fonts.css` only takes the weights 500 and 600, and says which letters each file has, so a browser takes two small files and the others only if it needs them. The names on the 3D cards are painted again when the font arrives. nginx tells the browser to keep the files of `assets` for a year, because a new version has another name. So the text only changes its font in the first visit.
 
+### What a page may do
+
+A browser obeys some rules that arrive with a page. They are a second wall: if somebody managed to put a text of theirs in the page, it couldn't run, or send anything to another site.
+
+**The policy** (`Content-Security-Policy`) is the list of all that a page may load. `policy.ts` has it, and the build writes it at the start of each page. So it is there with any hosting, also one that only serves files. It allows:
+
+| What | From where |
+|---|---|
+| Scripts, styles and the font | Only our own files. No script or style can be inside the page. |
+| Pictures | Our own files, and the wiki |
+| Requests and the socket | Our server, and the API that has the links of the pictures |
+| Anything else, such as a page inside this one | Nowhere |
+
+- **A new site** goes in `policy.ts`, or the browser refuses it. The browser tests fail then.
+- **`withoutEval.ts`** is the first import of the game. It tells zod not to make code from a text, because the policy refuses it.
+- **While somebody develops**, there is no policy, because Vite needs scripts inside of the page.
+
+**The headers** are what a page can't say about itself, so who serves the files has to add them. `nginx.conf` does it for the pages, and `http/headers.ts` for each answer of the server:
+
+| Header | What it does |
+|---|---|
+| `Content-Security-Policy: frame-ancestors 'none'` | No page can show the game inside, where somebody could cover a button with another one. For the answers of the server, the policy also refuses everything else. |
+| `Strict-Transport-Security` | For a year, the browser only uses https here. nginx sends it if the header `X-Forwarded-Proto` of a proxy says that the person came by https, and the server if `PUBLIC_URL` has https. So it is never there on a computer. |
+| `Referrer-Policy` | Another site learns the address of the game, and never what comes after it. The wiki refuses to give a picture without even that. The server says `no-referrer`, because a link has its token in the address. |
+| `X-Content-Type-Options` | A file is only what its type says |
+| `Permissions-Policy` | No camera, microphone, place, payments or USB |
+
 ### Questions for a friend
 
 In a game with a friend and turns, nobody writes. The [ready-made questions](#ready-made-questions) take the place of the field:
@@ -399,7 +426,7 @@ In `apps/server/src`:
 | `records` | What is kept of a game that has ended, and of a report. It encrypts the reports, and takes everything to SQLite. It receives both databases as interfaces. `people.ts` tells an account from a guest by the id. | `entries.ts`, `recorder.ts` |
 | `data` | Everything about Redis and SQLite. The only folder that knows them. Games and rooms are saved in Redis in the same way, by `saved.ts`. SQLite has `tables.ts`, `accountTables.ts` and `archive.ts`. | `saved.ts`, `archive.ts` |
 | `sockets` | Socket.IO: who is connected here, which game or room they watch, and how much they send | `sockets.ts` |
-| `http` | The Fastify app: its routes, the limits of the requests and of the [AI games](#ai-games-of-each-person), the format of the errors and the logs | `app.ts` |
+| `http` | The Fastify app: its routes, the limits of the requests and of the [AI games](#ai-games-of-each-person), the format of the errors, [the headers](#what-a-page-may-do) and the logs | `app.ts` |
 | `ai` | Everything about OpenAI, and the only folder that knows it. It has the [rival](#ai-rival). | `openAiRival.ts` |
 | `players` | Says [who is asking](#who-is-asking): a guest, or a person with an account. The only folder that knows Better Auth and sends emails. | `players.ts`, `accounts.ts` |
 | `monitoring` | Measures the other parts from outside, and sends it to Grafana. The only folder that knows OpenTelemetry. The [section below](#monitoring) explains it. | `numbers.ts`, `monitoring.ts` |
