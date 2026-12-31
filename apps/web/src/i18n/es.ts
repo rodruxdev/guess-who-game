@@ -98,9 +98,17 @@ export const es: Translation = {
     ai_budget_spent: "La IA descansa hasta mañana. El rival sencillo sigue jugando.",
     not_available: "La IA no está disponible ahora.",
   },
+  aboutAi: {
+    title: "Antes de jugar contra la IA",
+    who: "Este rival es una IA hecha por OpenAI. OpenAI recibe lo que escribes.",
+    private: "No escribas datos personales, como tu nombre completo, tu teléfono o dónde vives.",
+    parents: "Si tienes menos de {{age}} años, primero pide permiso a tus papás.",
+    goOn: "Entendido, ¡a jugar!",
+  },
   writing: {
     title: "Qué pasa con lo que escribes",
     ai: "En una partida contra la IA, OpenAI recibe lo que escribes, porque la IA es suya. Puede guardarlo hasta {{days}} días para detectar abusos.",
+    code: "OpenAI también recibe un código tuyo, que no significa nada fuera de este juego. Con él, puede bloquear a quien no respete sus reglas.",
     simple: "El rival sencillo no envía nada a OpenAI.",
     chat:
       "Borramos el chat más o menos una hora después del final de la partida. Una partida que dejas sin terminar acaba después de {{hours}} horas. Después solo guardamos datos como quién ganó, y nada de lo que escribiste.",

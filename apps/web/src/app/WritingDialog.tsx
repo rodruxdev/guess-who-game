@@ -22,7 +22,7 @@ export function WritingDialog({ onClose }: { onClose: () => void }) {
       }
     >
       <p>
-        {t("writing.ai", { days: OPENAI_DAYS })} {t("writing.simple")}
+        {t("writing.ai", { days: OPENAI_DAYS })} {t("writing.code")} {t("writing.simple")}
       </p>
       <p>{t("writing.chat", { hours: RESUME_HOURS })}</p>
       <p>{t("writing.reports", { days: REPORT_DAYS })}</p>

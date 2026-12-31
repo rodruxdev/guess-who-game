@@ -60,7 +60,7 @@ The server reads these variables, and the ones to [let people sign in](#let-peop
 | `HOST` | The address where it listens | `127.0.0.1` |
 | `REDIS_URL` | Where Redis is. Give it a maximum of memory (`maxmemory`), as `compose.yaml` does: then the server stops new games [before it is full](docs/architecture.md#limits), and the open ones go on. | `redis://127.0.0.1:6379` |
 | `LOG_LEVEL` | How much it logs: `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent` | `info` |
-| `OPENAI_API_KEY` | A secret. With it, the AI can play, which costs money. `docker compose up` also takes it from the file `.env`. | The AI doesn't play |
+| `OPENAI_API_KEY` | A secret. With it, the AI can play, which costs money. [Do this](#before-the-ai-is-online) before the game is online. `docker compose up` also takes it from the file `.env`. | The AI doesn't play |
 | `AI_DAILY_USD` | How many dollars the AI can spend each day, in all the games together. After that, new games can't have it until the next day in UTC. The ones that have already started can go on until twice this amount. With `0`, the AI doesn't play. Each person also has [a limit of games](docs/architecture.md#ai-games-of-each-person). | `0.16`, about $5 per month |
 | `OPENAI_BASE_URL` | Where OpenAI is. The tests put a fake one there. | `https://api.openai.com/v1` |
 | `PROXIES` | How many proxies of ours are in front of the server, from 0 to 9. Some [limits](docs/architecture.md#limits) need the address of each person, and a proxy hides it. With a wrong number, everybody shares those limits, or anybody can avoid them. | `0` |
@@ -68,6 +68,12 @@ The server reads these variables, and the ones to [let people sign in](#let-peop
 | `OTEL_EXPORTER_OTLP_HEADERS` | A secret. What that address asks for to let the server in, such as `Authorization=Basic%20abc`. | None |
 | `DATABASE_URL` | Where SQLite is. A file, such as `file:/data/whox-that.db`, or a hosted database, such as `libsql://database.example?authToken=...`. An address with `https:` also works. The token is a secret. | |
 | `REPORTS_KEY` | A secret that encrypts the reports: 32 bytes in base64. `openssl rand -base64 32` makes one. It also signs the cookies of the accounts, so the server doesn't start with the key for development if `PUBLIC_URL` is on the internet. With `NODE_ENV=production`, as in the image of Docker, it doesn't start either without a `PUBLIC_URL`. If you change or lose it, nobody can read the reports that it encrypted, and everybody has to sign in again. | |
+
+### Before the AI is online
+
+Children may play, so ask OpenAI for **zero data retention** for your project. Then it doesn't keep what people write. [Its guide about people under 18](https://developers.openai.com/api/docs/guides/safety-checks/under-18-api-guidance) asks for it before it receives personal data of children.
+
+The server always sends `store: false`, but that isn't the same: OpenAI can still keep the texts for up to 30 days, to look for abuse. The game says so in "What happens with what you write". When OpenAI accepts, change that text.
 
 ### Let people sign in
 

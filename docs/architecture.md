@@ -206,6 +206,13 @@ The final screen stays in all these cases, because it needs nothing else from th
 
 **Choosing the rival.** On the home screen, the orange button is the AI while `aiGamesLeft` is more than 0, and the simple rival if not. An unfinished game goes before both. The button of the AI always works, because only the server knows why it can't play. Then `app/NoAiDialog.tsx` says why and offers the simple rival. "Play again" asks for the AI if it played in that game, also if the simple rival took over.
 
+**Before the first game against the AI**, a dialog (`app/AboutAiDialog.tsx`) says that OpenAI made this rival and receives what the person writes. It asks them not to write personal data, and to ask their parents if they are under 18. It doesn't ask for the age, and it isn't a legal consent: it only makes sure that they can know it.
+
+- It comes with every button that starts a game against the AI, also "Play again", and before the question about an unfinished game.
+- The person can go on, play against the simple rival, or close it. Then nothing starts, and they stay where they were.
+- `app/aboutAi.ts` remembers in `localStorage` that somebody has read it, and the server doesn't know it. If the storage doesn't work, the dialog comes back before each game.
+- "Continue game" doesn't show it, because that person has already read it, before the game started.
+
 **When the AI stops**, `app/step.ts` has two steps for it. The person can still move cards, and what they were writing stays:
 
 | Step | When | The orange button |
@@ -217,7 +224,7 @@ If the simple rival goes on, one line of the chat says it. The server has no mes
 
 **Reporting an answer.** Each answer of the rival to a question of the person has a small button, in the chat and in the history of the final screen. The history doesn't have the ids of the messages, so `app/answers.ts` finds them in the same way as the server. The server tells nobody what was reported, so the page only remembers it while it is open (`app/useReports.ts`).
 
-**What happens with what you write** is a dialog of the home screen (`app/WritingDialog.tsx`). It tells in plain words what OpenAI receives and what we delete. If [what lasts](#what-lasts) changes, change it too.
+**What happens with what you write** is a dialog of the home screen (`app/WritingDialog.tsx`). It tells in plain words what OpenAI receives, also [the code of the person](#ai-rival), and what we delete. The dialog before the AI opens it too. If [what lasts](#what-lasts) changes, change it too.
 
 ### A room on the screens
 
