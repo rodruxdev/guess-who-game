@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { play } from "@whox-that/core/rival/testing";
-import { guest } from "../session/testing";
+import { account, guest } from "../session/testing";
 import { rememberAboutAi } from "./aboutAi";
 import { button, GAME, HIDDEN, isBlocked, openApp, openGame, started } from "./testing";
 
@@ -89,6 +89,58 @@ describe("no AI today", () => {
     await user.click(button(AI));
     await server.answer({ error: { code: "no_ai_games_left" } }, 429);
     expect(noAi()).toHaveTextContent(NO_GAMES);
+  });
+});
+
+describe("no AI games left", () => {
+  const CAN_SIGN_IN = { ...guest(), signIn: ["email"] } as ReturnType<typeof guest>;
+  const TODAY = "You have no games left against the AI today. The simple rival has no limit.";
+
+  it.each([
+    ["en", AI, "Sign in to play more games against the AI. The simple rival has no limit.", "Sign in", TODAY],
+    [
+      "es",
+      "Jugar contra la IA",
+      "Inicia sesión para jugar más partidas contra la IA. El rival sencillo no tiene límite.",
+      "Iniciar sesión",
+      "Hoy ya no te quedan partidas contra la IA. El rival sencillo no tiene límite.",
+    ],
+    [
+      "pt",
+      "Jogar contra a IA",
+      "Faça login para jogar mais contra a IA. O rival simples não tem limite.",
+      "Fazer login",
+      "Hoje você não tem mais jogos contra a IA. O rival simples não tem limite.",
+    ],
+  ] as const)("asks a guest to sign in, and tells an account to wait: %s", async (language, ai, forGuest, signIn, forAccount) => {
+    for (const [me, text, hasButton] of [[CAN_SIGN_IN, forGuest, true], [account(), forAccount, false]] as const) {
+      const { user, server, unmount } = await openApp({ language, me });
+      await user.click(button(ai));
+      await server.answer({ error: { code: "no_ai_games_left" } }, 429);
+      expect(within(screen.getByRole("dialog")).getByText(text)).toBeVisible();
+      const inIt = within(screen.getByRole("dialog"));
+      expect(inIt.queryByRole("button", { name: signIn }) !== null).toBe(hasButton);
+      expect(inIt.getAllByRole("button").at(-1)).toHaveClass("bg-orange");
+      unmount();
+    }
+  });
+
+  it("opens the dialog to sign in from there, and the focus comes back", async () => {
+    const { user, server } = await openApp({ me: CAN_SIGN_IN });
+    await user.click(button(AI));
+    await server.answer({ error: { code: "no_ai_games_left" } }, 429);
+    await user.click(within(noAi()!).getByRole("button", { name: "Sign in" }));
+    expect(noAi()).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Sign in" })).toBeVisible();
+    await user.click(button("Cancel"));
+    expect(button(AI)).toHaveFocus();
+  });
+
+  it.each(["ai_budget_spent", "not_available"])("offers nothing to sign in for when nobody can have the AI: %s", async (code) => {
+    const { user, server } = await openApp({ me: CAN_SIGN_IN });
+    await user.click(button(AI));
+    await server.answer({ error: { code } }, 503);
+    expect(within(noAi()!).queryByRole("button", { name: "Sign in" })).toBeNull();
   });
 });
 

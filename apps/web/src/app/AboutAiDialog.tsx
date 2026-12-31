@@ -5,7 +5,7 @@ import { Button } from "./ui/Button";
 import { Dialog } from "./ui/Dialog";
 import { WritingDialog } from "./WritingDialog";
 
-const ADULT_AGE = 18;
+export const ADULT_AGE = 18;
 
 interface Props {
   onGoOn: () => void;

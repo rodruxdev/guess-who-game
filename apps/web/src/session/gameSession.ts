@@ -1,6 +1,6 @@
 import type { Character, CharacterSetAdapter } from "@whox-that/core/characters";
 import type { PlayerAction } from "@whox-that/core/game";
-import type { newGameSchema, ToServer } from "@whox-that/core/protocol";
+import type { newGameSchema, signInSchema, ToServer } from "@whox-that/core/protocol";
 import type { Language, Nickname } from "@whox-that/core/shared";
 import type { z } from "zod";
 import { createCardMoves } from "./cardMoves";
@@ -20,6 +20,9 @@ import type { ErrorReport } from "./types";
 export type Opponent = z.input<typeof newGameSchema>["opponent"];
 /** The settings of a friend room, and the nickname of who creates it. */
 export type NewRoom = Parameters<Requests["newRoom"]>[0];
+
+/** A site where the person can sign in. */
+export type Provider = z.input<typeof signInSchema>["provider"];
 
 const NO_AI = ["no_ai_games_left", "ai_budget_spent", "not_available"] as const;
 /** Why a new game can't have the AI. */
@@ -144,6 +147,20 @@ export function createGameSession({ adapter, random = Math.random, fetch, io, on
     void askMe();
   }
 
+  /** For the requests that the server only refuses because of a mistake of ours. */
+  async function sayMistakes<Value>(ask: Promise<Answer<Value>>): Promise<Answer<Value>> {
+    const answer = await ask;
+    if (!answer.ok && answer.code === "invalid_request") report({ code: answer.code });
+    return answer;
+  }
+
+  /** The connection is still the one of the account. So it closes, wherever the person is now. */
+  async function endAccount(ask: ReturnType<Requests["signOut"]>) {
+    const answer = await sayMistakes(ask);
+    if (answer.ok) goHome();
+    return answer;
+  }
+
   /** Asks for a new place and goes there. False if it couldn't, and `entering` says why. The former place stays. */
   async function enter(ask: () => Promise<Answer<Place>>): Promise<boolean> {
     if (entering.status === "asking") return false;
@@ -206,6 +223,19 @@ export function createGameSession({ adapter, random = Math.random, fetch, io, on
     serverNow: connection.serverNow,
 
     // The next ones never fail: they give a code.
+
+    /** Sends a link to this email. Whoever opens it is signed in there, and comes back to `callbackURL`. */
+    askForLink: (email: string, language: Language, callbackURL: string) =>
+      sayMistakes(requests.askForLink({ email, callbackURL, metadata: { language } })),
+
+    /** Gives the address where the browser has to go. It comes back to `callbackURL`. */
+    signInWith: (provider: Provider, callbackURL: string) => sayMistakes(requests.signInWith({ provider, callbackURL })),
+
+    /** What the person was playing stays in the account, and they go home as a guest. */
+    signOut: () => endAccount(requests.signOut()),
+
+    /** The same, without the account. */
+    deleteAccount: () => endAccount(requests.deleteAccount()),
 
     act: (action: PlayerAction): Promise<SendReply> =>
       action.type === "setCard" && canSend() ? moveCard(action) : send("act", { action }),

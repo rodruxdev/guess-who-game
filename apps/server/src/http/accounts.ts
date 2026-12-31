@@ -1,8 +1,9 @@
 import { signInByEmailSchema, signInSchema } from "@whox-that/core/protocol";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Accounts, Players } from "../players";
-import { sendError } from "./errors";
+import { goBackWithError, sendError } from "./errors";
 import { createFits, createFitsInbox, LINKS, type Limits, TRIPS } from "./limits";
+import { logFailure } from "./logs";
 
 interface AccountsOptions {
   readonly accounts: Pick<Accounts, "handle">;
@@ -11,21 +12,19 @@ interface AccountsOptions {
   readonly networksKey: Buffer;
 }
 
-/** Better Auth has more requests, but nobody needs the others. */
-const WITHOUT_LIMIT = [
-  "GET callback/google",
-  "GET callback/github",
-  "GET magic-link/verify",
-  "POST sign-out",
-  "POST delete-user",
-];
+/* Better Auth has more requests, but nobody needs the others. */
+
+/** The browser opens these as a page. */
+const PAGES = ["GET callback/google", "GET callback/github", "GET magic-link/verify"];
+const WITHOUT_LIMIT = ["POST sign-out", "POST delete-user"];
 
 /** `Accounts` answers these requests. Here they are checked, limited, and get the errors of the protocol. */
 export function addAccounts(app: FastifyInstance, { accounts, players, limits, networksKey }: AccountsOptions) {
   const fits = createFits(limits, networksKey);
   const fitsInbox = createFitsInbox(limits, networksKey);
 
-  async function answer({ method, url, headers, log }: FastifyRequest, reply: FastifyReply, body: object = {}) {
+  async function answer(request: FastifyRequest, reply: FastifyReply, body: object = {}) {
+    const { method, url, headers, log } = request;
     const { cookie, origin, "accept-language": language } = headers;
     const response = await accounts.handle({
       method,
@@ -34,13 +33,12 @@ export function addAccounts(app: FastifyInstance, { accounts, players, limits, n
       body,
     });
     for (const setCookie of response.headers.getSetCookie()) reply.header("set-cookie", setCookie);
-    reply.header("cache-control", "no-store");
     const location = response.headers.get("location");
     if (response.status >= 400) {
       // Such as "INVALID_ORIGIN" when PUBLIC_URL isn't right. Its text could repeat what the browser sent.
       const { code } = (await response.json().catch(() => ({}))) as { code?: unknown };
       log.info({ reason: /^\w{1,50}$/.test(String(code)) ? code : "unknown" }, "A request of an account was refused");
-      return sendError(reply, "invalid_request");
+      return request.method === "GET" ? goBackWithError(reply, "invalid_request") : sendError(reply, "invalid_request");
     }
     if (response.status >= 300 && location) return reply.redirect(location, response.status);
     return reply.send(await response.json());
@@ -58,7 +56,14 @@ export function addAccounts(app: FastifyInstance, { accounts, players, limits, n
     url: "/api/auth/*",
     async handler(request, reply) {
       const name = `${request.method} ${request.params["*"]}`;
+      reply.header("cache-control", "no-store");
       if (WITHOUT_LIMIT.includes(name)) return answer(request, reply);
+      if (PAGES.includes(name)) {
+        return answer(request, reply).catch((error: Error) => {
+          logFailure(error, request);
+          return goBackWithError(reply, "server_error");
+        });
+      }
 
       if (name === "POST sign-in/social") {
         const { success, data } = signInSchema.safeParse(request.body);

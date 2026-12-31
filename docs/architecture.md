@@ -1,6 +1,6 @@
 # Architecture
 
-How the game is built and which patterns it uses. The [server](#server) runs every game, and the web app shows it. The screens have the games against the AI, against the simple rival and between two friends, also with a timer or on a call. The server can also have accounts, and the screens don't show them yet.
+How the game is built and which patterns it uses. The [server](#server) runs every game, and the web app shows it. The screens have the games against the AI, against the simple rival and between two friends, also with a timer or on a call. A person can play as a guest, or [sign in](#an-account-on-the-screens).
 
 ## The main idea
 
@@ -127,6 +127,8 @@ Inside `session` and `app`, these files hold the main jobs:
 | `app/friend.ts` | Puts the name of the friend in the texts |
 | `app/timeLeft.ts` | Every countdown |
 | `app/answers.ts` | Which messages are answers that can be reported |
+| `app/useAccount.ts` | Which dialog of [the account](#an-account-on-the-screens) is open, and what the home screen says about it |
+| `app/signInReturn.ts` | What the address says when the browser comes back from signing in |
 | `app/stepActions.ts` | Which buttons each step offers, for every screen size |
 | `app/useGameFocus.ts` | Where the keyboard focus goes |
 | `app/OneTab.tsx` | Lets only one tab of the browser play |
@@ -204,7 +206,7 @@ The final screen stays in all these cases, because it needs nothing else from th
 
 `game.rival.type` says who plays now, and it can change from `ai` to `simple` in the middle of a game. `view.mode` doesn't help, because it is `ai` for both. `game.hasAiAnswers` stays true after the change.
 
-**Choosing the rival.** On the home screen, the orange button is the AI while `aiGamesLeft` is more than 0, and the simple rival if not. An unfinished game goes before both. The button of the AI always works, because only the server knows why it can't play. Then `app/NoAiDialog.tsx` says why and offers the simple rival. "Play again" asks for the AI if it played in that game, also if the simple rival took over.
+**Choosing the rival.** On the home screen, the orange button is the AI while `aiGamesLeft` is more than 0, and the simple rival if not. An unfinished game goes before both. The button of the AI always works, because only the server knows why it can't play. Then `app/NoAiDialog.tsx` says why and offers the simple rival. If a guest has used theirs, it also offers to sign in. "Play again" asks for the AI if it played in that game, also if the simple rival took over.
 
 **Before the first game against the AI**, a dialog (`app/AboutAiDialog.tsx`) says that OpenAI made this rival and receives what the person writes. It asks them not to write personal data, and to ask their parents if they are under 18. It doesn't ask for the age, and it isn't a legal consent: it only makes sure that they can know it.
 
@@ -248,6 +250,44 @@ If the simple rival goes on, one line of the chat says it. The server has no mes
 **The name of the friend** is a nickname of a list, `shared/nicknames.ts`. Without one, it is "Guest". Two people can have the same, because each one only reads "You" and the name of the other. A text about the rival can have another version that ends in `_friend`, with the name in it: `step.rivalThinks` is "The rival is choosing what to do", and `step.rivalThinks_friend` is "Dolphin is choosing what to do". `useGameTexts` of `app/friend.ts` chooses the right one. The nickname of the person stays in `localStorage`, for the next form.
 
 **Each person reads the whole game in their language**, also the questions, the answers and the nicknames, because they arrive as codes. So a room has no language of its own.
+
+### An account on the screens
+
+`me` says who the person is, and with it `app/HomeScreen.tsx` chooses the button at the top:
+
+| `me` | The button |
+|---|---|
+| A guest | "Sign in", if the server has some way to do it (`signIn`) |
+| An account | Its name, or "Your account", because the link by email gives no name |
+| No answer yet, or an error | None. The person may have an account, so they aren't shown as a guest. |
+
+**Signing in** (`app/SignInDialog.tsx`) asks for the email, sends the link, and then says where it is. Google and GitHub have a button there only if the server has them. The email is only in the memory of that dialog: it isn't in `localStorage`, in the address or in a log. A wrong one isn't sent.
+
+**Coming back.** The link of the email, Google and GitHub send the browser to `COME_BACK_TO` of `app/signInReturn.ts`: the path of the web app with the mark `?from=sign-in`. If something failed, there is also an `error` with a code. The page takes both out of the address at once.
+
+- The home screen says "You are signed in." only if `me` says it too, because anybody can write that address.
+- With an error, the dialog to sign in opens and says why. The code only chooses the text, and is never shown.
+- Whoever opens the same link twice is already signed in. So the error isn't shown to an account.
+
+**Which tab goes on.** The link opens a new tab, and the first one may still have a game open as a guest. But [only one tab plays](#patterns), so:
+
+1. The new tab sees the mark, and takes the turn without asking.
+2. The first one closes its connection, which was the one of the guest, and says "The game is open in another tab".
+3. The new tab asks for `me`, and "Continue game" connects as the account.
+4. "Play here" in the first tab starts from zero, also with a new `me`. So no tab goes on as who the person was before.
+
+An old link does the same, or the person couldn't read why it doesn't work. The game waits in the server meanwhile. Only a text that wasn't sent is lost.
+
+**Signing out and deleting** (`app/AccountDialog.tsx`) are only on the home screen, in the tab that has the turn. The session closes its connection and asks for `me` again.
+
+| What happens | What the person finds |
+|---|---|
+| They open the link in the same browser | Their game or their room. In a room, the friend sees them away until they go back to it. |
+| They open it in another browser | That one is signed in, without the game. The first one is still a guest, with it. |
+| They open a link that somebody else asked for | They are in the account of that person, without their game. It is there again after they sign out, and the dialog of the account says it. |
+| They sign out with an open game | A guest without that game. It waits in the account. |
+
+[A guest who signs in](#a-guest-who-signs-in) explains the part of the server.
 
 ### Questions for a friend
 
@@ -449,7 +489,9 @@ sequenceDiagram
 
 **The email is never saved.** The person writes it each time, so the server never needs to read it. In its place there is a code (`players/emailCode.ts`), such as `ee715d…@code.invalid`. It is a hash of the email in lower case, made with a key that comes from `REPORTS_KEY`. The same email always gives the same code, so the three ways find the same account. Without the key, nobody can find the email from the code. The real address only goes to the email server.
 
-**When something fails** at the end of any of the three, the browser goes back to the game with a code in the address, such as `?error=INVALID_TOKEN`.
+**When something fails** at the end of any of the three, the browser goes back to the game with a code in the address, such as `?error=INVALID_TOKEN`. Sometimes the server doesn't know which page asked, or can't read SQLite. Then it sends the browser to `/`, and nginx takes it to the game with the same code. A person never sees a JSON there.
+
+**`PUBLIC_URL` is the address of the web app**, because the links and the cookies need the one that the person sees. In front of the server there is always something that serves the page: nginx, or Vite for development.
 
 **The cookie saves work.** A second cookie, signed by the server, says for 5 minutes who the person is. So most requests don't ask SQLite. The other side is that a session that ends in one browser can still work in another one for those 5 minutes.
 
@@ -948,7 +990,7 @@ Each message has a zod schema, and its TypeScript type comes from it, so both si
 Every failure becomes a short code, such as `server_error`. The ones that are a mistake of ours, such as `message_not_read`, also go to one reporter in `App.tsx`, and never include names or messages. The person gets a text and a way to go on. If the rival stops, that is a button to try again, and with the AI also one to go on with the simple rival. If the app crashes, it is a page with a button to reload.
 
 **One tab at a time** (`app/useOnlyTab.ts`).
-All tabs are the same person, and the server only talks with the last connection of each person. So only one tab plays. The browser gives a lock to one tab (Web Locks), and the others show a message with a "Play here" button before they take the game. When a tab loses the lock, its session closes the connection and the game waits in the server. When the playing tab closes, a waiting one goes on. Without https, browsers don't offer locks, and then every tab can play.
+All tabs are the same person, and the server only talks with the last connection of each person. So only one tab plays. The browser gives a lock to one tab (Web Locks), and the others show a message with a "Play here" button before they take the game. Only a tab that [comes back from signing in](#an-account-on-the-screens) takes it without asking. When a tab loses the lock, its session closes the connection and the game waits in the server. When the playing tab closes, a waiting one goes on. Without https, browsers don't offer locks, and then every tab can play.
 
 **Dependency injection.**
 Time, randomness, storage, the rival, `fetch` and the socket are passed in. Tests can replay the same game with a fixed seed. Only `App.tsx`, and `main.ts` in the server, pick the real pieces.
@@ -981,6 +1023,6 @@ The 3D code loads after the first screen. Without WebGL, the same props go to a 
 | `apps/server/test/accounts.test.ts` | With a small email server on the same computer: a guest starts a game, signs in with the link that arrives, and goes on in another browser and another server. A guest who opens the link of somebody else keeps the game. No email is in SQLite, Redis or Grafana. |
 | `apps/server/test/monitoring.test.ts` | Everything that a server sends to Grafana during complete games, and that nothing in it is private. Also a server that can't send it. |
 | `apps/server/test/server.test.ts` | How the process starts and ends, and a Redis that stops, hangs and returns. |
-| `apps/web/e2e` | Four tests in a real browser, with the built web app and server, a real Redis and the 3D board. Three are against the simple rival: a turn with the mouse, a phone with reload and a second tab, and a whole game with the keyboard. In the other one, two people play a whole game in a room, one in English and the other in Spanish, and choose again. They also check accessibility. |
+| `apps/web/e2e` | Five tests in a real browser, with the built web app and server, a real Redis and the 3D board. Three are against the simple rival: a turn with the mouse, a phone with reload and a second tab, and a whole game with the keyboard. In another one, two people play a whole game in a room, one in English and the other in Spanish, and choose again. In the last one, a guest signs in with the link of an email and goes on with the game. They also check accessibility. |
 
 The games, the rooms and the accounts in `apps/server/test` have a last check that is the same for all their tests. Everything that a person received must follow the schemas and, before the end, not have the character of the other side. The logs of every server, also of one that died, must not have a text, a name, a room code, a cookie, an email, the token of a link or the address of a person.

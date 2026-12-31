@@ -116,6 +116,17 @@ export const guest = (returnTo: Me["returnTo"] = null): Me => ({
   totals: null,
 });
 
+const NO_GAMES = { wins: 0, losses: 0, draws: 0 };
+/** Of an account that signed in with a link, so it has no name. */
+export const account = (changes: Partial<Me> = {}): Me => ({
+  ...guest(),
+  type: "account",
+  aiGamesLeft: 3,
+  signIn: ["email"],
+  totals: { simple: NO_GAMES, ai: NO_GAMES, friend: NO_GAMES },
+  ...changes,
+});
+
 export const gameMessage = (changes: Partial<GameMessage> = {}): GameMessage => {
   const cast = { characters: CAST.map(({ id }) => id), names: namesFor(CAST) };
   return {

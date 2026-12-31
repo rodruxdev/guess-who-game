@@ -58,7 +58,7 @@ Each one is a branch on top of the previous one.
 - [x] W14 | F17 | worker | The reports between friends go away | PR 54
 - [x] W15 | F15 | worker | The dialog, the filter and the code before the AI | PR 55
 - [x] W16 | F19, F20 | worker | The server saves a code in the place of the email, only the first name, and nothing about permissions | PR 56
-- [ ] W17 | F18 | worker | The screens: sign in with a link, the account with its totals, sign out and delete | after W16
+- [x] W17 | F18 | worker | The screens: sign in with a link, the account with its totals, sign out and delete | PR 57
 - [ ] W18 | F21 | worker | The pages about privacy and for parents, as drafts for a lawyer | after W17
 - [ ] W19 | F21 | worker | Ready for the internet: the safest cookie, the headers, fewer Redis commands without players, and what T19 left for the hosting | after W18
 - [ ] W21 | F21, F22 | parent and worker | A guide and an example of `.env` to test everything on the owner's computer | after W19
@@ -83,3 +83,4 @@ Each one is a branch on top of the previous one.
 - FL15 (2026-12-30). W15 evidence: lint, typecheck, 2,056 unit tests, 89 with real servers and the 4 browser tests pass. In a real browser with a fake OpenAI, the refused texts never reached it. The leak test looks for the code of a person in the logs, Grafana, SQLite and the messages to the browser. Decided: "Continue game" doesn't show the dialog, because that person read it before the game; the filter also refuses `@` names. Before going online: zero data retention in OpenAI, and a lawyer.
 - FL16 (2026-12-30). Joined check of 30 to 55. Pull request 31 had conflicts with 55 in the evals and in `ai/openAi.ts`, so it now starts from 55 and is the last one to merge. On the joined code: lint, typecheck, 2,087 unit tests, 89 with real servers and the 4 browser tests pass. The Docker image also passes, with two people in `npm run play`: a text that one of them wrote didn't reach the other one or the logs. Two friends played a whole game with `docker compose`.
 - FL17 (2026-12-30). W16 evidence: lint, typecheck, 2,112 unit tests and 90 with real servers pass. An experiment with Better Auth showed first that a code can replace the email in the two ways. A code needs `REPORTS_KEY`: without it, a link starts a new account.
+- FL18 (2026-12-31). W17 evidence: lint, typecheck, 2,190 unit tests, 90 with real servers and 5 browser tests pass, and the link works with the real nginx image. Decided: the tab that the link opens takes the game by itself, and `compose.yaml` sends the links to the port of the web app. `docs/frontend-integration.md` only has the manual checks now: W21 moves them and deletes it.

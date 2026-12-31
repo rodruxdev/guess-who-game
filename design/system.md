@@ -215,6 +215,14 @@ Also derived: `#ffffff` in open fields, `#5b6772` placeholder text, `rgba(206,22
 - **Answers:** three outline buttons of the same width, 48px high, right under the question. None is orange.
 - **After an answer**, the text about the step starts with it: "Dolphin answered "No". Lower the cards that don't fit."
 
+### The account
+
+- **Its button** is at the top of the home screen, on the right: an outline button with "Sign in", the name, or "Your account". A long name is cut.
+- **What has just happened**, such as "You are signed in.", is one line over the buttons of the home screen: bold, with a 4px `--blue` line on its left.
+- **Signing in:** "Send me a link" is the orange button. The other ways are outline buttons under the email, with words and no logo.
+- **The results** are a table without a frame: numbers on the right, a 2px `--edge` line under the titles and 1px `--line` ones between the rows.
+- **Deleting the account** is a quiet button, away from the other two. Its dialog has "Keep it" first, in orange.
+
 ## Painted terrace scene (04)
 
 Every value in this section is **derived** or an illustration color, not a UI token.

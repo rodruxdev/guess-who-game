@@ -25,18 +25,6 @@ describe("home", () => {
     expect(screen.queryByRole("button", { name: "Continue game" })).toBeNull();
   });
 
-  it("is honest that signing in is not ready", async () => {
-    const name = "Sign in";
-    const { user, server } = await openApp();
-    await user.click(button(name));
-    const dialog = screen.getByRole("dialog", { name: "Coming soon" });
-    expect(dialog).toHaveTextContent(/not ready yet/);
-    await user.click(within(dialog).getByRole("button", { name: "Close" }));
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(button(name)).toHaveFocus();
-    expect(server.asked()).toEqual(["/api/me"]);
-  });
-
   it("tells what happens with what the person writes, and only names OpenAI there", async () => {
     const { user, container } = await openApp();
     const link = button("What happens with what you write");

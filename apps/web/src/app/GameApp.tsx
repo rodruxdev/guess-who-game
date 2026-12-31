@@ -6,6 +6,7 @@ import type { GameSession, Opponent, SessionSnapshot } from "../session";
 import type { Language, Nickname } from "@whox-that/core/shared";
 import { hasReadAboutAi, rememberAboutAi } from "./aboutAi";
 import { AboutAiDialog } from "./AboutAiDialog";
+import { AccountDialog } from "./AccountDialog";
 import { BoardArea } from "./board/BoardArea";
 import { CallScreen } from "./CallScreen";
 import { CardsBack } from "./CardsBack";
@@ -25,9 +26,11 @@ import { useRoomLink } from "./roomCode";
 import { Rematch } from "./Rematch";
 import type { RoomEntry } from "./RoomForm";
 import { goOn, HOME, nextShown, type Screen } from "./shown";
+import { SignInDialog } from "./SignInDialog";
 import { ServerNow } from "./timeLeft";
 import { APP_TITLE } from "./title";
 import { NOTICE_ID } from "./ui/SendButton";
+import { useAccount } from "./useAccount";
 import { useActions } from "./useActions";
 import { useReports } from "./useReports";
 import { WaitingRoom } from "./WaitingRoom";
@@ -79,6 +82,7 @@ export function GameApp({ session, i18n }: Props) {
   const [form, setForm] = useState<{ type: "create" } | { type: "join"; code: string } | null>(null);
   /** The rival of a new game, and what the person reads before it: who the AI is, or what they lose. */
   const [asked, setAsked] = useState<{ opponent: Opponent; about: "ai" | "losing" } | null>(null);
+  const account = useAccount(snapshot);
   /** The refusal that the person has already seen. The next one is another object. */
   const [dismissed, setDismissed] = useState<typeof entering | null>(null);
 
@@ -116,6 +120,14 @@ export function GameApp({ session, i18n }: Props) {
     shownScreen.current = screen;
     page.current?.querySelector<HTMLElement>("h1")?.focus();
   }, [screen]);
+
+  const accountDialog = useRef(account.dialog);
+  useEffect(() => {
+    const hasClosed = accountDialog.current !== null && account.dialog === null;
+    accountDialog.current = account.dialog;
+    // No button opened it, or its button is no longer there after signing out.
+    if (hasClosed && document.activeElement === document.body) page.current?.querySelector<HTMLElement>("h1")?.focus();
+  }, [account.dialog]);
 
   const forgetRefusal = () => setDismissed(entering);
   const showForm = (next: typeof form) => {
@@ -235,6 +247,9 @@ export function GameApp({ session, i18n }: Props) {
                 onJoinRoom={(code) => showForm({ type: "join", code })}
                 onResume={session.resume}
                 onAskAgain={session.goHome}
+                news={account.news}
+                onSignIn={() => account.open("signIn")}
+                onAccount={() => account.open("account")}
               />
             )}
             {screen === "waiting" && room && (
@@ -337,9 +352,24 @@ export function GameApp({ session, i18n }: Props) {
           {entering.status === "withoutAi" && entering !== dismissed && (
             <NoAiDialog
               reason={entering.code}
+              isAccount={account.isAccount}
+              onSignIn={
+                account.canSignIn
+                  ? () => {
+                      forgetRefusal();
+                      account.open("signIn");
+                    }
+                  : null
+              }
               onPlaySimple={() => newGame("simple")}
               onClose={forgetRefusal}
             />
+          )}
+          {account.dialog === "signIn" && me?.ok && (
+            <SignInDialog session={session} ways={me.value.signIn} whyNot={account.whyNot} onClose={account.close} />
+          )}
+          {account.dialog === "account" && me?.ok && (
+            <AccountDialog session={session} account={me.value} onEnd={account.end} onClose={account.close} />
           )}
           {roomForm}
         </FriendName>
