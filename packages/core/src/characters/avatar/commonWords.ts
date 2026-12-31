@@ -2,3 +2,8 @@
 export const AVATAR_COMMON_WORDS: readonly string[] = [
   "cabbage", "combustion", "long", "mechanist", "painted", "sang",
 ];
+
+/** Words that look like a name with an "s", or like one backwards ("Hama"), but aren't. */
+export const AVATAR_FALSE_FORMS: readonly string[] = [
+  "amah", "batos", "boulders", "chits", "dukes", "momos", "pipsqueaks", "songs", "tongs", "tyros", "ursas",
+];

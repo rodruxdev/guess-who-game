@@ -145,7 +145,7 @@ async function run({ args, env, folder, print, onInterrupt, fetch, wait = pause 
     timer = setTimeout(() => patience.abort(), MOMENT_MS);
   });
 
-  const newSeat = () => openSeat({ apiKey, series, level, fetch }, budget, patience.signal);
+  const newSeat = () => openSeat({ apiKey, series, level, personCode: "evals", fetch }, budget, patience.signal);
   await runAll(questions, budget, async (question, index) => {
     answered[index] = await askQuestion(question, newSeat(), wait);
     save();

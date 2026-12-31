@@ -6,7 +6,6 @@ export { ERROR_CODES, errorBodySchema, HTTP_STATUS } from "./errors";
 export type { ErrorCode } from "./errors";
 export {
   gamePlaceSchema,
-  nicknameSchema,
   ROOM_CODE_ALPHABET,
   ROOM_CODE_LENGTH,
   roomCodeSchema,

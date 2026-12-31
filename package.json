@@ -14,6 +14,7 @@
   "scripts": {
     "dev": "npm run dev --workspace=@whox-that/web --",
     "dev:server": "node scripts/dev-server.js",
+    "play": "vite build apps/server --ssr play/main.ts --outDir play/dist --logLevel warn && node apps/server/play/dist/main.js",
     "build": "tsc -b && npm run build --workspace=@whox-that/server && npm run build --workspace=@whox-that/web --",
     "deploy": "gh-pages -d apps/web/dist",
     "lint": "eslint . --max-warnings 0",
@@ -23,8 +24,8 @@
     "test:watch": "vitest",
     "coverage": "vitest run --coverage",
     "test:server": "node scripts/test-server.js",
-    "test:e2e": "node scripts/e2e.js",
-    "test:e2e:ci": "node scripts/ci-only.js && playwright test --config=apps/web --forbid-only --trace=retain-on-failure --reporter=list,html",
+    "test:e2e": "node scripts/with-stores.js node scripts/e2e.js",
+    "test:e2e:ci": "node scripts/ci-only.js && node scripts/with-stores.js playwright test --config=apps/web --forbid-only --trace=retain-on-failure --reporter=list,html",
     "tables": "npm run tables --workspace=@whox-that/server --",
     "evals": "vite build apps/server --ssr evals/main.ts --outDir evals/dist --logLevel warn && node --env-file-if-exists=.env apps/server/evals/dist/main.js",
     "reports": "vite build apps/server --ssr reports/main.ts --outDir reports/dist --logLevel warn && node --env-file-if-exists=.env --import ./scripts/development.js apps/server/reports/dist/main.js",

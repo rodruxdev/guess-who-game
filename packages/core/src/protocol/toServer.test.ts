@@ -18,10 +18,15 @@ const ask = { type: "ask", text: "a".repeat(MAX_MESSAGE_LENGTH) };
 
 const VALID: Record<Name, object[]> = {
   watch: [{ gameId: "game-1" }, { roomCode: "AB2XYZ" }],
-  act: [{ action: ask }, { action: ask, sendAnyway: true }, { action: { type: "accept" } }],
+  act: [
+    { action: ask },
+    { action: { type: "accept" } },
+    { action: { type: "askReady", question: "roles:royal+roles:ruler" } },
+    { action: { type: "answerReady", answer: "no" } },
+  ],
   start: [{}],
   leave: [{}],
-  report: [{}, { reason: "offensive" }, { reason: "unfair" }, { messageId: "m3", reason: "wrong_answer" }],
+  report: [{ messageId: "m3" }, { messageId: "m3", reason: "wrong_answer" }],
   rematch: [{}],
   rivalChoice: [{ choice: "simple" }, { choice: "tryAgain" }],
 };
@@ -33,11 +38,14 @@ const INVALID: Record<Name, unknown[]> = {
     ask,
     { action: { ...ask, text: `${ask.text}a` } },
     { action: { type: "tick" } },
-    { action: ask, sendAnyway: false },
+    { action: { type: "askReady", question: "hairColor:purple" } },
+    { action: { type: "askReady", question: "Is your character bald?" } },
+    { action: { type: "answerReady", answer: "Yes, of course" } },
+    { action: { type: "answerReady", answer: "dontKnow" } },
   ],
   start: [],
   leave: [],
-  report: [{ reason: "They wrote my address" }, { messageId: 3 }],
+  report: [{}, { reason: "wrong_answer" }, { messageId: "m3", reason: "They wrote my address" }, { messageId: 3 }],
   rematch: [],
   rivalChoice: [{}, { choice: "wait" }],
 };

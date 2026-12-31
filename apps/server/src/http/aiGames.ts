@@ -1,12 +1,12 @@
 import type { Person } from "../players";
-import { type Counter, type Limits, networkHash } from "./limits";
+import { type Counter, type Limits, networkCounters } from "./limits";
 
 /** Each day, by the day in UTC. */
 const OF_AN_ACCOUNT = 3;
 /** Only once. For more, they have to sign in. */
 const OF_A_GUEST = 1;
-/** Each day, for all the guests together, because anybody can be a new guest by deleting their cookies. */
-const OF_A_NETWORK = 5;
+/** Each day in each network. Anybody can be a new guest by deleting their cookies, or have many emails. */
+const OF_A_NETWORK = { trials: 5, accounts: 20 };
 
 /** In seconds. */
 const DAY = 24 * 60 * 60;
@@ -26,11 +26,14 @@ export function createAiGames({ limits, networksKey, now }: AiGamesOptions) {
   /** Where a game that starts now counts. The names have the day, so it is given back to the same one. */
   function countersOf(person: Person | null, address: string | undefined): Counter[] {
     const today = new Date(now()).toISOString().slice(0, 10);
-    if (person?.account) return [{ name: `ai:day:${today}:${person.id}`, max: OF_AN_ACCOUNT, seconds: DAILY }];
-    const network = networkHash(networksKey, address);
-    const ofNetwork = { name: `ai:trials:${today}:${network}`, max: OF_A_NETWORK, seconds: DAILY };
+    const ofNetwork = (who: keyof typeof OF_A_NETWORK) =>
+      networkCounters(networksKey, address, { name: `ai:${who}:${today}`, max: OF_A_NETWORK[who], seconds: DAILY });
+    if (person?.account) {
+      return [{ name: `ai:day:${today}:${person.id}`, max: OF_AN_ACCOUNT, seconds: DAILY }, ...ofNetwork("accounts")];
+    }
     // Somebody new hasn't used theirs.
-    return person ? [{ name: `ai:trial:${person.id}`, max: OF_A_GUEST, seconds: TRIAL }, ofNetwork] : [ofNetwork];
+    const own = person ? [{ name: `ai:trial:${person.id}`, max: OF_A_GUEST, seconds: TRIAL }] : [];
+    return [...own, ...ofNetwork("trials")];
   }
 
   return {

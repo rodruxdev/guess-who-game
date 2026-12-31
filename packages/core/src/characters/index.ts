@@ -15,6 +15,9 @@ export type {
   CharacterAttributes,
   CharacterSet,
 } from "./character";
-export { namesFor } from "./characterNames";
+export { allNamesFor, namesFor } from "./characterNames";
 export { drawCharacters, PoolTooSmallError } from "./drawCharacters";
 export type { RandomSource } from "./drawCharacters";
+export { findName } from "./findName";
+export { anyOf, conceptTruth, factsOf, questionsFor, valuesOf } from "./knowledge";
+export type { Attribute, Fact, Truth } from "./knowledge";

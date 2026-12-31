@@ -13,9 +13,9 @@ import {
 
 test("plays a full turn on the 3D board with the mouse", async ({ page }) => {
   await page.goto("./");
-  await expect(button(page, "Play against the AI")).toBeVisible();
+  await expect(button(page, "Play against the simple rival")).toBeVisible();
   await expectAccessible(page);
-  await button(page, "Play against the AI").click();
+  await button(page, "Play against the simple rival").click();
 
   await expect3DBoard(page);
   await expectAccessible(page);

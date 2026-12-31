@@ -5,6 +5,7 @@ export interface SentRequest {
   readonly model: string;
   readonly store: boolean;
   readonly max_output_tokens: number;
+  readonly safety_identifier: string;
   readonly input: readonly { readonly role: string; readonly content: string }[];
   readonly text: { readonly format: { readonly type: string; readonly strict: boolean; readonly schema: object } };
 }
@@ -60,18 +61,6 @@ export const breaks = () =>
     }),
     { headers: { "content-type": "application/json" } },
   );
-/** The answer starts and never ends. */
-export const neverEnds = () =>
-  new Response(new ReadableStream({ start: (body) => body.enqueue(new TextEncoder().encode('{"results":[')) }), {
-    headers: { "content-type": "application/json" },
-  });
-/** The answer of the moderation, with a part of what it says about each category. */
-export const moderates = (flagged: boolean) =>
-  json(200, {
-    id: "modr-1",
-    model: "omni-moderation-latest",
-    results: [{ flagged, categories: { harassment: flagged }, category_scores: { harassment: 0.5 } }],
-  });
 export const fails = (status: number, message: string) =>
   json(status, { error: { message, type: "error", code: null } });
 /** Never answers. Like the real `fetch`, it stops when the caller does. */
@@ -83,6 +72,7 @@ export const isSilent = (signal: AbortSignal) =>
 type Reply = (request: SentRequest, signal: AbortSignal) => Response | Promise<Response>;
 
 export const KEY = "sk-not-a-real-key";
+export const PERSON_CODE = "the-code-of-somebody";
 
 /** A fake OpenAI that gives these replies in order, or always the only one. */
 export function fakeOpenAi(...replies: readonly [Reply, ...Reply[]]) {
@@ -104,6 +94,7 @@ export function createFakeRival(replies: readonly [Reply, ...Reply[]], options: 
   const rival = createOpenAiRival({
     apiKey: KEY,
     series: "The Vale",
+    personCode: PERSON_CODE,
     onCall: (call) => calls.push(call),
     fetch,
     ...options,

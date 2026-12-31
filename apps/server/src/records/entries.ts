@@ -34,7 +34,8 @@ export interface FinishedGame {
   readonly endedAt: number;
   readonly rival: "simple" | "ai" | "friend";
   readonly callMode: boolean;
-  readonly language: Language;
+  /** Of the texts of the rival. Null with a friend, because each person reads the game in their own language. */
+  readonly language: Language | null;
   /** With a friend, "person" is any of the two. Null if nobody won. */
   readonly winner: "person" | "rival" | null;
   readonly reason: EndReason;
@@ -44,7 +45,7 @@ export interface FinishedGame {
     /** The AI stopped, and the person went on with the simple rival. */
     readonly simpleTookOver: boolean;
   };
-  /** Only if somebody with an account played, and nobody reported it. It goes to their totals, and not to the line of the game. */
+  /** Only if somebody with an account played. It goes to their totals, and not to the line of the game. */
   readonly accounts?: readonly Played[];
 }
 
@@ -53,14 +54,15 @@ export type Totals = Readonly<
   Record<FinishedGame["rival"], { readonly wins: number; readonly losses: number; readonly draws: number }>
 >;
 
+/** Of an answer in a game with the AI. */
 export interface Report {
   readonly type: "report";
-  /** `<game>/<side of who reports>` for a friend, and `<game>/<message>` for an answer, so each one is there once. */
+  /** `<game>/<message>`, so each answer is there once. */
   readonly id: string;
   readonly reportedAt: number;
   readonly reason: ReportReason | null;
   readonly language: Language;
-  /** Encrypted: one of the contents of reports.ts. */
+  /** Encrypted: the content of reports.ts. */
   readonly text: string;
 }
 

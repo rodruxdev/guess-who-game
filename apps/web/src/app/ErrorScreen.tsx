@@ -4,19 +4,12 @@ import { MessagePage } from "./MessagePage";
 import { safeLanguage } from "./safeLanguage";
 
 /** Reads its texts directly, because the translation library could be what failed. */
-export function ErrorScreen({ hasUnfinishedGame }: { hasUnfinishedGame: () => boolean }) {
+export function ErrorScreen() {
   const [language] = useState(safeLanguage);
-  const [isGameKept] = useState(hasUnfinishedGame);
   const { board, crash } = TRANSLATIONS[language];
   return (
-    <MessagePage
-      language={language}
-      title={crash.title}
-      button={board.reload}
-      onClick={() => location.reload()}
-    >
+    <MessagePage language={language} title={crash.title} button={board.reload} onClick={() => location.reload()}>
       <p>{crash.text}</p>
-      {isGameKept && <p>{crash.saved}</p>}
     </MessagePage>
   );
 }

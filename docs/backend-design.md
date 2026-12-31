@@ -2,9 +2,9 @@
 
 **Status:** agreed on 2026-12-28, and being built in the order of the tasks. When a part is built, its description moves to [architecture.md](architecture.md). This file disappears at the end.
 
-The server runs every game. It keeps both hidden characters, checks every action and sends each person only what they may see. The rules are the ones the frontend already uses.
+The server runs every game. It keeps both hidden characters, checks every action and sends each person only what they may see. The rules are in `packages/core`, and only the server applies them.
 
-Already built, and described in [architecture.md](architecture.md#server): complete games against the AI and the simple rival, the budget of the AI and the AI games of each person, friend rooms with call mode and rematches, the sockets, Redis, guests, accounts and their totals, several servers at the same time, finished games and reports in SQLite, the check of offensive messages and links, the limits, and the monitoring.
+Already built, and described in [architecture.md](architecture.md#server): complete games against the AI and the simple rival, the budget of the AI and the AI games of each person, friend rooms with call mode and rematches, the sockets, Redis, guests, accounts and their totals, several servers at the same time, finished games and reports in SQLite, the limits, and the monitoring.
 
 The [brief](release-1-brief.md) says what the game does. The [task document](../odd/tasks/backend-mvp.md) says who builds each part and in what order.
 
@@ -33,17 +33,10 @@ graph TD
 | Package | What it has |
 |---|---|
 | `packages/core` | `game`, `characters`, `rival` and `shared`, plus `protocol`: every message between browser and server, as zod schemas |
-| `apps/web` | Today's `app`, `scene`, `i18n` and `session`. It keeps working without a server until the integration. |
+| `apps/web` | `app`, `scene`, `i18n` and `session`. It needs the server for every game. |
 | `apps/server` | Everything below |
 
 `web` and `server` never import each other. Lint enforces it, along with the borders that exist today.
-
-## Offensive messages
-
-The server [does its part](architecture.md#offensive-messages-and-links). These screens are missing:
-
-1. The person who wrote a message that may be offensive sees a warning, and can edit it or send it anyway.
-2. If they send it, the friend sees an alert with it: it may be offensive, and they can leave and report.
 
 ## Data
 
@@ -52,8 +45,6 @@ Redis only has [what is happening now](architecture.md#what-redis-has), and that
 ### SQLite: only what must last
 
 Finished games, reports, [accounts](architecture.md#what-an-account-keeps) and their totals [are built](architecture.md#what-lasts).
-
-Players must be told that we can read what is reported.
 
 ## Signing in
 
@@ -80,18 +71,13 @@ Start with the least information and add more only if the evals ask for it.
 
 The first run of the evals is the baseline. The owner then decides which result is good enough.
 
-### What is missing when the AI fails
-
-- The screen to choose between the simple rival and trying again.
-- When the budget of the day is spent, or the person has no AI games left, the screen of a new game offers the simple rival.
-
 ## Monitoring
 
-It [is built](architecture.md#monitoring), and also the numbers of the AI. The server only has to give them when it uses the AI: each call, and how much of today's money is spent.
+It [is built](architecture.md#monitoring), also for the AI: each call, and how much of today's money is spent.
 
 Grafana keeps 14 days and shows how things work now. SQLite has what we compare months later, such as two versions of the prompt.
 
 ## Run it on a computer
 
-The [README](../README.md#everything-with-docker) explains it. Still missing: a screen that uses the server.
+The [README](../README.md#everything-with-docker) explains it. The web app plays every game with the server: against the AI, against the simple rival, and with friends, with turns or on a call. [frontend-integration.md](frontend-integration.md) has the screens that are missing.
 

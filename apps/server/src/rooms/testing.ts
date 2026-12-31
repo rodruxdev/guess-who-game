@@ -1,10 +1,11 @@
+import { type Character, conceptTruth, factsOf, questionsFor } from "@whox-that/core/characters";
 import type { PlayerAction } from "@whox-that/core/game";
-import { toBrowserSchemas } from "@whox-that/core/protocol";
-import { CAST } from "@whox-that/core/rival/testing";
+import { type GameMessage, toBrowserSchemas } from "@whox-that/core/protocol";
+import { BRAM, CAST } from "@whox-that/core/rival/testing";
+import type { Nickname } from "@whox-that/core/shared";
 import { expect } from "vitest";
 import type { HandOver, Place, Plan } from "../games";
 import { MemorySaved, newParts } from "../games/testing";
-import { createReporter, decrypt, type Report, type ReportContent, reportContentSchema } from "../records";
 import { newCode } from "./code";
 import type { RoomMessages } from "./messages";
 import type { Room } from "./room";
@@ -37,23 +38,13 @@ export class MemoryRoomStore extends MemorySaved<Room, "room"> implements RoomSt
   };
 }
 
-const REPORTS_KEY = Buffer.alloc(32, 1);
-
-export const contentOf = ({ id, text }: Report): ReportContent =>
-  reportContentSchema.parse(JSON.parse(decrypt(REPORTS_KEY, id, text)));
-
-/**
- * The part of a server that runs rooms, with everything it logs and delivers. Every server is alive, and no text
- * is offensive.
- */
+/** The part of a server that runs rooms, with everything it logs and delivers. Every server is alive. */
 export function newRooms({ random, ...options }: Partial<RoomsOptions> = {}) {
   const { logs, delivered, parts } = newParts(random);
   const rooms = createRooms({
     store: new MemoryRoomStore(),
     newCode,
-    mayBeOffensive: () => Promise.resolve(false),
     aliveAmong: (servers) => Promise.resolve(new Set(servers)),
-    newReport: createReporter(REPORTS_KEY),
     ...parts,
     ...options,
   });
@@ -63,8 +54,8 @@ export function newRooms({ random, ...options }: Partial<RoomsOptions> = {}) {
 export const ANA = "id-of-ana";
 export const BEN = "id-of-ben";
 export const EVE = "id-of-eve";
-export const NAMES = { [ANA]: "Ana", [BEN]: "Ben", [EVE]: "Eve" };
 export type Person = typeof ANA | typeof BEN | typeof EVE;
+export const NICKNAMES: Readonly<Record<Person, Nickname>> = { [ANA]: "koala", [BEN]: "lynx", [EVE]: "panda" };
 
 export const OK = { ok: true };
 export const refused = (code: string) => ({ ok: false, error: { code } });
@@ -105,7 +96,7 @@ export async function expectNoLeak(rooms: Rooms, code: string) {
 }
 
 /** Their connection in the server "one", unless a test needs another one. */
-export const connectionOf = (personId: Person, server = "one") => `${server}/socket-of-${NAMES[personId]}`;
+export const connectionOf = (personId: Person, server = "one") => `${server}/socket-of-${NICKNAMES[personId]}`;
 
 export async function watch(rooms: Rooms, personId: Person, code: string, server?: string) {
   expect(await rooms.watch(personId, code, connectionOf(personId, server))).toEqual(OK);
@@ -118,10 +109,9 @@ export async function goAway(rooms: Rooms, personId: Person, code: string) {
 /** A room where only Ana is, connected. */
 export async function anasRoom(rooms: Rooms, settings: Partial<NewRoom> = {}): Promise<string> {
   const code = await rooms.create(ANA, {
-    language: "en",
     timerMinutes: null,
     callMode: false,
-    nickname: NAMES[ANA],
+    nickname: NICKNAMES[ANA],
     ...settings,
   });
   await watch(rooms, ANA, code);
@@ -129,12 +119,44 @@ export async function anasRoom(rooms: Rooms, settings: Partial<NewRoom> = {}): P
 }
 
 export async function enter(rooms: Rooms, personId: Person, code: string) {
-  expect(await rooms.join(personId, code, NAMES[personId])).toEqual(OK);
+  expect(await rooms.join(personId, code, NICKNAMES[personId])).toEqual(OK);
   await watch(rooms, personId, code);
 }
 
 export async function act(rooms: Rooms, personId: Person, code: string, action: PlayerAction) {
   expect(await rooms.act(personId, code, action)).toEqual(OK);
+}
+
+export const ASK = { type: "askReady", question: "hairPresent:no" } as const;
+export const YES = { type: "answerReady", answer: "yes" } as const;
+
+const truthOf = (character: Character, code: string) => conceptTruth(character, { any: factsOf(code) });
+
+/** What an honest person does next after the start, who knows only what they receive. */
+export function nextAction({ view, characters }: GameMessage): PlayerAction {
+  const find = (id: string | null) => characters.find((character) => character.id === id)!;
+  const asked = view.history.filter((entry) => entry.type === "ready");
+  const own = asked.filter(({ side }) => side === "player");
+  if (view.phase === "answering") {
+    const truth = truthOf(find(view.own.secret), asked.at(-1)!.question);
+    return truth === null ? { type: "dontKnow" } : { type: "answerReady", answer: truth ? "yes" : "no" };
+  }
+  if (view.phase === "asking") {
+    const guessed = view.history.flatMap((entry) => (entry.type === "guess" && entry.side === "player" ? [entry.character] : []));
+    const possible = view.own.cards.filter(({ character, down }) => !down && !guessed.includes(character));
+    const left = possible.map(({ character }) => find(character));
+    const useful = questionsFor(left).filter(
+      ({ code }) => !own.some(({ question }) => question === code) && left.some((one) => truthOf(one, code) === false),
+    );
+    // The first time, one that Ben can't answer, so the game has the three answers.
+    const next = own.length === 0 ? useful.find(({ code }) => truthOf(BRAM, code) === null) : useful[0];
+    return next ? { type: "askReady", question: next.code } : { type: "guess", character: left[0]!.id };
+  }
+  const { question, answer } = own.at(-1)!;
+  const position = view.own.cards.findIndex(
+    ({ character, down }) => !down && truthOf(find(character), question) === (answer === "no"),
+  );
+  return position >= 0 ? { type: "setCard", position, down: true } : { type: "endTurn" };
 }
 
 export async function choose(rooms: Rooms, code: string) {

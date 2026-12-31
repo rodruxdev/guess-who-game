@@ -4,6 +4,7 @@ import {
   act,
   ANA,
   anasRoom,
+  ASK,
   BEN,
   connectionOf,
   enter,
@@ -185,7 +186,7 @@ describe("the timer", () => {
     expect(view.turnNumber).toBe(1);
     await pass(1);
 
-    expect(await rooms.act(late, code, { type: "ask", text: "Bald?" })).toEqual(rejected("not_your_turn"));
+    expect(await rooms.act(late, code, ASK)).toEqual(rejected("not_your_turn"));
 
     const after = await gameSeen(rooms, other, code);
     expect(after.version).toBe(version + 1);
@@ -217,6 +218,16 @@ describe("after a long time without any server", () => {
 });
 
 describe("a room", () => {
+  it("says when it closes, after a game", async () => {
+    const { rooms } = newRooms();
+    const code = await playing(rooms);
+    expect((await seen(rooms, ANA, code)).room.closesAt).toBeNull();
+
+    expect(await rooms.leave(BEN, code)).toEqual(OK);
+
+    expect((await seen(rooms, ANA, code)).room.closesAt).toBe(Date.now() + 30 * MINUTE);
+  });
+
   it("keeps the plan of a change that comes while a server looks at it", async () => {
     const store = new MemoryRoomStore();
     const nothing = (): Promise<void> => Promise.resolve();
@@ -261,11 +272,11 @@ describe("a room", () => {
     await goAway(rooms, ANA, code);
     await pass(30 * MINUTE - SECOND);
 
-    expect(await rooms.join(BEN, code, "Ben")).toEqual(OK);
+    expect(await rooms.join(BEN, code, "lynx")).toEqual(OK);
     await pass(5 * SECOND);
     await watch(rooms, BEN, code);
 
-    expect((await seen(rooms, BEN, code)).room).toMatchObject({ state: "choosing", rival: { name: "Ana" } });
+    expect((await seen(rooms, BEN, code)).room).toMatchObject({ state: "choosing", rival: { name: "koala" } });
   });
 
   it("is closed for who joins at the last moment, also if no server has looked", async () => {
@@ -274,7 +285,7 @@ describe("a room", () => {
     await goAway(rooms, ANA, code);
     await pass(30 * MINUTE);
 
-    expect(await rooms.join(BEN, code, "Ben")).toEqual(NOT_FOUND);
+    expect(await rooms.join(BEN, code, "lynx")).toEqual(NOT_FOUND);
 
     expect(await rooms.openRoomOf(ANA)).toBeNull();
     expect(await rooms.openRoomOf(BEN)).toBeNull();

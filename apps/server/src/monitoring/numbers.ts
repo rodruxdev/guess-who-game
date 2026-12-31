@@ -28,7 +28,6 @@ const REASONS = Object.keys({
   no_discards: true,
   message_limit: true,
   abandoned: true,
-  reported: true,
 } satisfies Record<EndReason, true>);
 
 const JOBS = Object.keys({ answer: true, playTurn: true, findMismatches: true } satisfies Record<AiCall["job"], true>);
@@ -37,7 +36,7 @@ const LOOP_CHECK_MS = 20;
 /** A reading that takes longer has failed. Without this, one that hangs would hold back all the numbers. */
 const READING_MS = 2_000;
 
-async function inTime(reading: number | Promise<number>): Promise<number> {
+async function inTime<Value>(reading: Value | Promise<Value>): Promise<Value> {
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => reject(new Error("The reading takes too long")), READING_MS);
@@ -50,6 +49,8 @@ export interface Readings {
   readonly connections: () => number;
   /** How many entries wait for SQLite. */
   readonly outbox: () => Promise<number>;
+  /** The used part of the memory of Redis, from 0 to 1. Null if nobody knows it. */
+  readonly redisMemory?: () => Promise<number | null>;
   /** How much of today's money for the AI is spent, from 0 to 1. */
   readonly aiBudget?: () => number | Promise<number>;
 }
@@ -82,8 +83,6 @@ export function createNumbers(meter: Meter) {
   const calls = counter("whox.calls", "Calls to Redis, SQLite, OpenAI and the rival");
   // service, operation
   const callSeconds = seconds("whox.call.duration", "How long those calls take");
-  // result ("fine", "flagged" or "not_checked")
-  const texts = counter("whox.texts", "Texts and nicknames, and what OpenAI says of them");
   // ai_job, model, result
   const aiCalls = counter("whox.ai.calls", "Calls to the AI that plays");
   // ai_job, model, kind
@@ -100,7 +99,6 @@ export function createNumbers(meter: Meter) {
   }
   for (const each of [created, joined]) each.add(0);
   for (const type of ["game", "room"]) lost.add(0, { type });
-  for (const result of ["fine", "flagged", "not_checked"]) texts.add(0, { result });
 
   function called(service: Part, operation: string, result: "ok" | "failed", took: number): void {
     const labels = { service, operation };
@@ -110,8 +108,11 @@ export function createNumbers(meter: Meter) {
     callSeconds.record(took, labels);
   }
 
-  function gauge(name: string, options: MetricOptions, read: () => number | Promise<number>): void {
-    meter.createObservableGauge(name, options).addCallback(async (result) => result.observe(await inTime(read())));
+  function gauge(name: string, options: MetricOptions, read: () => number | null | Promise<number | null>): void {
+    meter.createObservableGauge(name, options).addCallback(async (result) => {
+      const value = await inTime(read());
+      if (value !== null) result.observe(value);
+    });
   }
 
   return {
@@ -133,7 +134,6 @@ export function createNumbers(meter: Meter) {
     roomCreated: () => created.add(1),
     roomJoined: () => joined.add(1),
     saveLost: (type: "game" | "room") => lost.add(1, { type }),
-    textChecked: (result: "fine" | "flagged" | "not_checked") => texts.add(1, { result }),
     /** Once, if the AI can play. For the same reason as the zeros above. */
     aiStarts(model: string): void {
       for (const ai_job of JOBS) {
@@ -157,10 +157,11 @@ export function createNumbers(meter: Meter) {
     },
 
     /** Once, when the server has everything. */
-    observe: ({ connections, outbox, aiBudget }: Readings): void => {
+    observe: ({ connections, outbox, redisMemory, aiBudget }: Readings): void => {
       gauge("whox.connections", { description: "Connections that are open now" }, connections);
       gauge("whox.outbox.entries", { description: "Entries that wait for SQLite. Every server sees the same ones." }, outbox);
       gauge("whox.memory", { description: "Memory of the process", unit: "By" }, () => process.memoryUsage.rss());
+      if (redisMemory) gauge("whox.redis.memory_used", { description: "Used part of the memory of Redis, from 0 to 1" }, redisMemory);
       if (aiBudget) gauge("whox.ai.budget_used", { description: "Spent part of today's money, from 0 to 1" }, aiBudget);
 
       // It measures the time between two checks, so without any delay it is the time that we choose here.

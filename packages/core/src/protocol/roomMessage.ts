@@ -1,9 +1,9 @@
 import { z } from "zod";
-import { idSchema, nameSchema, roomCodeSchema, roomSettingsSchema, sentAtSchema } from "./fields";
+import { idSchema, nicknameSchema, roomCodeSchema, roomSettingsSchema, sentAtSchema } from "./fields";
 import { countSchema, sideSchema } from "./view";
 
 const personSchema = z.strictObject({
-  name: nameSchema,
+  name: nicknameSchema,
   connected: z.boolean(),
   /** Their character, never which one. */
   hasChosen: z.boolean(),
@@ -26,6 +26,8 @@ export const roomMessageSchema = z.strictObject({
   admin: sideSchema,
   /** When the friend becomes the admin. Null unless the admin is away. */
   adminChangeAt: z.number().nullable(),
+  /** When the room closes if nothing else happens: 30 minutes after a game ends without a rematch. */
+  closesAt: z.number().nullable(),
 });
 
 export type RoomMessage = z.infer<typeof roomMessageSchema>;

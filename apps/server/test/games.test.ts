@@ -1,7 +1,7 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { expectNoLeak } from "../src/games/testing";
 import { Browser, endAll, openSocket, send, until } from "./browser";
-import { FINE, health, redisCable, type Server, sqlite, startedServer, stopped } from "./servers";
+import { FINE, health, redisCable, redisCli, type Server, sqlite, startedServer, stopped } from "./servers";
 
 const ASK = { type: "ask", text: "Is it female?" } as const;
 const failed = (code: string) => ({ ok: false, error: { code } });
@@ -68,7 +68,7 @@ describe.concurrent("a game through the server", { timeout: 80_000 }, () => {
 
     expect(await send(ana.socket, "leave", {})).toEqual({ ok: true });
 
-    await until(() => expect(ana.game.summary?.result).toEqual({ winner: "rival", reason: "abandoned" }));
+    await until(() => expect(ana.game.summary?.result).toEqual({ winner: "rival", reason: "surrender" }));
   });
 
   it("is also kept when its server can't open SQLite, because another one does it", async () => {
@@ -81,7 +81,7 @@ describe.concurrent("a game through the server", { timeout: 80_000 }, () => {
 
     await until(() => expect(ana.game.view.phase).toBe("ended"));
     // The servers look at what is missing every 30 seconds.
-    expect(await finishedGame(gameId, 40_000)).toMatchObject({ winner: "rival", reason: "abandoned" });
+    expect(await finishedGame(gameId, 40_000)).toMatchObject({ winner: "rival", reason: "surrender" });
   });
 
   it("applies the actions in the order they were sent, without waiting for each reply", async () => {
@@ -285,7 +285,6 @@ describe.concurrent("the server refuses", { timeout: 20_000 }, () => {
     for (const [name, data] of [
       ["start", {}],
       ["rematch", {}],
-      ["report", { reason: "wrong_answer" }],
       ["report", { messageId: "m3" }],
       ["rivalChoice", { choice: "simple" }],
     ] as const) {
@@ -323,4 +322,26 @@ describe.concurrent("the server refuses", { timeout: 20_000 }, () => {
 
     expect(refused.map(({ connected }) => connected)).toEqual([false, false, false]);
   });
+});
+
+// Alone, because no other test could start a game meanwhile.
+it("starts nothing new while Redis is almost full, and the open games go on", { timeout: 30_000 }, async () => {
+  const [ana, eve] = [new Browser(), new Browser()];
+  await ana.enter(one);
+  /** The server asks Redis every 5 seconds. */
+  const soon = { timeout: 8_000, interval: 500 };
+
+  // Redis has 64 MB in these tests.
+  await redisCli("SETRANGE", "filler", String(54 * 1024 * 1024), "x");
+  try {
+    await vi.waitFor(async () => expect(await eve.cantPlayAi(one)).toEqual({ status: 503, code: "server_full" }), soon);
+    const [character] = ana.game.characters;
+    await ana.act({ type: "choose", character: character!.id });
+    expect(await send(ana.socket, "leave", {})).toEqual({ ok: true });
+  } finally {
+    await redisCli("DEL", "filler");
+  }
+
+  await vi.waitFor(() => eve.newGame(one), soon);
+  for (const said of ["Redis is almost full", "Redis has room again"]) expect(one.output.logs.split(said)).toHaveLength(2);
 });

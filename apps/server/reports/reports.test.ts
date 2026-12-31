@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { createArchive } from "../src/data";
-import { createAnswerReporter, createReporter } from "../src/records";
+import { createAnswerReporter } from "../src/records";
 import { runReports } from "./run";
 
 const TABLES = join(import.meta.dirname, "../migrations");
@@ -24,25 +24,15 @@ async function run(env: Record<string, string>) {
   return { code, lines };
 }
 
-/** Ana reports what Ben wrote. */
-const report = (key: Buffer, gameId: string, at: number, name: string | null, texts: readonly string[]) =>
-  createReporter(key)({
-    gameId,
-    by: "player",
-    reason: name === null ? null : "offensive",
-    language: "es",
-    name,
-    messages: texts.map((text, index) => ({ id: String(index), role: "rival", text, status: "sent" })),
-    at,
-  });
+const ANSWER = { messageId: "m3", reason: "wrong_answer", language: "en", character: "Mira Vale", question: "Bald?", answer: "Yes" } as const;
 
 it("shows the newest report first, also when one of them can't be decrypted", async () => {
   const archive = createArchive({ url: databaseUrl(), tables: TABLES });
   const day = (date: number) => Date.UTC(2026, 11, date, 9, 5);
   for (const entry of [
-    report(KEY, "one", day(1), "Ben", ["Hello", "Bye"]),
-    report(Buffer.alloc(32, "x"), "two", day(2), "Ben", ["Hidden"]),
-    report(KEY, "three", day(3), null, []),
+    createAnswerReporter(KEY)({ ...ANSWER, gameId: "one", at: day(1) }),
+    createAnswerReporter(Buffer.alloc(32, "x"))({ ...ANSWER, gameId: "two", at: day(2) }),
+    createAnswerReporter(KEY)({ ...ANSWER, gameId: "three", at: day(3), reason: null }),
   ]) {
     await archive.keep(entry);
   }
@@ -53,21 +43,19 @@ it("shows the newest report first, also when one of them can't be decrypted", as
     REPORTS_KEY: KEY.toString("base64"),
   });
 
+  const content = ["  Character: Mira Vale", "  Question: Bald?", "  Answer: Yes"];
   expect(lines).toEqual([
     `Database: ${databaseUrl()}`,
     "Reports: 3",
     "",
-    "2026-12-03 09:05 UTC, reason: none, language: es",
-    "  Nickname: none",
-    "  They wrote nothing.",
+    "2026-12-03 09:05 UTC, reason: none, language: en",
+    ...content,
     "",
-    "2026-12-02 09:05 UTC, reason: offensive, language: es",
+    "2026-12-02 09:05 UTC, reason: wrong_answer, language: en",
     "  It can't be decrypted. It was written with another REPORTS_KEY, or changed later.",
     "",
-    "2026-12-01 09:05 UTC, reason: offensive, language: es",
-    "  Nickname: Ben",
-    "  > Hello",
-    "  > Bye",
+    "2026-12-01 09:05 UTC, reason: wrong_answer, language: en",
+    ...content,
   ]);
   expect(code).toBe(0);
 });
@@ -99,12 +87,13 @@ it("shows an answer of the AI with its question and the character", async () => 
 
 it("replaces what could change the terminal, and nothing else", async () => {
   const archive = createArchive({ url: databaseUrl(), tables: TABLES });
-  await archive.keep(report(KEY, "one", 0, "B\u001b[31men", ["a\r\nb\u202ec\u0007", "¿Qué? 👩‍🚀"]));
+  const answer = "B\u001b[31m\u202een\r\n¿Qué? 👩‍🚀";
+  await archive.keep(createAnswerReporter(KEY)({ ...ANSWER, gameId: "one", at: 0, answer }));
   await archive.close();
 
   const { lines } = await run({ DATABASE_URL: databaseUrl(), REPORTS_KEY: KEY.toString("base64") });
 
-  expect(lines.slice(-3)).toEqual(["  Nickname: B\ufffd[31men", "  > a\ufffd\ufffdb\ufffdc\ufffd", "  > ¿Qué? 👩‍🚀"]);
+  expect(lines.at(-1)).toBe("  Answer: B\ufffd[31m\ufffden\ufffd\ufffd¿Qué? 👩‍🚀");
 });
 
 it("doesn't create the tables of a database that no server has used", async () => {

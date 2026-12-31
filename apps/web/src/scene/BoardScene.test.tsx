@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BoardScene } from "./BoardScene";
+import { FALL_MS } from "./engine/motion";
 import { CardList } from "./flat/CardList";
 import { FallbackBoard } from "./flat/FallbackBoard";
 import type { BoardProps } from "./types";
@@ -121,5 +122,44 @@ describe("board scene without WebGL", () => {
     expect(onReady).toHaveBeenCalledOnce();
     await userEvent.click(card("Person 0, up"));
     expect(given.onToggleCard).toHaveBeenCalledExactlyOnceWith(0);
+  });
+
+  describe("when other people come to the cards", () => {
+    const others = (down = false) =>
+      props().cards.map((_, i) => ({ id: `other-${i}`, name: `Other ${i}`, pictureUrl: null, down: down && i === 5 }));
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it("changes them once all have fallen, and nobody can press them before", () => {
+      const given = props();
+      const { rerender } = render(<BoardScene {...given} />);
+      rerender(<BoardScene {...given} cards={others()} />);
+      // What changes meanwhile isn't lost, and the time doesn't start again.
+      act(() => void vi.advanceTimersByTime(FALL_MS - 1));
+      rerender(<BoardScene {...given} cards={others(true)} />);
+      expect(screen.getAllByRole("button", { name: /^Person \d+, down$/ })).toHaveLength(24);
+      fireEvent.click(card("Person 0, down"));
+      expect(given.onToggleCard).not.toHaveBeenCalled();
+      act(() => void vi.advanceTimersByTime(1));
+      expect(card("Other 0, up")).toBeInTheDocument();
+      expect(card("Other 5, down")).toBeInTheDocument();
+      fireEvent.click(card("Other 0, up"));
+      expect(given.onToggleCard).toHaveBeenCalledExactlyOnceWith(0);
+    });
+
+    it("changes them at once without motion", () => {
+      const given = props({ reducedMotion: true });
+      const { rerender } = render(<BoardScene {...given} />);
+      rerender(<BoardScene {...given} cards={others()} />);
+      expect(card("Other 0, up")).toBeInTheDocument();
+    });
+
+    it("moves the cards of the same people at once", () => {
+      const given = props();
+      const { rerender } = render(<BoardScene {...given} />);
+      rerender(<BoardScene {...given} cards={given.cards.map((one, i) => ({ ...one, down: i === 2 }))} />);
+      expect(card("Person 2, down")).toBeInTheDocument();
+      expect(card("Person 1, up")).toBeInTheDocument();
+    });
   });
 });

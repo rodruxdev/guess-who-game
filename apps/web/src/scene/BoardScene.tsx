@@ -14,6 +14,7 @@ import { FallbackBoard } from "./flat/FallbackBoard";
 import { gridFor } from "./engine/layout";
 import { hasWebGL } from "./engine/quality";
 import type { BoardSceneProps, UnavailableReason } from "./types";
+import { useDealtCards } from "./useDealtCards";
 import "./scene.css";
 
 /* Three.js and the scene stay out of the first download. */
@@ -21,6 +22,7 @@ const loadScene = () => import("./engine/SceneCanvas");
 const SceneCanvas = lazy(loadScene);
 
 const RESTORE_LIMIT_MS = 4000;
+const NONE: ReadonlySet<number> = new Set();
 
 class SceneBoundary extends Component<
   { onError: () => void; children: ReactNode },
@@ -39,9 +41,11 @@ class SceneBoundary extends Component<
 }
 
 /** Both boards on the painted terrace. It fills its container and needs a sized parent. */
-export function BoardScene(props: BoardSceneProps) {
+export function BoardScene({ cards: given, clickable: usable, ...others }: BoardSceneProps) {
+  const { cards, isDealing } = useDealtCards(given, others.reducedMotion);
+  /* a click would be for somebody who is leaving */
+  const props = { ...others, cards, clickable: isDealing ? NONE : usable };
   const {
-    cards,
     rivalCards,
     clickable,
     onToggleCard,
@@ -72,10 +76,10 @@ export function BoardScene(props: BoardSceneProps) {
     if (unavailable) callbacks.current.onUnavailable?.(unavailable);
   }, [unavailable]);
 
-  const usable = ready || unavailable !== null;
+  const isUsable = ready || unavailable !== null;
   useEffect(() => {
-    if (usable) callbacks.current.onReady?.();
-  }, [usable]);
+    if (isUsable) callbacks.current.onReady?.();
+  }, [isUsable]);
 
   /* The browser often gives a lost context back. If it does not, the fallback stays. */
   useEffect(() => {

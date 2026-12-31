@@ -1,3 +1,4 @@
+import type { QuestionCode } from "../shared";
 import type { TIMER_MINUTES } from "./limits";
 
 /** Everything here is plain JSON data, so a server can own the state later. */
@@ -32,8 +33,9 @@ export interface GameSetup {
   readonly messageLimit?: number;
 }
 
-export type QuestionOutcome = "open" | "accepted" | "unknown" | "unanswered" | "unclear";
+export type QuestionOutcome = "open" | "accepted" | "unknown" | "unclear";
 
+/** A written question, which only exists against the AI. */
 export interface QuestionEntry {
   readonly type: "question";
   readonly id: number;
@@ -49,6 +51,17 @@ export interface QuestionEntry {
   readonly clarification?: string;
 }
 
+/** A ready-made question between two people. It has only codes, so each one reads it in their language. */
+export interface ReadyEntry {
+  readonly type: "ready";
+  readonly id: number;
+  readonly turnNumber: number;
+  readonly side: Side;
+  readonly question: QuestionCode;
+  /** Null until the other side answers, and also if their time ended first. */
+  readonly answer: "yes" | "no" | "dontKnow" | null;
+}
+
 export interface GuessEntry {
   readonly type: "guess";
   readonly id: number;
@@ -58,7 +71,7 @@ export interface GuessEntry {
   readonly correct: boolean;
 }
 
-export type HistoryEntry = QuestionEntry | GuessEntry;
+export type HistoryEntry = QuestionEntry | ReadyEntry | GuessEntry;
 
 export type EndReason =
   | "correct_guess"
@@ -67,11 +80,10 @@ export type EndReason =
   | "unknown_answers"
   | "no_discards"
   | "message_limit"
-  | "abandoned"
-  | "reported";
+  | "abandoned";
 
 export interface GameResult {
-  /** null means that nobody won: a draw or a report. */
+  /** null is a draw. */
   readonly winner: Side | null;
   readonly reason: EndReason;
 }
@@ -124,6 +136,8 @@ export type GameEvent =
   | { readonly type: "turnStarted"; readonly side: Side; readonly turnNumber: number }
   | { readonly type: "asked"; readonly side: Side; readonly text: string }
   | { readonly type: "answered"; readonly side: Side; readonly text: string }
+  | { readonly type: "askedReady"; readonly side: Side; readonly question: QuestionCode }
+  | { readonly type: "answeredReady"; readonly side: Side; readonly answer: "yes" | "no" }
   | { readonly type: "didNotKnow"; readonly side: Side; readonly count: number }
   | { readonly type: "betterRequested"; readonly side: Side; readonly text: string }
   | { readonly type: "clarifyRequested"; readonly side: Side; readonly text: string }
@@ -235,6 +249,7 @@ export interface GameView {
 
 export type SummaryEntry =
   | (QuestionEntry & { readonly markedAsNotMatching: boolean })
+  | ReadyEntry
   | GuessEntry;
 
 export interface GameSummary {

@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { otherSide, type PlayerAction, type Side } from "@whox-that/core/game";
+import type { PlayerAction, Side } from "@whox-that/core/game";
 import type { Reply } from "@whox-that/core/protocol";
-import { type Cards, finishedGame, type Log, lookForWork, type Plan, textOf, type Work } from "../games";
-import type { Entry, Recorder, Report, Reporter, ReportReason } from "../records";
-import { hasLink } from "./links";
+import type { Nickname } from "@whox-that/core/shared";
+import { type Cards, finishedGame, type Log, lookForWork, type Plan, type Work } from "../games";
+import type { Entry, Recorder } from "../records";
 import { messagesOf, type RoomMessages } from "./messages";
 import {
   act,
@@ -18,7 +18,6 @@ import {
   refusal,
   type Refusal,
   rematch,
-  report,
   type Room,
   type RoomSettings,
   serversOf,
@@ -43,27 +42,15 @@ export interface RoomsOptions {
   /** Numbers in [0, 1). */
   readonly random: () => number;
   readonly newCode: () => string;
-  /** It doesn't fail. If it can't check a text, it says no. */
-  readonly mayBeOffensive: (text: string) => Promise<boolean>;
   /** The ones of these servers that are still running. */
   readonly aliveAmong: (servers: readonly string[]) => Promise<ReadonlySet<string>>;
-  /** Receives the games that have ended and the reports, already saved in the outbox. */
+  /** Receives the games that have ended, already saved in the outbox. */
   readonly deliver: Recorder["deliver"];
-  /** Encrypts them, so nothing outside a room has the reported text in clear. */
-  readonly newReport: Reporter;
   readonly log: Log;
 }
 
 export interface NewRoom extends RoomSettings {
-  readonly nickname: string | null;
-}
-
-/** What a step may also need. */
-interface Extras {
-  /** The room is the new place of this person, one of its people. */
-  readonly entering?: string;
-  /** What else goes to the outbox with the room that the step gives. */
-  readonly entriesFor?: (room: Room, at: number) => readonly Entry[];
+  readonly nickname: Nickname | null;
 }
 
 const OK: Reply = { ok: true };
@@ -78,14 +65,14 @@ const planFor = (room: Room, at: number): Plan<"room"> => ({
 const finishedIn = (before: Room, after: Room, at: number) =>
   finishedGame(before.game, after.game, {
     rival: "friend",
-    language: after.settings.language,
+    language: null,
     endedAt: at,
     people: { player: after.people.player?.personId, rival: after.people.rival?.personId },
   });
 
 /** Runs the friend rooms and their games. Who asks has already been recognized. */
 export function createRooms(options: RoomsOptions) {
-  const { store, cards, now, random, newCode, mayBeOffensive, aliveAmong, deliver, newReport, log } = options;
+  const { store, cards, now, random, newCode, aliveAmong, deliver, log } = options;
   const stopping = new AbortController();
   let looking = Promise.resolve();
 
@@ -103,12 +90,13 @@ export function createRooms(options: RoomsOptions) {
 
   /**
    * Applies what is due and then a step to the newest version of a room, and saves both together. The
-   * step can run several times. If it is refused, what was due is saved anyway, without the extras.
+   * step can run several times. If it is refused, what was due is saved anyway. If somebody is `entering`, the
+   * room is their new place.
    */
   async function change(
     code: string,
     step: (room: Room, at: number) => Room | Refusal,
-    { entering, entriesFor = () => [] }: Extras = {},
+    entering?: string,
   ): Promise<Reply> {
     for (let tries = 0; tries < MAX_TRIES; tries++) {
       const room = await store.load(code);
@@ -127,7 +115,7 @@ export function createRooms(options: RoomsOptions) {
         if (settled === room || (await save(settled, at, due))) return result;
       } else if (result === room && (!entering || (await isPlaceOf(entering, code)))) return OK;
       else {
-        const entries = [...due, ...finishedIn(settled, result, at), ...entriesFor(result, at)];
+        const entries = [...due, ...finishedIn(settled, result, at)];
         if (await save(result, at, entries, entering)) return OK;
       }
     }
@@ -138,27 +126,11 @@ export function createRooms(options: RoomsOptions) {
     personId: string,
     code: string,
     step: (room: Room, side: Side, at: number) => Room | Refusal,
-    extras?: Extras,
-  ): Promise<Reply> => {
-    const ownStep = (room: Room, at: number) => {
+  ): Promise<Reply> =>
+    change(code, (room, at) => {
       const side = sideOf(room, personId);
       return side ? step(room, side, at) : NOT_FOUND;
-    };
-    return change(code, ownStep, extras);
-  };
-
-  /** The report of this person about the game that they have just ended with it. */
-  const reportOf =
-    (personId: string, reason: ReportReason | null) =>
-    (room: Room, at: number): readonly Report[] => {
-      const { game, people, settings } = room;
-      const by = sideOf(room, personId);
-      if (!game || !by) return [];
-      const name = people[otherSide(by)]?.name ?? null;
-      return [
-        newReport({ gameId: game.id, by, reason, language: settings.language, name, messages: game.messages, at }),
-      ];
-    };
+    });
 
   async function deal(): Promise<Deal> {
     return { id: randomUUID(), characters: await cards.draw(), random };
@@ -187,11 +159,6 @@ export function createRooms(options: RoomsOptions) {
       await looking;
     },
 
-    /** Ask it before `create` and `join`. Null is a person without a nickname. */
-    async canBeCalled(nickname: string | null): Promise<boolean> {
-      return nickname === null || (!hasLink(nickname) && !(await mayBeOffensive(nickname)));
-    },
-
     /** Creates a room and returns its code. The person is still in their former place. */
     async create(personId: string, { nickname, ...settings }: NewRoom): Promise<string> {
       for (let tries = 0; tries < MAX_TRIES; tries++) {
@@ -204,9 +171,9 @@ export function createRooms(options: RoomsOptions) {
     },
 
     /** Also for a person who is already there. The others are still in their former place. */
-    async join(personId: string, code: string, nickname: string | null): Promise<Reply> {
+    async join(personId: string, code: string, nickname: Nickname | null): Promise<Reply> {
       const dealt = await deal();
-      return change(code, (room, at) => join(room, personId, nickname, dealt, at), { entering: personId });
+      return change(code, (room, at) => join(room, personId, nickname, dealt, at), personId);
     },
 
     /** The code of the room where this person is. */
@@ -259,33 +226,13 @@ export function createRooms(options: RoomsOptions) {
     connectionClosed: (code: string, connection: string) =>
       change(code, (room, at) => disconnect(room, connection, at)),
 
-    /**
-     * Its text is checked once, before the change, because that can take 2 seconds. With `sendAnyway`, a text
-     * that may be offensive is delivered with a mark.
-     */
-    async act(personId: string, code: string, action: PlayerAction, sendAnyway = false): Promise<Reply> {
-      const text = textOf(action);
-      if (text !== null) {
-        if (hasLink(text)) return refusal("link_not_allowed");
-        // What the game doesn't accept isn't sent to OpenAI.
-        const room = await store.load(code);
-        const side = room && sideOf(room, personId);
-        const attempt = side ? act(room, side, action, false, now()) : NOT_FOUND;
-        if ("ok" in attempt) return attempt;
-      }
-      const isMarked = text !== null && (await mayBeOffensive(text));
-      if (isMarked && !sendAnyway) return refusal("may_be_offensive");
-      return changeOwn(personId, code, (room, side, at) => act(room, side, action, isMarked, at));
-    },
+    act: (personId: string, code: string, action: PlayerAction) =>
+      changeOwn(personId, code, (room, side, at) => act(room, side, action, at)),
 
     start: (personId: string, code: string) => changeOwn(personId, code, start),
 
     /** While playing, it only gives up, and they are still in the room. */
     leave: (personId: string, code: string) => changeOwn(personId, code, leave),
-
-    /** Ends the game without a winner, and they are still in the room. What the other person wrote is kept. */
-    report: (personId: string, code: string, reason: ReportReason | null) =>
-      changeOwn(personId, code, report, { entriesFor: reportOf(personId, reason) }),
 
     async rematch(personId: string, code: string): Promise<Reply> {
       const dealt = await deal();

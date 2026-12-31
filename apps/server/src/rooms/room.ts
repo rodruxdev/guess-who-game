@@ -13,11 +13,11 @@ import {
   type TimerMinutes,
 } from "@whox-that/core/game";
 import type { ErrorCode, Reply, RoomMessage } from "@whox-that/core/protocol";
-import type { Language } from "@whox-that/core/shared";
+import type { Nickname } from "@whox-that/core/shared";
 import { apply, type Match, showAction } from "../games";
 
 /** Change it whenever `Room`, `Match` or the state of the rules changes. A server only reads the rooms with its number. */
-export const ROOM_FORMAT = 1;
+export const ROOM_FORMAT = 6;
 
 /** Later than this without the admin, the other person is the admin. */
 const ADMIN_WAIT_MS = 2 * 60_000;
@@ -29,15 +29,13 @@ const CHECK_SERVERS_MS = 30_000;
 const SIDES: readonly Side[] = ["player", "rival"];
 
 export interface RoomSettings {
-  /** Of the chat. */
-  readonly language: Language;
   readonly timerMinutes: TimerMinutes | null;
   readonly callMode: boolean;
 }
 
 export interface RoomPerson {
   readonly personId: string;
-  readonly name: string | null;
+  readonly name: Nickname | null;
   /** `<server>/<socket>` of their live connection, or null. */
   readonly connection: string | null;
   /** Since when they have no connection. Null with one. */
@@ -107,9 +105,12 @@ export function adminChangeAt(room: Room): number | null {
 const closingTimes = ({ emptySince, endedAt }: Room): readonly number[] =>
   [emptySince, endedAt].flatMap((since) => (since === null ? [] : [since + CLOSE_MS]));
 
+/** When it closes if nothing else happens. Who receives this is connected, so only the end of a game counts. */
+export const closesAt = (room: Room): number | null => closingTimes(room)[0] ?? null;
+
 /* ---- Pieces of the steps ---- */
 
-const newPerson = (personId: string, name: string | null, now: number): RoomPerson => ({
+const newPerson = (personId: string, name: Nickname | null, now: number): RoomPerson => ({
   personId,
   name,
   connection: null,
@@ -156,7 +157,7 @@ function tellRules(room: Room, side: Side, now: number): Room {
 export const createRoom = (
   code: string,
   personId: string,
-  name: string | null,
+  name: Nickname | null,
   settings: RoomSettings,
   now: number,
 ): Room => ({
@@ -170,7 +171,7 @@ export const createRoom = (
   emptySince: now,
 });
 
-export function join(room: Room, personId: string, name: string | null, deal: Deal, now: number): Room | Refusal {
+export function join(room: Room, personId: string, name: Nickname | null, deal: Deal, now: number): Room | Refusal {
   if (sideOf(room, personId)) return room;
   const side = SIDES.find((each) => room.people[each] === null);
   if (!side) return refusal("room_full");
@@ -199,20 +200,12 @@ export function disconnect(room: Room, connection: string, now: number): Room {
 export const handOver = (room: Room, side: Side, to: string): Room =>
   sideOf(room, to) ? room : changePerson(room, side, { personId: to });
 
-/** With `mayBeOffensive`, the text of the action has a mark. */
-export function act(
-  room: Room,
-  side: Side,
-  action: PlayerAction,
-  mayBeOffensive: boolean,
-  now: number,
-): Room | Refusal {
+export function act(room: Room, side: Side, action: PlayerAction, now: number): Room | Refusal {
   const { game } = room;
   if (!game) return refusal("not_available");
   const attempt = applyPlayerAction(game.state, side, action, { now });
   if (!attempt.ok) return rejected(attempt.rejection);
-  const said = showAction(game, side, action, mayBeOffensive ? "may_be_offensive" : "sent");
-  return withGame(room, apply(said, side, action, now), now);
+  return withGame(room, apply(showAction(game, side, action), side, action, now), now);
 }
 
 export function start(room: Room, side: Side, now: number): Room | Refusal {
@@ -239,13 +232,6 @@ export function leave(room: Room, side: Side, now: number): Room {
     game: staysGame ? game : null,
     endedAt: staysGame ? endedAt : null,
   };
-}
-
-/** Ends the game without a winner. */
-export function report(room: Room, side: Side, now: number): Room | Refusal {
-  const { game } = room;
-  if (!game || stateOf(room) !== "playing") return refusal("not_available");
-  return withGame(room, apply(game, side, { type: "report" }, now), now);
 }
 
 export function rematch(room: Room, side: Side, deal: Deal): Room | Refusal {

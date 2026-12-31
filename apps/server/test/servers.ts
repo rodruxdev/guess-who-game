@@ -13,7 +13,7 @@ export const REDIS_URL = `redis://127.0.0.1:${REDIS_PORT}`;
 const DATABASE_URL = process.env.DATABASE_URL!;
 export const REPORTS_KEY = process.env.REPORTS_KEY!;
 /** The file of that SQLite. */
-export const DATABASE = fileURLToPath(DATABASE_URL);
+const DATABASE = fileURLToPath(DATABASE_URL);
 const MAIN = fileURLToPath(new URL("../dist/main.js", import.meta.url));
 
 /** The server asks another website for the pictures. In these tests, only this computer answers, for a fake OpenAI. */

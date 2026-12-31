@@ -32,6 +32,8 @@ function randomMove(state: GameState, random: () => number): [Side, Action] {
     { type: "ask", text: pick(["Tall?", "Is it Katara?", ""], random) },
     { type: "guess", character },
     { type: "answer", text: pick(["Yes", "Katara", "Name7", " "], random) },
+    { type: "askReady", question: pick(["kind:human", "traits:wings"], random) },
+    { type: "answerReady", answer: pick(["yes", "no"], random) },
     { type: "dontKnow" },
     { type: "requestBetter", text: pick(["Clearer?", "Name3?"], random) },
     { type: "askToClarify", text: pick(["What?", "Katara", ""], random) },
@@ -43,14 +45,13 @@ function randomMove(state: GameState, random: () => number): [Side, Action] {
     { type: "disconnect" },
     { type: "reconnect" },
     { type: "claimWin" },
-    { type: "report" },
     { type: "tick" },
   ];
   const { toAct, phase } = viewFor(state, "player");
   if (random() < 0.3 || toAct === null) return [pick(SIDES, random), pick(anything, random)];
   const sensible: Partial<Record<typeof phase, Action["type"][]>> = {
-    asking: ["ask", "ask", "ask", "guess"],
-    answering: ["answer", "answer", "answer", "dontKnow", "askToClarify"],
+    asking: ["ask", "ask", "askReady", "guess"],
+    answering: ["answer", "answer", "answerReady", "answerReady", "dontKnow", "askToClarify"],
     reviewing: ["accept", "accept", "requestBetter"],
     lowering: ["setCard", "setCard", "endTurn", "guess"],
   };
@@ -69,6 +70,9 @@ function checkInvariants(state: GameState): void {
     expect(mine.other.upCount).toBe(theirs.own.upCount);
     expect(mine.own.upCount).toBe(mine.own.cards.filter((card) => !card.down).length);
     expect(mine.own.cards.map((card) => card.character).sort().join()).toBe(IDS.join());
+    // Texts only against the AI, and codes only between people.
+    const never = mine.mode === "ai" ? "ready" : "question";
+    expect(mine.history.filter(({ type }) => type === never)).toEqual([]);
     if (mine.phase === "ended") {
       expect(mine.result).not.toBeNull();
       expect(mine.toAct).toBeNull();
@@ -84,10 +88,11 @@ function checkInvariants(state: GameState): void {
 
 /** A step that is always legal for the side to act, so no game can get stuck. */
 function expectNotStuck(state: GameState, now: number): void {
-  const { phase, toAct } = viewFor(state, "player");
+  const { mode, phase, toAct } = viewFor(state, "player");
+  const isAi = mode === "ai";
   const steps: Partial<Record<typeof phase, Action>> = {
-    asking: { type: "ask", text: "Tall?" },
-    answering: { type: "answer", text: "Yes" },
+    asking: isAi ? { type: "ask", text: "Tall?" } : { type: "askReady", question: "kind:human" },
+    answering: isAi ? { type: "answer", text: "Yes" } : { type: "answerReady", answer: "yes" },
     reviewing: { type: "accept" },
     lowering: { type: "endTurn" },
   };
@@ -122,7 +127,7 @@ describe("seeded random games", () => {
           continue;
         }
         game.state = result.state;
-        const isMessage = ["ask", "answer", "dontKnow", "requestBetter", "askToClarify", "invalidMessage"];
+        const isMessage = ["ask", "answer", "askReady", "answerReady", "dontKnow", "requestBetter", "askToClarify", "invalidMessage"];
         if (isMessage.includes(action.type)) messages += 1;
         expect(viewFor(game.state, "player").messageCount).toBe(messages);
         const events = result.events.filter((event) => event.type !== "guessed");
@@ -137,24 +142,24 @@ describe("seeded random games", () => {
     }
     // Proof that the random games reach very different endings.
     expect([...reasons]).toEqual(
-      expect.arrayContaining(["correct_guess", "claimed", "surrender", "reported", "message_limit"]),
+      expect.arrayContaining(["correct_guess", "claimed", "surrender", "message_limit"]),
     );
   }, 60_000);
 });
 
 describe("no leaks", () => {
-  it("shows the player exactly the same whatever the rival chose, holds or lowered", () => {
+  it.each(["ai", "human"] as const)("shows the player the same whatever the rival chose, holds or lowered: %s", (mode) => {
     for (let seed = 0; seed < 50; seed++) {
       // Same draws for the first turn and the player's board, different ones for the rival's.
       const twin = (rivalSeed: number, secret: string) => {
         const shared = seeded(seed);
         const own = seeded(rivalSeed);
         let draws = 0;
-        const game = newGame({ timerMinutes: 1 }, () => (draws++ < 25 ? shared() : own()));
-        return game
+        const setup = { mode, timerMinutes: mode === "ai" ? null : 1 } as const;
+        const game = newGame(setup, () => (draws++ < 25 ? shared() : own()))
           .do("rival", { type: "choose", character: secret })
-          .do("player", { type: "choose", character: "id-05" })
-          .do("player", { type: "start" });
+          .do("player", { type: "choose", character: "id-05" });
+        return mode === "ai" ? game : game.do("player", { type: "start" });
       };
       const a = twin(1000 + seed, "id-10");
       const b = twin(2000 + seed, "id-11");

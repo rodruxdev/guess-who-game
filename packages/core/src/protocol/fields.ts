@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { TIMER_MINUTES } from "../game";
-import { LANGUAGES } from "../shared";
+import { LANGUAGES, NICKNAMES } from "../shared";
 
 /** Of a game or a chat message. Only the server knows what it means. */
 export const idSchema = z.string().min(1).max(64);
@@ -24,25 +24,11 @@ export const roomCodeSchema = z
   .toUpperCase()
   .regex(new RegExp(`^[${ROOM_CODE_ALPHABET}]{${ROOM_CODE_LENGTH}}$`));
 
-/** Null means none, and then each screen shows "Guest" in its language. */
-export const nicknameSchema = z
-  .string()
-  .normalize("NFC")
-  .trim()
-  // Counted like the `maxLength` of a text field.
-  .max(20)
-  // Line breaks, control characters, and invisible ones such as those that reverse the text.
-  .regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]*$/u)
-  .transform((name) => name || null)
-  .default(null);
-
-/** What the server says about a person: their nickname, the name of their account, or null. */
-export const nameSchema = z.string().min(1).nullable();
+/** Of a person in a room, by its code. Null means none, and then each screen shows "Guest" in its language. */
+export const nicknameSchema = z.enum(NICKNAMES).nullable();
 
 export const roomSettingsSchema = z
   .strictObject({
-    /** Of the chat. */
-    language: languageSchema,
     /** Minutes for each step, or null for no timer. */
     timerMinutes: z.literal(TIMER_MINUTES).nullable(),
     callMode: z.boolean(),

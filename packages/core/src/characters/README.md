@@ -35,3 +35,7 @@ Write an adapter that implements `CharacterSetAdapter`. `testing/inventedAdapter
 A question that names a character counts as a guess, and `characterNames.ts` decides which words name one.
 If the names of the set have everyday words, such as "painted" in "The Painted Lady", list them next to
 the adapter, as in `avatar/commonWords.ts`, and add the list to `characterNames.ts`.
+
+The AI can't write a name in another form either, such as "hpoT", and `findName.ts` looks for them.
+For a new set, add its other names, such as "Blue Spirit", as in `avatar/otherNames.ts`. If a name with an "s",
+or backwards, is an everyday word, such as "boulders", add it as in `AVATAR_FALSE_FORMS`.

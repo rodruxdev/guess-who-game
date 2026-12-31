@@ -68,8 +68,8 @@ describe("call mode", () => {
   it.each<Action>([
     { type: "choose", character: "id-01" },
     { type: "start" },
-    { type: "ask", text: "Tall?" },
-    { type: "answer", text: "Yes" },
+    { type: "askReady", question: "kind:human" },
+    { type: "answerReady", answer: "yes" },
     { type: "dontKnow" },
     { type: "requestBetter" },
     { type: "askToClarify" },

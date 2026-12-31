@@ -79,12 +79,22 @@ export class Driver {
     return this;
   }
 
-  /** The current side asks, gets an answer and accepts it. */
+  /** The current side asks: with a text against the AI, and with a code to another person. */
+  ask(): this {
+    const { turn, mode } = this.state;
+    return this.do(turn, mode === "ai" ? { type: "ask", text: "Long hair?" } : { type: "askReady", question: "traits:long-hair" });
+  }
+
+  /** The other side says yes, in the same way. */
+  answer(): this {
+    const { turn, mode } = this.state;
+    return this.do(other(turn), mode === "ai" ? { type: "answer", text: "Yes" } : { type: "answerReady", answer: "yes" });
+  }
+
+  /** The current side asks and gets an answer. Then it is time to lower cards. */
   round(): this {
-    const asker = this.state.turn;
-    return this.do(asker, { type: "ask", text: "Long hair?" })
-      .do(other(asker), { type: "answer", text: "Yes" })
-      .do(asker, { type: "accept" });
+    this.ask().answer();
+    return this.state.mode === "ai" ? this.do(this.state.turn, { type: "accept" }) : this;
   }
 
   /** A full turn, optionally lowering the card at a position. */

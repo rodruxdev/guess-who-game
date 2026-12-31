@@ -185,6 +185,7 @@ Also derived: `#ffffff` in open fields, `#5b6772` placeholder text, `rgba(206,22
 - All interaction is in one panel: 420 to 470px on the right on desktop, the whole screen on phones and small tablets. Only the tiles respond inside the scene.
 - Your messages are blue on the right. The AI's are `--white` on the left, with one square avatar per group. Game notes are centered, 14px, without a bubble.
 - The composer is one field, 8px radius, with a 44px square send button (5px radius) inside it. It grows up to 128px. Enter sends and Shift+Enter adds a line.
+- With a friend there is no composer: see "Games with a friend".
 - Quick replies sit directly above the composer, 44px high, 6px radius. Orange marks the main one.
 - When the field is closed, its placeholder says why.
 - **Corners: the user prefers small ones in this direction.** This replaces the Radius section above for 04 only.
@@ -198,6 +199,21 @@ Also derived: `#ffffff` in open fields, `#5b6772` placeholder text, `rgba(206,22
 | Messages | `8px`, with `2px` or `3px` where messages of one group meet |
 
 - No pill shapes and no large asymmetric curves in the panel. The home title keeps its two overlapping frames.
+
+### Games with a friend
+
+- **Clock of a step:** next to the turn, 15px, in the colors of the header: "0:42 left". In the last 15 seconds it has other words, more weight and a solid block with 5px corners: `--black` with white text, or `--paper` with `--black` text on a blue header. It never blinks.
+- **A time that is over**, on a small screen with the chat closed: the same block, for 8 seconds, in the place of the text about the step. Nothing covers the cards, and the board keeps its size.
+- **On a call** nobody has the turn, so the header has no color, only a `--line` border. The guesses and the buttons are next to the board, or under it on a portrait phone, where the list always has the same height. "Make a guess" is the orange button.
+- **Notice over the board:** one centered line at the top, on `--paper`, with text and a 2px frame in `--err`. Only for a lost connection, or while the chat is closed, for a refused action or a dialog that closed because the turn was over. It covers some cards, so news never goes there.
+- **The friend is away:** a strip under the turn, on `--paper`, with a 3px `--orange` line under it. "Claim the win" is an outline button. The same strip, without a button, says that the friend can win because you missed two turns.
+- **Questions:** in the place of the composer, the topics and the questions of the chosen one. The board stays in sight on a desktop.
+  - The topics are 44px high, 6px radius, and the chosen one is solid `--blue`. They wrap on a desktop. On a small screen they are one line that scrolls sideways, with the chosen one in the middle and its neighbours cut, so nobody misses that there are more.
+  - The questions are white rows with a 1px `--edge` outline and 6px radius, 15px, at least 44px high. They have two columns on a phone on its side. None is orange, because no question is the main one.
+  - A question that you have already asked has its answer on the right, in words, on `--white` with 5px radius.
+  - The list has the same height in every topic, so nothing moves under the mouse. The last message always stays visible over it.
+- **Answers:** three outline buttons of the same width, 48px high, right under the question. None is orange.
+- **After an answer**, the text about the step starts with it: "Dolphin answered "No". Lower the cards that don't fit."
 
 ## Painted terrace scene (04)
 
@@ -242,6 +258,7 @@ Both boards have 6 columns and 4 rows, split into four quadrants of 3 by 2 tiles
 - **Late scenery:** the board, terrace and open sky come first. Peaks, mist, trees and streamers fade in together in 0.7s.
 - **Landing:** a lowered tile stirs up its quadrant's element for 0.82s, about 2.5 tiles wide, in front of the other tiles and with a pale edge: a splash, stones in dust, a tall flame, or a whirl with leaves.
 - **Hover and focus:** the card grows to 1.18 in 0.15s. The real card and its target do not move. A lowered card is never enlarged.
+- **A refused card:** it falls at the click, and rises again if the server refuses it, with the same motion as always. The text says why. The card has no mark while it waits.
 - **Turn change:** the ochre cloth moves to the other board. The panel or status line says whose turn it is in words.
 - **Loading:** the four element tiles fall and rise on a line, over the painted sky, until the board is ready. The menu works meanwhile.
 - **Opening:** a brush paints the four elements for about 3.5s, once per load. Any click or key skips it.

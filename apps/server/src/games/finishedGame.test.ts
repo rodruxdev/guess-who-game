@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { finishedGame } from "./finishedGame";
+import type { Games } from "./games";
 import type { Match } from "./match";
 import { act, instantRival, MemoryStore, newGames, seen, startedGame } from "./testing";
 
 const ANA = "ana";
+const ACCOUNT = "account:ana";
 const OK = { ok: true };
 const HOUR = 60 * 60_000;
 const GAME = { type: "game", rival: "simple", callMode: false, language: "en" };
@@ -35,7 +37,7 @@ it("saves a game in the outbox when the person wins or leaves, and delivers it",
   const ended = { ...GAME, turns: 1, endedAt: Date.now() };
   expect(outbox).toEqual([
     { ...ended, id: won, winner: "person", reason: "correct_guess" },
-    { ...ended, id: left, winner: "rival", reason: "abandoned" },
+    { ...ended, id: left, winner: "rival", reason: "surrender" },
   ]);
   expect(delivered).toEqual(outbox);
 });
@@ -55,31 +57,31 @@ it("saves a game that the rival wins", async () => {
   expect(delivered).toEqual(store.outbox);
 });
 
-it("saves a game that ends because nobody came back", async () => {
+it.each<[string, (games: Games) => Promise<unknown>]>([
+  ["they didn't come back in 24 hours", () => vi.advanceTimersByTimeAsync(24 * HOUR + 2_000)],
+  ["they started another game", (games) => games.start(ACCOUNT, { language: "en" })],
+])("saves an unfinished game as a draw, also for their account, when %s", async (_why, goAway) => {
   const { games, outbox, delivered } = start();
   games.run();
-  const id = await startedGame(games, ANA, "player");
+  const id = await startedGame(games, ACCOUNT, "player");
 
-  await vi.advanceTimersByTimeAsync(24 * HOUR + 2_000);
+  await goAway(games);
 
-  expect(outbox).toMatchObject([{ ...GAME, id, winner: "rival", reason: "abandoned" }]);
+  const accounts = [{ account: "ana", result: "draw" }];
+  expect(outbox).toMatchObject([{ ...GAME, id, winner: null, reason: "abandoned", accounts }]);
   expect(delivered).toEqual(outbox);
   await games.stop();
 });
 
-it.each([
-  ["a draw", "no_discards", [{ account: "ana", result: "draw" }]],
-  ["a report", "reported", undefined],
-] as const)("counts %s for its accounts as it should", (_what, reason, accounts) => {
+it("counts a draw for its accounts", () => {
   const at = (phase: string, result: object | null) =>
     ({ id: "1", state: { phase, result, callMode: false, turnNumber: 9 } }) as unknown as Match;
   const people = { player: "account:ana", rival: "guest" };
-  const about = { rival: "friend", language: "en", endedAt: 1, people } as const;
+  const about = { rival: "friend", language: null, endedAt: 1, people } as const;
 
-  const [entry] = finishedGame(at("asking", null), at("ended", { winner: null, reason }), about);
+  const [entry] = finishedGame(at("asking", null), at("ended", { winner: null, reason: "unknown_answers" }), about);
 
-  expect(entry).toMatchObject({ winner: null, reason });
-  expect(entry?.accounts).toEqual(accounts);
+  expect(entry).toMatchObject({ winner: null, reason: "unknown_answers", accounts: [{ account: "ana", result: "draw" }] });
   expect(entry).not.toHaveProperty("people");
 });
 
@@ -101,6 +103,6 @@ it("delivers a game only for the change that was saved", async () => {
 
   expect(await games.leave(ANA, id)).toEqual(OK);
 
-  expect(outbox).toMatchObject([{ id, reason: "abandoned" }]);
+  expect(outbox).toMatchObject([{ id, reason: "surrender" }]);
   expect(delivered).toEqual(outbox);
 });

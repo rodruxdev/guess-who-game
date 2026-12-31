@@ -506,6 +506,13 @@ describe("Ctrl+C", () => {
   });
 });
 
+it("sends OpenAI the same code in every request, because nobody plays", async () => {
+  const { requests } = await run("--games 1");
+
+  expect(requests.length).toBeGreaterThan(6);
+  expect(new Set(requests.map((request) => request.safety_identifier))).toEqual(new Set(["evals"]));
+});
+
 describe("the money", () => {
   it("has an estimate before the first call", async () => {
     let shown = "";

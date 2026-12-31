@@ -15,9 +15,9 @@ afterEach(() => {
 });
 afterAll(endAll);
 
-/** A room with names, a chat, a refused link and a report. */
+/** A room with names, a question and a refused text, until somebody gives up. */
 async function playWithFriend(server: Server) {
-  const [ana, ben] = [new Browser("Quiet Ana"), new Browser("Loud Ben")];
+  const [ana, ben] = [new Browser("quetzal"), new Browser("kraken")];
   const code = await ana.newRoom(server);
   await ana.open(server, code);
   await ben.join(server, code);
@@ -30,15 +30,14 @@ async function playWithFriend(server: Server) {
   await until(() => expect([ana.game.view.phase, ben.game.view.phase]).toEqual(["asking", "asking"]));
 
   const [asker, other] = ana.game.view.toAct === "player" ? [ana, ben] : [ben, ana];
-  const link = { action: { type: "ask", text: `Is it in ${HIDDEN}.com?` } };
-  expect(await send(asker.socket, "act", link)).toEqual(refused("link_not_allowed"));
-  await asker.act({ type: "ask", text: "Is it very tall?" });
-  await other.press("report");
-  await until(() => expect(ana.game.summary?.result.reason).toBe("reported"));
+  expect(await send(asker.socket, "act", { action: { type: "ask", text: HIDDEN } })).toMatchObject({ ok: false });
+  await asker.act({ type: "askReady", question: "hairPresent:no" });
+  await other.press("leave");
+  await until(() => expect(ana.game.summary?.result.reason).toBe("surrender"));
 }
 
 async function sendWrongThings(server: Server) {
-  const eve = new Browser("Nosy Eve");
+  const eve = new Browser("axolotl");
   await eve.newGame(server);
   await eve.connect(server);
   expect(await send(eve.socket, HIDDEN, HIDDEN)).toEqual(refused("invalid_request"));
@@ -56,7 +55,7 @@ async function sendWrongThings(server: Server) {
 const NUMBERS = [
   ...["whox.requests", "whox.request.duration", "whox.connections"],
   ...["whox.games.started", "whox.games.finished", "whox.rooms.created", "whox.rooms.joined", "whox.saves.lost"],
-  ...["whox.calls", "whox.call.duration", "whox.texts", "whox.outbox.entries"],
+  ...["whox.calls", "whox.call.duration", "whox.outbox.entries", "whox.redis.memory_used"],
   ...["whox.memory", "whox.event_loop.delay"],
 ];
 
@@ -86,13 +85,13 @@ it("sends the numbers, the traces and the logs of complete games, and nothing pr
   const { reason } = view.result!;
   // This server also ends what the ones of the other files have left.
   expect(valueOf("whox.games.finished", { rival: "simple", reason, call_mode: false })).toBeGreaterThanOrEqual(1);
-  expect(valueOf("whox.games.finished", { rival: "friend", reason: "reported", call_mode: false })).toBe(1);
+  expect(valueOf("whox.games.finished", { rival: "friend", reason: "surrender", call_mode: false })).toBe(1);
   expect([valueOf("whox.rooms.created"), valueOf("whox.rooms.joined")]).toEqual([1, 1]);
-  expect(valueOf("whox.requests", { operation: "act", result: "link_not_allowed" })).toBe(1);
+  expect(valueOf("whox.requests", { operation: "act", result: "rejected" })).toBe(1);
   expect(valueOf("whox.requests", { operation: "/api/rooms", result: "invalid_request" })).toBe(1);
   expect(valueOf("whox.requests", { operation: "unknown", entrance: "http", result: "invalid_request" })).toBe(1);
   expect(valueOf("whox.requests", { operation: "/health" })).toBeUndefined();
-  expect(valueOf("whox.calls", { service: "sqlite", operation: "keep", result: "ok" })).toBeGreaterThanOrEqual(3);
+  expect(valueOf("whox.calls", { service: "sqlite", operation: "keep", result: "ok" })).toBeGreaterThanOrEqual(2);
 
   const spans = receiver.spans();
   const nameOf = (id?: string) => spans.find(({ spanId }) => spanId === id)?.name;

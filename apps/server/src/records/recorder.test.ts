@@ -12,14 +12,14 @@ const GAME: FinishedGame = {
   endedAt: 1,
   rival: "friend",
   callMode: false,
-  language: "en",
+  language: null,
   winner: null,
-  reason: "reported",
+  reason: "unknown_answers",
   turns: 3,
 };
 const REPORT: Report = {
   type: "report",
-  id: "1b9d/player",
+  id: "1b9d/m3",
   reportedAt: 1,
   reason: null,
   language: "en",
@@ -97,7 +97,7 @@ it("keeps the other entries when one always fails", async () => {
 });
 
 it("ends the look after 3 failures, and goes on with the next one", async () => {
-  const entries = [1, 2, 3, 4, 5].map((id) => ({ ...REPORT, id: `${id}/player` }));
+  const entries = [1, 2, 3, 4, 5].map((id) => ({ ...REPORT, id: `${id}/m3` }));
   const { recorder, waiting, keep } = start(...entries);
   for (let failures = 0; failures < 3; failures++) keep.mockRejectedValueOnce(new Error("no"));
   recorder.run();

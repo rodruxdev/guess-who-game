@@ -11,6 +11,7 @@ import {
   roomPlaceSchema,
   toBrowserSchemas,
 } from "@whox-that/core/protocol";
+import type { Nickname } from "@whox-that/core/shared";
 import { io, type ManagerOptions, type Socket, type SocketOptions } from "socket.io-client";
 import { expect, vi } from "vitest";
 import { nextAction } from "../src/games/testing";
@@ -62,7 +63,7 @@ export class Browser {
   readonly rooms: RoomMessage[] = [];
   readonly closed: string[] = [];
   readonly wrong: string[] = [];
-  /** All the texts that went to the server or came from it in the chat. */
+  /** All the texts and the codes of the questions that were in the chat. */
   private readonly texts = new Set<string>();
   private readonly codes = new Set<string>();
   /** Their emails, and the secrets of their links. */
@@ -70,7 +71,7 @@ export class Browser {
   socket!: Socket;
 
   /** The nickname is only for friend rooms, where it is optional. */
-  constructor(readonly nickname?: string) {
+  constructor(readonly nickname?: Nickname) {
     people.push(this);
   }
 
@@ -174,7 +175,7 @@ export class Browser {
 
   /** Returns its code. */
   async newRoom(server: Address, settings: object = {}): Promise<string> {
-    const room = { language: "en", timerMinutes: null, callMode: false, nickname: this.nickname, ...settings };
+    const room = { timerMinutes: null, callMode: false, nickname: this.nickname, ...settings };
     const { status, body } = await this.post(server, "/api/rooms", room);
     expect(status).toBe(200);
     const { roomCode } = roomPlaceSchema.parse(body);
@@ -213,7 +214,10 @@ export class Browser {
 
   private receive(game: GameMessage) {
     this.games.push(game);
-    for (const message of game.messages) if ("text" in message) this.texts.add(message.text);
+    for (const message of game.messages) {
+      if ("text" in message) this.texts.add(message.text);
+      else if (message.key === "chat.question") this.texts.add(message.params.question);
+    }
   }
 
   async watch(gameId: string) {
@@ -239,7 +243,7 @@ export class Browser {
   }
 
   /** The buttons of a friend room. */
-  async press(name: "start" | "leave" | "report" | "rematch") {
+  async press(name: "start" | "leave" | "rematch") {
     expect(await send(this.socket, name, {})).toEqual({ ok: true });
   }
 

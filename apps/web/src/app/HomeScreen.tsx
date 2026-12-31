@@ -1,33 +1,71 @@
-import { type FormEvent, useId, useState } from "react";
+import { type ComponentProps, type FormEvent, type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { TRANSLATIONS } from "../i18n";
 import { SYMBOL_AUTHOR, usesSymbolFiles } from "../scene/light";
+import { ROOM_CODE_LENGTH } from "@whox-that/core/protocol";
 import { type Language, LANGUAGES } from "@whox-that/core/shared";
+import type { Opponent, SessionSnapshot } from "../session";
+import { type ErrorKey, refusalKey } from "./refusals";
+import { isRoomCode } from "./roomCode";
+import { RoomCodeField } from "./RoomCodeField";
 import { APP_TITLE } from "./title";
 import { Button } from "./ui/Button";
 import { Dialog } from "./ui/Dialog";
+import { SendButton } from "./ui/SendButton";
+import { WritingDialog } from "./WritingDialog";
 
 interface Props {
   language: Language;
-  canResume: boolean;
+  me: SessionSnapshot["me"];
+  /** The game is on its way. */
+  isEntering: boolean;
+  /** Why the last game couldn't start. */
+  error: ErrorKey | null;
   onLanguage: (language: Language) => void;
-  onStart: () => void;
+  /** The person may have to read something before it. */
+  onNewGame: (opponent: Opponent) => void;
+  /** Goes back to the unfinished game or to the room. */
   onResume: () => void;
+  onCreateRoom: () => void;
+  /** Opens the form, with this code. */
+  onJoinRoom: (code: string) => void;
+  /** After `me` has failed. */
+  onAskAgain: () => void;
 }
 
-type Open = "friend" | "code" | "signIn" | "replace" | null;
+type Open = "signIn" | "writing" | null;
 
-export function HomeScreen({ language, canResume, onLanguage, onStart, onResume }: Props) {
+export function HomeScreen(props: Props) {
+  const { language, me, isEntering, error, onLanguage, onNewGame, onResume, onAskAgain } = props;
+  const { onCreateRoom, onJoinRoom } = props;
   const { t } = useTranslation();
   const [open, setOpen] = useState<Open>(null);
   const [code, setCode] = useState("");
-  const noteId = useId();
-  const continueId = useId();
-  const codeId = useId();
+  const mainNoteId = useId();
+  const [isCodeWrong, setCodeWrong] = useState(false);
+  const returnTo = me?.ok ? me.value.returnTo : null;
+  const canResume = returnTo !== null;
+  const isRoom = returnTo !== null && "roomCode" in returnTo;
+  // Without knowing if there is an unfinished game, a new one could end it without a warning.
+  const hasFailed = me?.ok === false;
+  const aiGamesLeft = me?.ok ? me.value.aiGamesLeft : null;
+  /** The orange button. A new game ends the unfinished one, so continuing it goes first. */
+  const main = canResume ? "resume" : aiGamesLeft === 0 ? "simple" : "ai";
+  /** Why nothing can start now. It takes the place of the note of the main button, and is about all of them. */
+  const waiting = isEntering ? t("home.entering") : me === null ? t("home.asking") : null;
+  const propsOf = (name: typeof main, note: string | null) => ({
+    isMain: name === main,
+    isBlocked: waiting !== null,
+    note: name === main ? (waiting ?? note) : note,
+    ...(name === main && { noteId: mainNoteId }),
+    ...(waiting !== null && { "aria-describedby": mainNoteId }),
+  });
   const close = () => setOpen(null);
   const join = (event: FormEvent) => {
     event.preventDefault();
-    setOpen("code");
+    const isRight = isRoomCode(code);
+    setCodeWrong(!isRight);
+    if (isRight) onJoinRoom(code);
   };
 
   return (
@@ -67,55 +105,52 @@ export function HomeScreen({ language, canResume, onLanguage, onStart, onResume 
 
         <div className="grid gap-3">
           {canResume && (
-            <div className="grid gap-1.5">
-              <Button look="primary" className="min-h-14 text-xl" aria-describedby={continueId} onClick={onResume}>
-                {t("home.continue")}
-              </Button>
-              <p id={continueId} className="text-[15px] text-muted">
-                {t("home.continueNote")}
-              </p>
-            </div>
+            <PlayButton
+              {...propsOf("resume", t(isRoom ? "home.backToRoomNote" : "home.continueNote"))}
+              onClick={onResume}
+            >
+              {t(isRoom ? "home.backToRoom" : "home.continue")}
+            </PlayButton>
           )}
-          <Button
-            // A new game replaces the unfinished one, so continuing it is the main action.
-            look={canResume ? "outline" : "primary"}
-            className={canResume ? "min-h-12 text-lg" : "min-h-14 text-xl"}
-            aria-describedby={noteId}
-            onClick={() => (canResume ? setOpen("replace") : onStart())}
-          >
-            {t("home.playAi")}
-          </Button>
-          <p id={noteId} className="mb-2 text-[15px] text-muted">
-            {t("home.playAiNote")}
+          <p role="alert" className="text-error empty:hidden">
+            {hasFailed ? t(refusalKey(me) ?? "error.server") : error && t(error)}
           </p>
-          <Button look="outline" className="min-h-12 text-lg" onClick={() => setOpen("friend")}>
+          {/* The same button for both, so it keeps the focus. */}
+          <PlayButton
+            {...propsOf("ai", aiGamesLeft === null ? null : t("home.aiLeft", { count: aiGamesLeft }))}
+            onClick={hasFailed ? onAskAgain : () => onNewGame("ai")}
+          >
+            {t(hasFailed ? "action.retry" : "home.playAi")}
+          </PlayButton>
+          {!hasFailed && (
+            <PlayButton {...propsOf("simple", t("home.playSimpleNote"))} onClick={() => onNewGame("simple")}>
+              {t("home.playSimple")}
+            </PlayButton>
+          )}
+          <Button look="outline" className="min-h-12 text-lg" onClick={onCreateRoom}>
             {t("home.friend")}
           </Button>
           <form onSubmit={join} className="mt-1">
-            <label htmlFor={codeId} className="mb-1.5 block text-[15px] text-muted">
-              {t("home.codeLabel")}
-            </label>
-            <div className="flex gap-2">
-              <input
-                id={codeId}
-                value={code}
-                onChange={(event) => setCode(event.target.value)}
-                placeholder={t("home.codePlaceholder")}
-                maxLength={8}
-                autoComplete="off"
-                autoCapitalize="characters"
-                spellCheck={false}
-                className="min-h-12 w-full min-w-0 rounded-md border-2 border-edge bg-white px-3.5 placeholder:text-hint"
-              />
+            <RoomCodeField
+              code={code}
+              error={isCodeWrong ? t("room.badCode", { count: ROOM_CODE_LENGTH }) : null}
+              onCode={(next) => {
+                setCode(next);
+                setCodeWrong(false);
+              }}
+            >
               <Button look="outline" type="submit" className="flex-none">
                 {t("home.join")}
               </Button>
-            </div>
+            </RoomCodeField>
           </form>
         </div>
       </main>
 
       <footer className="text-[13px] leading-snug text-muted">
+        <Button look="quiet" className="mb-1 -ml-1 text-left text-[15px]" onClick={() => setOpen("writing")}>
+          {t("writing.title")}
+        </Button>
         <p>{t("home.footer")}</p>
         {usesSymbolFiles && (
           <p className="mt-1 text-[10px]">
@@ -127,25 +162,8 @@ export function HomeScreen({ language, canResume, onLanguage, onStart, onResume 
         )}
       </footer>
 
-      {open === "replace" && (
-        <Dialog
-          title={t("replace.title")}
-          onClose={close}
-          actions={
-            <>
-              <Button look="primary" onClick={close}>
-                {t("action.cancel")}
-              </Button>
-              <Button look="outline" onClick={onStart}>
-                {t("replace.confirm")}
-              </Button>
-            </>
-          }
-        >
-          <p>{t("replace.text")}</p>
-        </Dialog>
-      )}
-      {open !== null && open !== "replace" && (
+      {open === "writing" && <WritingDialog onClose={close} />}
+      {open === "signIn" && (
         <Dialog
           title={t("soon.title")}
           onClose={close}
@@ -155,9 +173,34 @@ export function HomeScreen({ language, canResume, onLanguage, onStart, onResume 
             </Button>
           }
         >
-          <p>{t(`soon.${open}`)}</p>
+          <p>{t("soon.signIn")}</p>
         </Dialog>
       )}
+    </div>
+  );
+}
+
+interface PlayButtonProps extends Omit<ComponentProps<typeof SendButton>, "look"> {
+  isMain: boolean;
+  note: ReactNode;
+  noteId?: string;
+}
+
+/** A way to play, with a short note under it. */
+function PlayButton({ isMain, note, noteId, ...props }: PlayButtonProps) {
+  const ownId = useId();
+  const id = noteId ?? ownId;
+  return (
+    <div className="grid gap-1.5">
+      <SendButton
+        aria-describedby={id}
+        {...props}
+        look={isMain ? "primary" : "outline"}
+        className={isMain ? "min-h-14 text-xl" : "min-h-12 text-lg"}
+      />
+      <p id={id} className="text-[15px] text-muted empty:hidden">
+        {note}
+      </p>
     </div>
   );
 }

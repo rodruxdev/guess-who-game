@@ -1,8 +1,8 @@
-import { type Character, namesFor } from "../characters";
+import { type Attribute, type Character, conceptTruth, namesFor, valuesOf } from "../characters";
 import { type GameView, mentions, type QuestionEntry } from "../game";
-import { type Language, LANGUAGES, toWords } from "../shared";
-import { claimTruth, conceptTruth, groupsTruth } from "./facts";
-import { PHRASES, questionAbout, shortAnswer, statement } from "./phrases";
+import { type Language, LANGUAGES, questionAbout, toWords } from "../shared";
+import { claimTruth, groupsTruth } from "./facts";
+import { PHRASES, shortAnswer, statement } from "./phrases";
 import type { Rival, RivalContext, RivalMove, RivalReply } from "./rival";
 import {
   conceptsFor,
@@ -11,9 +11,8 @@ import {
   type Meaning,
   understandAnswer,
   understandQuestion,
-  valuesOf,
 } from "./understand";
-import { type Attribute, type Concept, EYE_COLORS, HAIR_COLORS } from "./vocabulary";
+import { type Concept, EYE_COLORS, HAIR_COLORS } from "./vocabulary";
 
 export interface ScriptedRivalOptions {
   /** Numbers in [0, 1), like Math.random. */
@@ -215,7 +214,7 @@ function conceptAsked(
   concepts: readonly Concept[],
 ): Concept | null {
   const isAbout = (concept: Concept) =>
-    LANGUAGES.some((spoken) => toWords(questionAbout(concept, spoken)) === toWords(text));
+    LANGUAGES.some((spoken) => toWords(questionAbout(concept.say, spoken)) === toWords(text));
   return conceptsIn(text, language, concepts).find(isAbout) ?? null;
 }
 
@@ -277,7 +276,7 @@ function chooseMove(context: RivalContext, random: () => number): RivalMove {
       const truths = candidates.map((character) => conceptTruth(character, concept));
       const yes = truths.filter((truth) => truth === true).length;
       const no = truths.filter((truth) => truth === false).length;
-      return { text: questionAbout(concept, language), split: Math.min(yes, no) };
+      return { text: questionAbout(concept.say, language), split: Math.min(yes, no) };
     })
     // A question that names a character would count as a guess.
     .filter(({ text, split }) => split > 0 && !mentions(text, allNames))

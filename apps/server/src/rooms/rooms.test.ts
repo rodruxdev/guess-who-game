@@ -6,6 +6,7 @@ import {
   act,
   ANA,
   anasRoom,
+  ASK,
   BEN,
   choose,
   CHOSEN,
@@ -25,25 +26,26 @@ import {
   seen,
   twoFriends,
   watch,
+  YES,
 } from "./testing";
 
 const NOT_FOUND = refused("room_not_found");
-const NEW_ROOM = { language: "en", timerMinutes: null, callMode: false, nickname: null } as const;
+const NEW_ROOM = { timerMinutes: null, callMode: false, nickname: null } as const;
 const [ofAna, ofBen, another] = [CHOSEN[ANA].id, CHOSEN[BEN].id, CAST[5]!];
 
 describe("a new room", () => {
   it("waits for a friend, with who created it as the admin", async () => {
     const { rooms } = newRooms();
 
-    const code = await anasRoom(rooms, { language: "pt", timerMinutes: 2 });
+    const code = await anasRoom(rooms, { timerMinutes: 2 });
 
     const { room, game } = await seen(rooms, ANA, code);
     expect(room).toMatchObject({
       code,
-      settings: { language: "pt", timerMinutes: 2, callMode: false },
+      settings: { timerMinutes: 2, callMode: false },
       state: "waiting",
       gameId: null,
-      player: { name: "Ana", connected: true, hasChosen: false, wantsRematch: false },
+      player: { name: "koala", connected: true, hasChosen: false, wantsRematch: false },
       rival: null,
       admin: "player",
       adminChangeAt: null,
@@ -88,12 +90,12 @@ describe("a friend who joins", () => {
 
     const [ana, ben] = [await seen(rooms, ANA, code), await seen(rooms, BEN, code)];
     const both = { state: "choosing", version: ana.room.version, gameId: ana.game?.id };
-    expect(ana.room).toMatchObject({ ...both, player: { name: "Ana" }, rival: { name: "Ben" }, admin: "player" });
-    expect(ben.room).toMatchObject({ ...both, player: { name: "Ben" }, rival: { name: "Ana" }, admin: "rival" });
+    expect(ana.room).toMatchObject({ ...both, player: { name: "koala" }, rival: { name: "lynx" }, admin: "player" });
+    expect(ben.room).toMatchObject({ ...both, player: { name: "lynx" }, rival: { name: "koala" }, admin: "rival" });
     const game = { version: ana.room.version, rivalTyping: false, messages: [], summary: null };
     const view = { mode: "human", phase: "choosing", side: "player", other: { hasChosen: false, connected: true } };
-    expect(ana.game).toMatchObject({ ...game, view, rival: { type: "person", name: "Ben" } });
-    expect(ben.game).toMatchObject({ ...game, view, rival: { type: "person", name: "Ana" } });
+    expect(ana.game).toMatchObject({ ...game, view, rival: { type: "person", name: "lynx" } });
+    expect(ben.game).toMatchObject({ ...game, view, rival: { type: "person", name: "koala" } });
     expect(ana.game?.view.firstTurn).not.toBe(ben.game?.view.firstTurn);
     expect(await rooms.openRoomOf(BEN)).toBe(code);
   });
@@ -103,7 +105,7 @@ describe("a friend who joins", () => {
     const code = await twoFriends(rooms);
     const before = await seen(rooms, BEN, code);
 
-    expect(await rooms.join(BEN, code, "Benny")).toEqual(OK);
+    expect(await rooms.join(BEN, code, "panda")).toEqual(OK);
 
     const after = await seen(rooms, BEN, code);
     expect(after.room).toEqual({ ...before.room, sentAt: after.room.sentAt });
@@ -120,7 +122,6 @@ describe("a friend who joins", () => {
       expect(await rooms.messagesFor(EVE, wrong)).toBeNull();
       expect(await rooms.watch(EVE, wrong, connectionOf(EVE))).toEqual(NOT_FOUND);
       expect(await rooms.act(EVE, wrong, { type: "endTurn" })).toEqual(NOT_FOUND);
-      expect(await rooms.report(EVE, wrong, null)).toEqual(NOT_FOUND);
       for (const step of ["start", "leave", "rematch"] as const) {
         expect(await rooms[step](EVE, wrong)).toEqual(NOT_FOUND);
       }
@@ -180,7 +181,7 @@ describe("the start", () => {
 
     expect(replies).toEqual([OK, OK]);
     const { room, game } = await seen(rooms, ANA, code);
-    expect(room).toMatchObject({ state: "ended", rival: { name: "Ben" } });
+    expect(room).toMatchObject({ state: "ended", rival: { name: "lynx" } });
     expect(game?.summary?.result).toEqual({ winner: "player", reason: "surrender" });
   });
 });
@@ -218,17 +219,17 @@ describe("a complete game", () => {
     expect(await rooms.start(ANA, code)).toEqual(OK);
     const [asker, other] = await inTurn(rooms, code);
 
-    expect(await rooms.act(other, code, { type: "ask", text: "Bald?" })).toEqual(rejected("not_your_turn"));
-    await act(rooms, asker, code, { type: "ask", text: "Bald?" });
+    expect(await rooms.act(other, code, ASK)).toEqual(rejected("not_your_turn"));
+    await act(rooms, asker, code, ASK);
     await expectNoLeak(rooms, code);
-    await act(rooms, other, code, { type: "answer", text: "Who knows" });
+    await act(rooms, other, code, YES);
     await act(rooms, asker, code, { type: "setCard", position: 3, down: true });
     await expectNoLeak(rooms, code);
     await act(rooms, asker, code, { type: "guess", character: another.id });
     await expectNoLeak(rooms, code);
     expect((await gameSeen(rooms, other, code)).messages.slice(1)).toMatchObject([
-      { role: "rival", text: "Bald?" },
-      { role: "player", text: "Who knows" },
+      { role: "rival", key: "chat.question", params: { question: ASK.question } },
+      { role: "player", key: "chat.yes" },
       { key: "event.guessed", params: { side: "rival", character: another.name, correct: false } },
       { key: "event.turnStarted", params: { side: "player", turnNumber: 2 } },
     ]);
@@ -247,7 +248,7 @@ describe("a complete game", () => {
   it("in call mode has no turns and no chat, and tells both each wrong guess", async () => {
     const { rooms } = newRooms();
     const code = await playing(rooms, { callMode: true });
-    expect(await rooms.act(ANA, code, { type: "ask", text: "Bald?" })).toEqual(rejected("wrong_phase"));
+    expect(await rooms.act(ANA, code, ASK)).toEqual(rejected("wrong_phase"));
 
     await act(rooms, ANA, code, { type: "guess", character: another.id });
     await act(rooms, ANA, code, { type: "guess", character: another.id });

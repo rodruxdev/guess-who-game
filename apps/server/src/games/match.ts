@@ -41,15 +41,15 @@ export function textOf(action: PlayerAction): string | null {
   return text.trim() === "" ? null : text;
 }
 
-/** Adds to the chat what a person said, with text or with a button. The status is only for a text. */
-export function showAction<M extends Match>(
-  match: M,
-  side: Side,
-  action: PlayerAction,
-  status: "sent" | "may_be_offensive" = "sent",
-): M {
+/** Adds to the chat what a person said, with a text or with a button. */
+export function showAction<M extends Match>(match: M, side: Side, action: PlayerAction): M {
   const text = textOf(action);
-  if (text !== null) return addMessage(match, { role: side, text, status });
+  if (text !== null) return say(match, side, text);
+  if (action.type === "askReady") {
+    const { question } = action;
+    return addMessage(match, { role: side, key: "chat.question", params: { question } });
+  }
+  if (action.type === "answerReady") return addMessage(match, { role: side, key: `chat.${action.answer}`, params: {} });
   if (action.type === "dontKnow" || action.type === "requestBetter" || action.type === "askToClarify") {
     return addMessage(match, { role: side, key: `chat.${action.type}`, params: {} });
   }

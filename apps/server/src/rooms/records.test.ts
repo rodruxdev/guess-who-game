@@ -1,25 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Entry, Report } from "../records";
 import {
   act,
   ANA,
   BEN,
   choose,
   CHOSEN,
-  contentOf,
   gameSeen,
   goAway,
-  inTurn,
   MemoryRoomStore,
   newRooms,
   OK,
   playing,
-  refused,
   twoFriends,
 } from "./testing";
 
-const GAME = { type: "game", rival: "friend", callMode: false, language: "en", turns: 1 };
-const reportsOf = (entries: readonly Entry[]) => entries.filter((entry): entry is Report => entry.type === "report");
+const GAME = { type: "game", rival: "friend", callMode: false, language: null, turns: 1 };
 
 /** A room, and what goes to the outbox with it. */
 function start() {
@@ -78,44 +73,5 @@ describe("a game that ends", () => {
 
     expect(outbox).toMatchObject([{ reason: "surrender" }]);
     expect(delivered).toEqual(outbox);
-  });
-});
-
-describe("a report", () => {
-  it("goes with the game that it ends, and has only what the other person wrote", async () => {
-    const { rooms, outbox, delivered } = start();
-    const code = await playing(rooms, { language: "es" });
-    const { id } = await gameSeen(rooms, ANA, code);
-    const [asker, other] = await inTurn(rooms, code);
-    await act(rooms, asker, code, { type: "ask", text: "Our little secret?" });
-    await act(rooms, other, code, { type: "answer", text: "Who knows" });
-
-    expect(await rooms.report(other, code, "offensive")).toEqual(OK);
-
-    expect(outbox).toMatchObject([
-      { ...GAME, id, language: "es", winner: null, reason: "reported" },
-      { type: "report", reason: "offensive", language: "es" },
-    ]);
-    expect(delivered).toEqual(outbox);
-    const [report] = reportsOf(outbox);
-    // Ana created the room, so she is the "player" in the state.
-    expect(report?.id).toBe(`${id}/${other === ANA ? "player" : "rival"}`);
-    expect(contentOf(report!)).toEqual({ name: asker === ANA ? "Ana" : "Ben", messages: ["Our little secret?"] });
-    const text = JSON.stringify(outbox);
-    for (const hidden of ["Our little secret?", "Who knows"]) expect(text).not.toContain(hidden);
-  });
-
-  it("is saved only if it ends a game", async () => {
-    const { rooms, outbox } = start();
-    const code = await twoFriends(rooms);
-    expect(await rooms.report(BEN, code, "unfair")).toEqual(refused("not_available"));
-    await choose(rooms, code);
-    expect(await rooms.start(ANA, code)).toEqual(OK);
-
-    expect(await rooms.report(BEN, code, "unfair")).toEqual(OK);
-    expect(await rooms.report(ANA, code, "unfair")).toEqual(refused("not_available"));
-
-    const { id } = await gameSeen(rooms, ANA, code);
-    expect(reportsOf(outbox)).toMatchObject([{ id: `${id}/rival`, reason: "unfair" }]);
   });
 });

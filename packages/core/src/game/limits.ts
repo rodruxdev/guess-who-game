@@ -11,9 +11,9 @@ export const DEFAULT_MESSAGE_LIMIT = 100;
 /** AI games only. In one turn, by the side whose turn it is: the last one ends it. */
 export const MAX_INVALID_MESSAGES = 3;
 
-/** Requests for a better answer to one question. */
+/** AI games only. Requests for a better answer to one question. */
 export const MAX_REQUESTS = 2;
-/** Requests for a clearer question in one turn. */
+/** AI games only. Requests for a clearer question in one turn. */
 export const MAX_CLARIFICATIONS = 2;
 
 /** "I don't know" answers of one side in the whole game: in AI games, from here it may surrender... */
@@ -27,5 +27,5 @@ export const IDLE_AI_TURNS_DRAW = 3;
 export const CLAIM_MISSED_TURNS = 2;
 /** The same for a lost connection. */
 export const CLAIM_WAIT_MS = 2 * 60_000;
-/** AI games only: later than this, a game that was left is a loss. The caller keeps this clock. */
+/** AI games only: later than this, a game that was left is a draw. The caller keeps this clock. */
 export const RESUME_HOURS = 24;

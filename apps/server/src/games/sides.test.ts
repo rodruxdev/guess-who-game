@@ -7,6 +7,7 @@ import { apply, type Match, showAction } from "./match";
 import { messagesFor, summaryOf, viewOf } from "./sides";
 
 const NOW = 0;
+const ASK = { type: "askReady", question: "hairPresent:no" } as const;
 const [first, second, third] = CAST.map(({ id }) => id) as [string, string, string];
 
 /** Two people who have chosen the first card and the second one. "player" starts. */
@@ -21,27 +22,21 @@ function started(): Match {
 const play = (match: Match, ...steps: [Side, PlayerAction][]) =>
   steps.reduce((now, [side, action]) => apply(showAction(now, side, action), side, action, NOW), match);
 
-const text = (id: string, role: Side, said: string) => ({ id, role, text: said, status: "sent" });
-
 describe("the chat of two people", () => {
   it("has what each one said, on their own side", () => {
     const { messages } = play(
       started(),
-      ["player", { type: "ask", text: "Bald?" }],
-      ["rival", { type: "askToClarify" }],
-      ["player", { type: "ask", text: "No hair?" }],
-      ["rival", { type: "answer", text: "Who knows" }],
-      ["player", { type: "requestBetter", text: "Look again" }],
+      ["player", ASK],
       ["rival", { type: "dontKnow" }],
+      ["player", ASK],
+      ["rival", { type: "answerReady", answer: "no" }],
     );
 
     expect(messages.filter(({ role }) => role !== "system")).toEqual([
-      text("m2", "player", "Bald?"),
-      { id: "m3", role: "rival", key: "chat.askToClarify", params: {} },
-      text("m4", "player", "No hair?"),
-      text("m5", "rival", "Who knows"),
-      text("m6", "player", "Look again"),
-      { id: "m7", role: "rival", key: "chat.dontKnow", params: {} },
+      { id: "m2", role: "player", key: "chat.question", params: { question: ASK.question } },
+      { id: "m3", role: "rival", key: "chat.dontKnow", params: {} },
+      { id: "m4", role: "player", key: "chat.question", params: { question: ASK.question } },
+      { id: "m5", role: "rival", key: "chat.no", params: {} },
     ]);
   });
 
@@ -49,7 +44,7 @@ describe("the chat of two people", () => {
     const match = started();
     const before = structuredClone(match);
 
-    expect(() => apply(match, "rival", { type: "ask", text: "Bald?" }, NOW)).toThrow("Rejected: not_your_turn");
+    expect(() => apply(match, "rival", ASK, NOW)).toThrow("Rejected: not_your_turn");
 
     expect(match).toEqual(before);
   });
@@ -58,9 +53,9 @@ describe("the chat of two people", () => {
 describe("each person", () => {
   it.each<[string, ChatMessage, ChatMessage]>([
     [
-      "a text",
-      { id: "m1", role: "player", text: "Bald?", status: "may_be_offensive" },
-      { id: "m1", role: "rival", text: "Bald?", status: "may_be_offensive" },
+      "a question",
+      { id: "m1", role: "player", key: "chat.question", params: { question: ASK.question } },
+      { id: "m1", role: "rival", key: "chat.question", params: { question: ASK.question } },
     ],
     [
       "a button",
@@ -84,8 +79,8 @@ describe("each person", () => {
     ],
     [
       "an end without a winner",
-      { id: "m1", role: "system", key: "event.ended", params: { winner: "none", reason: "reported" } },
-      { id: "m1", role: "system", key: "event.ended", params: { winner: "none", reason: "reported" } },
+      { id: "m1", role: "system", key: "event.ended", params: { winner: "none", reason: "unknown_answers" } },
+      { id: "m1", role: "system", key: "event.ended", params: { winner: "none", reason: "unknown_answers" } },
     ],
   ])("is the player in the chat, with %s", (_what, message, turned) => {
     expect(messagesFor({ messages: [message] }, "player")).toEqual([message]);

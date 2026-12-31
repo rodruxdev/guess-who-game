@@ -1,5 +1,5 @@
+export type { ClosedReason, SendReply } from "./connection";
 export { createGameSession } from "./gameSession";
-export type { GameSessionOptions } from "./gameSession";
-export { hasUnfinishedGame } from "./savedGame";
-export type { SaveStorage } from "./savedGame";
-export type * from "./types";
+export type { GameSession, NewRoom, NoAi, Opponent, SessionSnapshot } from "./gameSession";
+export type { RequestFailure } from "./requests";
+export type { ErrorReport } from "./types";

@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { summarize, turnSummaryAround, turnViewAround, viewFor } from "./index";
+import { summarize, turnSummaryAround, turnViewAround, UNKNOWN_DRAW, viewFor } from "./index";
 import { type Driver, newGame, started } from "./testing";
-
-const ask = { type: "ask", text: "Tall?" } as const;
-const answer = { type: "answer", text: "Yes" } as const;
 
 /** Every "player" becomes "rival" and the opposite, wherever they are, so a new field can't be forgotten. */
 const swapped = (value: unknown): unknown =>
@@ -19,15 +16,22 @@ const played = () =>
     .do("player", { type: "guess", character: "id-08" })
     .playTurn();
 
+/** The rival never knew the answer. */
+function drawn(): Driver {
+  const game = played();
+  for (let times = 0; times < UNKNOWN_DRAW; times++) game.ask().do("rival", { type: "dontKnow" });
+  return game;
+}
+
 const games: [string, () => Driver][] = [
   ["choosing", () => newGame().do("rival", { type: "choose", character: "id-00" })],
   ["waiting for a question", played],
-  ["waiting for an answer", () => played().do("player", ask)],
-  ["reviewing", () => played().do("player", ask).do("rival", answer)],
+  ["waiting for an answer", () => played().ask()],
+  ["with the answer", () => played().round()],
   ["in call mode", () => started({ callMode: true }).do("rival", { type: "guess", character: "id-09" })],
   ["won by the player", () => played().do("player", { type: "guess", character: "id-00" })],
   ["won by the rival", () => played().do("player", { type: "surrender" })],
-  ["ended without a winner", () => played().do("rival", { type: "report" })],
+  ["ended without a winner", drawn],
 ];
 
 describe("for the second person, who is also the player on their screen", () => {

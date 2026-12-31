@@ -9,6 +9,10 @@ import { measureRequests, type OpenRequest } from "./requests";
 
 /** More than enough for any request. */
 const MAX_BODY_BYTES = 16 * 1024;
+/** For a request to arrive complete. Without it, a slow one could keep its connection open for free. */
+const REQUEST_MS = 30_000;
+/** How often Node looks for the late ones. */
+const LATE_CHECK_MS = 5_000;
 
 interface AppOptions {
   logLevel: string;
@@ -26,6 +30,9 @@ export function createApp({ logLevel, logTo, proxies = 0, parts, openRequest }: 
     logger: { level: logLevel, serializers, stream: logTo },
     logController: new PrivateLogs(),
     bodyLimit: MAX_BODY_BYTES,
+    requestTimeout: REQUEST_MS,
+    // By default, Node gives 60 seconds to the headers. With more than the whole request, it changes one time for the other.
+    http: { headersTimeout: REQUEST_MS, connectionsCheckingInterval: LATE_CHECK_MS },
     // From the connection itself back to the first address of the header. Anybody can write more of them there,
     // but only before the ones of our proxies. With a number, Fastify would trust none.
     trustProxy: (_address, position) => position < proxies,

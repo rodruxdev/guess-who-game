@@ -38,6 +38,9 @@ const MALFORMED: [string, unknown, RejectionCode][] = [
   ["an answer that is an object", { type: "answer", text: {} }, "malformed_action"],
   ["a request that is null", { type: "requestBetter", text: null }, "malformed_action"],
   ["a clearer question that is a list", { type: "askToClarify", text: [] }, "malformed_action"],
+  ["a ready-made question that doesn't exist", { type: "askReady", question: "hairColor:purple" }, "malformed_action"],
+  ["a ready-made question with a name of every object", { type: "askReady", question: "constructor" }, "malformed_action"],
+  ["an answer that is neither yes nor no", { type: "answerReady", answer: "maybe" }, "malformed_action"],
   ["a guess at nothing", { type: "guess" }, "malformed_action"],
   ["a choice that is a number", { type: "choose", character: 5 }, "malformed_action"],
   ["an extra field", { type: "accept", side: "rival" }, "malformed_action"],
@@ -98,8 +101,8 @@ describe("an action from a person", () => {
       [timed.state, { type: "tick" }],
       [timed.state, { type: "disconnect" }],
       [away.state, { type: "reconnect" }],
-      [away.state, { type: "report" }],
       [games().asking!.state, { type: "abandon" }],
+      [games().asking!.state, { type: "giveUp" }],
       [games().asking!.state, { type: "invalidMessage" }],
     ];
     for (const [state, action] of system) {

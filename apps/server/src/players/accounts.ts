@@ -1,6 +1,7 @@
-import { nicknameSchema, type SIGN_IN_WAYS } from "@whox-that/core/protocol";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import type { SIGN_IN_WAYS } from "@whox-that/core/protocol";
 import { type Language, LANGUAGES } from "@whox-that/core/shared";
-import type { DBAdapterInstance } from "better-auth";
+import type { DBAdapterInstance, GenericEndpointContext } from "better-auth";
 import { betterAuth } from "better-auth/minimal";
 import { magicLink } from "better-auth/plugins/magic-link";
 import { personOfAccount } from "../records";
@@ -12,6 +13,8 @@ const SESSION_SECONDS = 30 * 24 * 60 * 60;
 /** For so long, a cookie says who somebody is without asking SQLite. */
 const CACHE_SECONDS = 5 * 60;
 const LINK_SECONDS = 10 * 60;
+/** The cookie of a browser that has asked for a link. */
+const ASKED = "asked";
 
 /** Of the app that we have made in Google or GitHub. */
 interface App {
@@ -66,6 +69,27 @@ const withCause = <Result>(work: Promise<Result>): Promise<Result> =>
 /** The accounts and their sessions, with Better Auth. No other file knows it. */
 export function createAccounts(options: AccountsOptions) {
   const { database, publicUrl, secret, google, github, sendLink, handOver, forgetTotals, log } = options;
+  const askedOptions = { path: "/api/auth", httpOnly: true, secure: publicUrl.startsWith("https:"), sameSite: "lax" } as const;
+
+  /** The value of `ASKED` for an email. Better Auth signs its cookies with the same secret, but never this text. */
+  const signatureOf = (email: string) =>
+    createHmac("sha256", secret).update(`${ASKED}:${email.toLowerCase()}`).digest("base64url");
+
+  /**
+   * Whether the browser that has just signed in is the one that wanted to. If not, somebody else could have sent
+   * it a link to their own account.
+   */
+  async function hasAsked(userId: string, context: GenericEndpointContext): Promise<boolean> {
+    // Google and GitHub. Better Auth has already checked it, with a cookie of its own.
+    if (context.path === "/callback/:id") return true;
+    const asked = context.getCookie(ASKED);
+    const user = asked && (await context.context.internalAdapter.findUserById(userId));
+    if (!user) return false;
+    const [given, right] = [Buffer.from(asked), Buffer.from(signatureOf(user.email))];
+    if (given.length !== right.length || !timingSafeEqual(given, right)) return false;
+    context.setCookie(ASKED, "", { ...askedOptions, maxAge: 0 });
+    return true;
+  }
 
   const auth = betterAuth({
     database,
@@ -79,7 +103,10 @@ export function createAccounts(options: AccountsOptions) {
           magicLink({
             expiresIn: LINK_SECONDS,
             storeToken: "hashed",
-            sendMagicLink: ({ email, url, metadata }) => sendLink(email, url, languageIn(String(metadata?.language))),
+            async sendMagicLink({ email, url, metadata }, context) {
+              await sendLink(email, url, languageIn(String(metadata?.language)));
+              context?.setCookie(ASKED, signatureOf(email), { ...askedOptions, maxAge: LINK_SECONDS });
+            },
           }),
         ]
       : [],
@@ -126,11 +153,14 @@ export function createAccounts(options: AccountsOptions) {
         create: {
           // The request that creates the session also has the cookie of the guest, and only that guest is handed over.
           async after({ userId }, context) {
-            const guest = guestIn(context?.headers?.get("cookie") ?? undefined);
-            if (!guest) return;
-            await handOver(guest.id, personOfAccount(userId)).catch((err: unknown) => {
-              log.error({ err }, "Somebody signed in without what they were doing as a guest");
-            });
+            if (!context) return;
+            try {
+              const isTheirs = await hasAsked(userId, context);
+              const guest = guestIn(context.headers?.get("cookie") ?? undefined);
+              if (isTheirs && guest) await handOver(guest.id, personOfAccount(userId));
+            } catch (error) {
+              log.error({ err: causeOf(error) }, "Somebody signed in without what they were doing as a guest");
+            }
           },
         },
       },
@@ -170,7 +200,7 @@ export function createAccounts(options: AccountsOptions) {
       const setCookies = headers.getSetCookie();
       if (!response) return { person: null, setCookies };
       const { id, name } = response.user;
-      const account = { id, name: nicknameSchema.safeParse(name).data ?? null };
+      const account = { id, name: name.trim() || null };
       return { person: { id: personOfAccount(id), account }, setCookies };
     },
 

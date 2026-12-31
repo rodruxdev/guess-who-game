@@ -4,14 +4,14 @@ import { fileURLToPath } from "node:url";
 import { createAvatarAdapter } from "@whox-that/core/characters";
 import type { Reply } from "@whox-that/core/protocol";
 import { createScriptedRival } from "@whox-that/core/rival";
-import { type AiCall, createModerator, createOpenAiRival, DEFAULT_MODEL } from "./ai";
+import { type AiCall, createOpenAiRival, createPersonCode, DEFAULT_MODEL } from "./ai";
 import { readConfig } from "./config";
 import { createArchive, createRedis } from "./data";
 import { createCards, createGames, type NewAi } from "./games";
-import { addAccounts, addGames, createApp, createPlaces } from "./http";
+import { addAccounts, addGames, createApp, createIsFull, createPlaces } from "./http";
 import { createExporters, createMonitor } from "./monitoring";
 import { createAccounts, createEmailSender, createPlayers } from "./players";
-import { createAnswerReporter, createRecorder, createReporter } from "./records";
+import { createAnswerReporter, createRecorder } from "./records";
 import { createRooms, newCode } from "./rooms";
 import { createSockets } from "./sockets";
 import { atMost, createStop } from "./stop";
@@ -70,20 +70,23 @@ const countLost = (type: "game" | "room") => ({
 const ifOk = (add: () => void) => (reply: Reply) => {
   if (reply.ok) add();
 };
-/** All that uses OpenAI, or null without a key. */
-const openAi = config.openAiKey === null ? null : { apiKey: config.openAiKey, baseURL: config.openAiUrl };
-if (!openAi) app.log.warn("There is no OPENAI_API_KEY: nobody checks if a message is offensive, and the AI doesn't play");
+const { openAiKey: apiKey, openAiUrl: baseURL } = config;
+if (apiKey === null) app.log.warn("There is no OPENAI_API_KEY: the AI doesn't play");
 const adapter = createAvatarAdapter();
 const { name: series } = await adapter.loadSet();
+const codeOf = createPersonCode(keyFor("openai"));
 const newAi: NewAi | null =
-  openAi &&
-  ((onCall) => {
-    const countedCall = (call: AiCall) => {
-      count.aiCall(call);
-      onCall(call);
-    };
-    return monitor.watch("rival", createOpenAiRival({ ...openAi, series, onCall: countedCall }));
-  });
+  apiKey === null
+    ? null
+    : ({ reserve, onCall }, personId) => {
+        const countedCall = (call: AiCall) => {
+          count.aiCall(call);
+          onCall(call);
+        };
+        const personCode = codeOf(personId);
+        const rival = createOpenAiRival({ apiKey, baseURL, series, personCode, reserve, onCall: countedCall });
+        return monitor.watch("rival", rival);
+      };
 if (newAi) count.aiStarts(DEFAULT_MODEL);
 /** In millionths of a dollar. */
 const aiDaily = Math.round(config.aiDailyUsd * 1_000_000);
@@ -109,17 +112,15 @@ const rooms = monitor.after(
     store: monitor.after(redis.roomStore(app.log), countLost("room")),
     cards,
     newCode,
-    mayBeOffensive: monitor.moderator((fetch) =>
-      openAi ? createModerator({ ...openAi, log: app.log, fetch }) : () => Promise.resolve(false),
-    ),
     aliveAmong: redis.aliveAmong,
     deliver,
-    newReport: createReporter(config.reportsKey),
     ...shared,
   }),
   { create: count.roomCreated, join: ifOk(count.roomJoined), start: ifOk(() => count.gameStarted("friend")) },
 );
 const places = createPlaces({ games, rooms });
+/** Unlike the date, nobody can move it back, and then a person would wait for too long. */
+const steadyNow = () => performance.now();
 const { publicUrl, google, github, email } = config;
 /** Null if there is no way to sign in, and then everyone is a guest. */
 const accounts =
@@ -146,6 +147,7 @@ addGames(app, {
   places,
   signIn: accounts?.ways ?? [],
   totalsOf: archive.totalsOf,
+  isFull: createIsFull({ memoryUsed: redis.memoryUsed, now: steadyNow, log: app.log }),
   now: Date.now,
   ...limiting,
 });
@@ -155,15 +157,16 @@ const sockets = createSockets({
   games,
   rooms,
   players,
+  proxies: config.proxies,
   announcements: redis.announcements(app.log),
-  // Unlike the date, nobody can move it back, and then a person would wait for too long.
-  now: () => performance.now(),
+  now: steadyNow,
   log: app.log,
   measure: monitor.message,
 });
 monitor.observe({
   connections: sockets.count,
   outbox: redis.outbox.count,
+  redisMemory: redis.memoryUsed,
   ...(newAi && aiDaily > 0 && { aiBudget: async () => (await budget.spent()) / aiDaily }),
 });
 

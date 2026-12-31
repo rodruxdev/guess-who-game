@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   act,
   ANA,
+  ASK,
   BEN,
   choose,
   CHOSEN,
@@ -45,7 +46,7 @@ describe("leaving", () => {
     expect(await rooms.leave(BEN, code)).toEqual(OK);
 
     expect((await gameSeen(rooms, BEN, code)).summary?.result).toEqual({ winner: "rival", reason: "surrender" });
-    expect((await seen(rooms, ANA, code)).room).toMatchObject({ state: "ended", rival: { name: "Ben", connected: true } });
+    expect((await seen(rooms, ANA, code)).room).toMatchObject({ state: "ended", rival: { name: "lynx", connected: true } });
     expect(await rooms.openRoomOf(BEN)).toBe(code);
 
     expect(await rooms.leave(BEN, code)).toEqual(OK);
@@ -65,7 +66,7 @@ describe("leaving", () => {
     await enter(rooms, EVE, code);
 
     const { room, game } = await seen(rooms, EVE, code);
-    expect(room).toMatchObject({ state: "waiting", gameId: null, player: { name: "Eve" }, rival: null, admin: "player" });
+    expect(room).toMatchObject({ state: "waiting", gameId: null, player: { name: "panda" }, rival: null, admin: "player" });
     expect(game).toBeNull();
   });
 });
@@ -75,7 +76,7 @@ describe("another person who joins after the end", () => {
     const { rooms } = newRooms();
     const code = await playing(rooms);
     const [asker] = await inTurn(rooms, code);
-    await act(rooms, asker, code, { type: "ask", text: "Our little secret?" });
+    await act(rooms, asker, code, ASK);
     const former = (await gameSeen(rooms, ANA, code)).id;
     await rooms.leave(ANA, code);
     expect(await rooms.rematch(BEN, code)).toEqual(OK);
@@ -93,28 +94,9 @@ describe("another person who joins after the end", () => {
       expect(game?.id).not.toBe(former);
       expect(game).toMatchObject({ messages: [], summary: null, view: { history: [], own: { secret: null } } });
     }
-    expect(eve.room).toMatchObject({ rival: { name: "Ben" }, admin: "rival" });
+    expect(eve.room).toMatchObject({ rival: { name: "lynx" }, admin: "rival" });
     const text = JSON.stringify(eve);
-    for (const hidden of [former, "Our little secret?", "Ana"]) expect(text).not.toContain(hidden);
-  });
-});
-
-describe("a report", () => {
-  it("ends the game without a winner, and only while playing", async () => {
-    const { rooms } = newRooms();
-    const code = await twoFriends(rooms);
-    expect(await rooms.report(BEN, code, null)).toEqual(refused("not_available"));
-    await choose(rooms, code);
-    await rooms.start(ANA, code);
-
-    expect(await rooms.report(BEN, code, null)).toEqual(OK);
-
-    for (const person of [ANA, BEN] as const) {
-      const { room, game } = await seen(rooms, person, code);
-      expect(room).toMatchObject({ state: "ended", rival: { connected: true } });
-      expect(game?.summary?.result).toEqual({ winner: null, reason: "reported" });
-    }
-    expect(await rooms.report(ANA, code, null)).toEqual(refused("not_available"));
+    for (const hidden of [former, ASK.question, "koala"]) expect(text).not.toContain(hidden);
   });
 });
 

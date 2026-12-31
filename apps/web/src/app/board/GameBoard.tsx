@@ -1,17 +1,18 @@
 import { useMemo } from "react";
-import { useTranslation } from "react-i18next";
 import type { Character } from "@whox-that/core/characters";
 import { CHARACTER_COUNT, type GameView } from "@whox-that/core/game";
 import { BoardScene, type BoardSceneProps, CARD_COUNT, pickLayout } from "../../scene";
+import { useGameTexts } from "../friend";
 import { useReducedMotion, useWindowSize } from "../hooks";
 
 export interface GameBoardProps {
-  /** Null before a game: the board shows the characters of the next one. */
+  /** Null on the home screen, where the board is only decoration. */
   view: GameView | null;
   characters: readonly Character[];
   picked: string | null;
+  canPress: boolean;
   isSmall: boolean;
-  onToggleCard: (position: number) => void;
+  onPressCard: (position: number) => void;
 }
 
 interface Props extends GameBoardProps {
@@ -36,8 +37,8 @@ const ALL: ReadonlySet<number> = new Set(EMPTY_CARDS.keys());
 const NONE: ReadonlySet<number> = new Set();
 
 /** Turns the player's view into the props of the scene. Loaded apart from the first screen. */
-export default function GameBoard({ view, characters, picked, isSmall, onToggleCard, onReady }: Props) {
-  const { t } = useTranslation();
+export default function GameBoard({ view, characters, picked, canPress, isSmall, onPressCard, onReady }: Props) {
+  const t = useGameTexts();
   const reducedMotion = useReducedMotion();
   const { width, height } = useWindowSize();
 
@@ -73,10 +74,11 @@ export default function GameBoard({ view, characters, picked, isSmall, onToggleC
     <BoardScene
       cards={cards}
       rivalCards={rivalCards}
-      clickable={view && view.phase !== "ended" ? ALL : NONE}
-      onToggleCard={onToggleCard}
+      clickable={view && view.phase !== "ended" && canPress ? ALL : NONE}
+      onToggleCard={onPressCard}
       highlighted={highlighted === -1 ? null : highlighted}
-      turn={view && view.phase !== "choosing" && view.phase !== "ended" ? view.turn : null}
+      // Before the start, on a call and after the end, the game waits for nobody.
+      turn={view?.toAct ? view.turn : null}
       view={!view ? "home" : view.phase === "choosing" ? "choose" : "game"}
       layout={isSmall ? pickLayout(width, height) : "desktop"}
       reducedMotion={reducedMotion}

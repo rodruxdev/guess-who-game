@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createArchive } from "../data";
 import { personOfAccount } from "../records";
 import { createAccounts, createPlayers, enterAsGuest } from "./index";
-import { cookiesOf, newAccounts, PUBLIC_URL, withoutCache } from "./testing";
+import { cookiesOf, newAccounts, PUBLIC_URL, together, withoutCache } from "./testing";
 
 const EMAIL = "ana@example.com";
 const MINUTE = 60_000;
@@ -22,9 +22,9 @@ afterEach(() => {
 
 describe("a link by email", () => {
   it("signs a person in once, and nothing of it is in the logs", async () => {
-    const { accounts, sent, logs, askForLink, open, rowsOf } = await newAccounts();
+    const { accounts, sent, logs, ask, open, rowsOf } = await newAccounts();
 
-    const link = await askForLink(EMAIL);
+    const { link } = await ask(EMAIL);
     expect(sent).toEqual([{ email: EMAIL, link, language: "es" }]);
     expect(link).toMatch(/^https:\/\/game\.test\/api\/auth\/magic-link\/verify\?token=/);
     const token = new URL(link).searchParams.get("token")!;
@@ -47,8 +47,8 @@ describe("a link by email", () => {
 
   it("doesn't work after 10 minutes", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    const { askForLink, open, rowsOf } = await newAccounts();
-    const link = await askForLink(EMAIL);
+    const { ask, open, rowsOf } = await newAccounts();
+    const { link } = await ask(EMAIL);
 
     vi.advanceTimersByTime(10 * MINUTE + 1_000);
 
@@ -72,9 +72,9 @@ describe("a link by email", () => {
 
   it("fails with the error of the email server", async () => {
     const error = Object.assign(new Error("SECRET"), { code: "EAUTH" });
-    const { askForLink } = await newAccounts({ sendLink: () => Promise.reject(error) });
+    const { ask } = await newAccounts({ sendLink: () => Promise.reject(error) });
 
-    await expect(askForLink(EMAIL)).rejects.toBe(error);
+    await expect(ask(EMAIL)).rejects.toBe(error);
   });
 });
 
@@ -158,19 +158,56 @@ describe("the session of an account", () => {
 });
 
 describe("a guest who signs in", () => {
-  it("is handed over to the account, and nobody else is", async () => {
+  /** What an answer does with the cookie "asked", without its value. */
+  const askedIn = ({ headers }: Response) =>
+    headers
+      .getSetCookie()
+      .filter((setCookie) => setCookie.startsWith("asked="))
+      .map((setCookie) => setCookie.replace(/^asked=[^;]+/, "asked=..."));
+
+  it("is handed over to the account by the link that the same browser asked for, and nobody else is", async () => {
     const handOver = vi.fn(() => Promise.resolve());
-    const { accounts, askForLink, signIn, open } = await newAccounts({ handOver });
-    const [asking, opening] = [newGuest(), newGuest()];
-    const link = await askForLink(EMAIL, asking.cookie);
+    const { accounts, ask, signIn, open } = await newAccounts({ handOver });
+    const guest = newGuest();
+    // The account has it in small letters.
+    const { link, cookies, response } = await ask("Ana@Example.com", guest.cookie);
+    expect(askedIn(response)).toEqual(["asked=...; Max-Age=600; Path=/api/auth; HttpOnly; Secure; SameSite=Lax"]);
+    expect(cookies).toMatch(/^asked=[\w-]{43}$/);
     expect(handOver).not.toHaveBeenCalled();
 
-    const { person } = await accounts.recognize(cookiesOf(await open(link, opening.cookie)), true);
+    const back = await open(link, together(guest.cookie, cookies));
 
-    // The browser that opens the link, and not the one that asked for it.
-    expect(handOver.mock.calls).toEqual([[opening.id, person?.id]]);
+    const { person } = await accounts.recognize(cookiesOf(back), true);
+    expect(handOver.mock.calls).toEqual([[guest.id, person?.id]]);
+    expect(askedIn(back)).toEqual(["asked=; Max-Age=0; Path=/api/auth; HttpOnly; Secure; SameSite=Lax"]);
     await signIn(EMAIL);
     expect(handOver).toHaveBeenCalledOnce();
+  });
+
+  it("stays a guest with a link that another browser asked for", async () => {
+    const handOver = vi.fn(() => Promise.resolve());
+    const { accounts, logs, ask, open } = await newAccounts({ handOver });
+    const { ask: askElsewhere } = await newAccounts();
+    const own = await ask("ben@example.com");
+    const elsewhere = await askElsewhere("eve@example.com");
+    const signature = "a".repeat(43);
+
+    for (const cookies of ["", own.cookies, elsewhere.cookies, `asked=${signature}`, "asked=eve@example.com", "asked=%zz"]) {
+      const { link } = await ask("eve@example.com");
+      const back = await open(link, together(newGuest().cookie, cookies));
+
+      expect((await accounts.recognize(cookiesOf(back), true)).person?.account).not.toBeNull();
+      // The cookie is still there for the link that this browser asked for.
+      expect(askedIn(back)).toEqual([]);
+    }
+    expect(handOver).not.toHaveBeenCalled();
+    expect(logs).toEqual([]);
+  });
+
+  it("needs no https for the cookie on this computer", async () => {
+    const { response } = await (await newAccounts({ publicUrl: "http://localhost:3000" })).ask(EMAIL, "", "http://localhost:3000");
+
+    expect(askedIn(response)).toEqual(["asked=...; Max-Age=600; Path=/api/auth; HttpOnly; SameSite=Lax"]);
   });
 
   it("signs in although the hand-over fails", async () => {
@@ -198,6 +235,29 @@ function stubGitHub({ name = "Ana", verified = true } = {}) {
 }
 
 describe("GitHub", () => {
+  it("hands over the guest who made the trip, and does nothing in another browser", async () => {
+    stubGitHub();
+    const handOver = vi.fn(() => Promise.resolve());
+    const { accounts, logs, open, leaveFor, signInWith, rowsOf } = await newAccounts({ github: APP, handOver });
+    const [eve, ben] = [newGuest(), newGuest()];
+    const { wayBack } = await leaveFor("github", eve.cookie);
+    const { cookies: own } = await leaveFor("github", ben.cookie);
+
+    // Ben has also started a trip of his own the second time.
+    for (const cookies of [ben.cookie, own]) {
+      const back = await open(wayBack, cookies);
+      expect(reasonOf(back)).toBe("state_mismatch");
+      expect((await accounts.recognize(cookiesOf(back), true)).person).toBeNull();
+    }
+    expect(await rowsOf("sessions")).toEqual([]);
+    expect(handOver).not.toHaveBeenCalled();
+    expect(logs).toHaveLength(2);
+
+    const { back } = await signInWith("github", ben.cookie);
+    const { person } = await accounts.recognize(cookiesOf(back), true);
+    expect(handOver.mock.calls).toEqual([[ben.id, person?.id]]);
+  });
+
   it("signs in the same account as the link with that email, and saves no token or picture", async () => {
     stubGitHub();
     const { accounts, logs, signIn, signInWith, rowsOf } = await newAccounts({ github: APP });
@@ -218,8 +278,7 @@ describe("GitHub", () => {
   it.each([
     ["Ana", "Ana"],
     [" José ", "José"],
-    ["a".repeat(21), null],
-    ["Ana\u202e", null],
+    [" ", null],
   ])("gives the name %j, and the account has %j", async (name, expected) => {
     stubGitHub({ name });
     const { accounts, signInWith } = await newAccounts({ github: APP });

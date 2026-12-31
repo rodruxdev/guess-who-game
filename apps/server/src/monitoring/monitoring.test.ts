@@ -3,6 +3,8 @@ import type { Reply } from "@whox-that/core/protocol";
 import { describe, expect, it, vi } from "vitest";
 import { createApp } from "../http";
 import { createMonitor } from "./index";
+import type { Monitor } from "./monitoring";
+import type { Part } from "./numbers";
 import { newMonitor } from "./testing";
 
 const CALLS = "whox.calls";
@@ -11,6 +13,10 @@ const OK: Reply = { ok: true };
 
 /** With a text that nobody may see. */
 const failure = () => Object.assign(new TypeError("SECRET"), { code: "BROKEN" });
+
+/** Does some work as the call to a part of the server. */
+const callTo = <Result>(monitor: Monitor, part: Part, name: string, work: () => Promise<Result>) =>
+  monitor.watch(part, { [name]: work })[name]!();
 
 /** Has a private field, so its methods only work with the real object as `this`. */
 class Shelf {
@@ -32,11 +38,11 @@ class Shelf {
   }
 }
 
-describe("a measure", () => {
-  it("gives what the work gives, and counts it with how long it took", async () => {
+describe("a call", () => {
+  it("gives what the work gives, and is counted with how long it took", async () => {
     const { monitor, valueOf, spans } = newMonitor();
 
-    expect(await monitor.measure("redis", "load", () => Promise.resolve("game"))).toBe("game");
+    expect(await callTo(monitor, "redis", "load", () => Promise.resolve("game"))).toBe("game");
     await monitor.stop();
 
     const labels = { service: "redis", operation: "load" };
@@ -52,7 +58,7 @@ describe("a measure", () => {
     const error = failure();
 
     const reply = monitor.message!("act", async () => {
-      await expect(monitor.measure("sqlite", "keep", () => Promise.reject(error))).rejects.toBe(error);
+      await expect(callTo(monitor, "sqlite", "keep", () => Promise.reject(error))).rejects.toBe(error);
       return { ok: false, error: { code: "server_error" } };
     });
     expect(await reply).toEqual({ ok: false, error: { code: "server_error" } });
@@ -113,7 +119,7 @@ describe("a trace", () => {
     const app = createApp({ logLevel: "info", logTo: monitor.logTo, parts: {}, openRequest: monitor.request });
     app.post("/api/rooms/:code", async () => {
       await wait(1);
-      await Promise.all(["load", "save"].map((name) => monitor.measure("redis", name, () => wait(1))));
+      await Promise.all(["load", "save"].map((name) => callTo(monitor, "redis", name, () => wait(1))));
       return { joined: true };
     });
 
@@ -156,7 +162,7 @@ describe("a trace", () => {
 
   it("ends with its message, although something that it started goes on", async () => {
     const { monitor, steps, valueOf } = newMonitor();
-    const load = () => monitor.measure("redis", "load", () => Promise.resolve());
+    const load = () => callTo(monitor, "redis", "load", () => Promise.resolve());
     let later = Promise.resolve();
 
     await monitor.message!("act", async () => {
@@ -174,7 +180,7 @@ describe("a trace", () => {
   it("is another one for each turn of the rival", async () => {
     const { monitor, steps, spans } = newMonitor();
     const rival = monitor.watch("rival", {
-      answer: () => monitor.measure("openai", "answer", () => Promise.resolve("Yes")),
+      answer: () => callTo(monitor, "openai", "answer", () => Promise.resolve("Yes")),
     });
 
     await monitor.message!("act", async () => {
@@ -219,13 +225,10 @@ describe("without an address to send to", () => {
   it("nothing is wrapped", async () => {
     const monitor = createMonitor({ exporters: null, version: "1.2.3" });
     const shelf = new Shelf();
-    const check = () => Promise.resolve(true);
 
     expect(monitor.watch("redis", shelf)).toBe(shelf);
     expect(monitor.after(shelf, { add: () => undefined })).toBe(shelf);
-    expect(monitor.moderator(() => check)).toBe(check);
     expect([monitor.request, monitor.message, monitor.logTo]).toEqual([undefined, undefined, undefined]);
-    expect(await monitor.measure("redis", "load", () => Promise.resolve(1))).toBe(1);
     await monitor.stop();
   });
 });

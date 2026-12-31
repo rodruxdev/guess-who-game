@@ -2,7 +2,6 @@ import { z } from "zod";
 import {
   idSchema,
   languageSchema,
-  nameSchema,
   nicknameSchema,
   placeSchema,
   roomSettingsSchema,
@@ -17,7 +16,8 @@ const totalSchema = z.strictObject({ wins: countSchema, losses: countSchema, dra
 /** The reply of `GET /api/me`. */
 export const meSchema = z.strictObject({
   type: z.enum(["guest", "account"]),
-  name: nameSchema,
+  /** Of the account, and only for its owner. Null for a guest, or without one. */
+  name: z.string().min(1).nullable(),
   /** How many games against the AI can start now. Only to inform: the server decides again when one starts. */
   aiGamesLeft: countSchema,
   /** The unfinished game or the open room to go back to. */
@@ -58,7 +58,7 @@ export const newGameSchema = z.strictObject({
 });
 
 /** The body of `POST /api/rooms`. It replies with a `roomPlaceSchema`. */
-export const newRoomSchema = roomSettingsSchema.safeExtend({ nickname: nicknameSchema });
+export const newRoomSchema = roomSettingsSchema.safeExtend({ nickname: nicknameSchema.default(null) });
 
 /** The body of `POST /api/rooms/:code/join`. It replies with a `roomPlaceSchema`. */
-export const joinRoomSchema = z.strictObject({ nickname: nicknameSchema });
+export const joinRoomSchema = z.strictObject({ nickname: nicknameSchema.default(null) });

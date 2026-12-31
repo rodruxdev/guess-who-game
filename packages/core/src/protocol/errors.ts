@@ -10,11 +10,9 @@ export const ERROR_CODES = [
   "room_not_found",
   /** The room already has two people. */
   "room_full",
-  /** The nickname may be offensive or has a link, so the person has to type another one. */
-  "offensive_nickname",
   /**
-   * This person has no AI games left: an account until tomorrow, and a guest until they sign in. Also when the
-   * guests of their network have used all of today. The simple rival has no limit.
+   * This person has no AI games left: an account until tomorrow, and a guest until they sign in. Also when their
+   * network has used all of today. The simple rival has no limit.
    */
   "no_ai_games_left",
   /** The app has spent its AI budget of the day. The simple rival still plays. */
@@ -23,6 +21,8 @@ export const ERROR_CODES = [
   "not_available",
   /** This person, or everybody in their network, has started or joined too much in the last minutes. */
   "too_many_requests",
+  /** The server has no memory for a new game or room. The open ones go on. */
+  "server_full",
   /** Something broke in the server. */
   "server_error",
 
@@ -30,12 +30,10 @@ export const ERROR_CODES = [
 
   /** The rules refused the action. The error also has their `rejection`. */
   "rejected",
-  /** The text may be offensive and wasn't delivered. The person edits it or sends it anyway. */
-  "may_be_offensive",
-  /** The text has a link. */
-  "link_not_allowed",
   /** This person has sent too many messages in a few seconds. */
   "too_many_messages",
+  /** What they wrote to the AI has an email, a phone number, a link or a name such as "@somebody". */
+  "contact_details",
   /** The browser sent something else before `watch`. */
   "not_watching",
   /** Someone who isn't the admin sent `start`. */
@@ -50,11 +48,11 @@ export const HTTP_STATUS = {
   game_not_found: 404,
   room_not_found: 404,
   room_full: 409,
-  offensive_nickname: 422,
   no_ai_games_left: 429,
   ai_budget_spent: 503,
   not_available: 409,
   too_many_requests: 429,
+  server_full: 503,
   server_error: 500,
 } as const satisfies Partial<Record<ErrorCode, number>>;
 

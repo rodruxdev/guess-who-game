@@ -1,12 +1,11 @@
-import { readFile } from "node:fs/promises";
 import type { GameMessage } from "@whox-that/core/protocol";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createRedis } from "../src/data";
-import { expectNoLeak, nextAction } from "../src/games/testing";
-import { decrypt } from "../src/records";
+import { expectNoLeak } from "../src/games/testing";
 import type { Room } from "../src/rooms";
+import { ASK, nextAction } from "../src/rooms/testing";
 import { Browser, endAll, send, until } from "./browser";
-import { DATABASE, REDIS_URL, redisCli, REPORTS_KEY, type Server, sqlite, startedServer, stopped } from "./servers";
+import { REDIS_URL, redisCli, type Server, startedServer, stopped } from "./servers";
 
 const MINUTE = 60_000;
 
@@ -44,7 +43,7 @@ const bothSee = (after: number, { ana, ben }: Friends) =>
 
 /** Two people in a new room, each one connected to their own server. They have to choose. */
 async function twoFriends(settings: object = {}, servers: readonly [Server, Server] = [one, two]): Promise<Friends> {
-  const [ana, ben] = [new Browser("Quiet Ana"), new Browser("Loud Ben")];
+  const [ana, ben] = [new Browser("quetzal"), new Browser("kraken")];
   const code = await ana.newRoom(servers[0], settings);
   await ana.open(servers[0], code);
   await ben.join(servers[1], code);
@@ -113,7 +112,7 @@ describe.concurrent("a game with a friend, each one in another server", { timeou
     const friends = await twoFriends();
     const { ana, ben, code } = friends;
     const here = { connected: true, hasChosen: false, wantsRematch: false };
-    const [ofAna, ofBen] = [{ ...here, name: "Quiet Ana" }, { ...here, name: "Loud Ben" }];
+    const [ofAna, ofBen] = [{ ...here, name: "quetzal" }, { ...here, name: "kraken" }];
     expect(ana.room).toMatchObject({ code, state: "choosing", player: ofAna, rival: ofBen, admin: "player" });
     expect(ben.room).toMatchObject({ code, state: "choosing", player: ofBen, rival: ofAna, admin: "rival" });
 
@@ -122,16 +121,13 @@ describe.concurrent("a game with a friend, each one in another server", { timeou
       expectSameGame(friends);
       const { version } = ana.game;
       const next = [ana, ben].find(({ game }) => game.view.toAct === "player")!;
-      await next.act(nextAction(next.game, Math.random));
+      await next.act(nextAction(next.game));
       await bothSee(version, friends);
     }
 
     expectSameGame(friends);
     const { messages, summary, view } = ana.game;
-    // Without a key of OpenAI, no text has a mark.
-    expect(messages).toContainEqual(
-      expect.objectContaining({ role: view.firstTurn, text: "Is it female?", status: "sent" }),
-    );
+    expect(messages).toContainEqual(expect.objectContaining({ role: view.firstTurn, key: "chat.question" }));
     expect(summary?.secrets).toEqual({ player: view.own.secret, rival: ben.game.view.own.secret });
     for (const friend of [ana, ben]) {
       expectNoLeak(friend.games);
@@ -161,8 +157,7 @@ describe.concurrent("a game with a friend, each one in another server", { timeou
     expect(new Set(guesses)).toEqual(
       new Set(["player", "rival"].map((side) => ({ side, character: wrong!.name, correct: false }))),
     );
-    const question = { action: { type: "ask", text: "Is it female?" } };
-    expect(await send(ana.socket, "act", question)).toEqual(rejected("wrong_phase"));
+    expect(await send(ana.socket, "act", { action: ASK })).toEqual(rejected("wrong_phase"));
 
     await ben.act({ type: "guess", character: ofAna!.id });
     await bothSee(version + 4, friends);
@@ -194,7 +189,7 @@ describe.concurrent("a room refuses", { timeout: 20_000 }, () => {
     const friends = await playing();
     const { ana, code } = friends;
     const { version } = ana.game;
-    const eve = new Browser("Nosy Eve");
+    const eve = new Browser("axolotl");
     const gameId = await eve.enter(two);
 
     expect(await eve.cantJoin(two, code)).toEqual({ status: 409, code: "room_full" });
@@ -217,28 +212,24 @@ describe.concurrent("a room refuses", { timeout: 20_000 }, () => {
 });
 
 describe.concurrent("a server refuses", { timeout: 20_000 }, () => {
-  it("a link in a text or in a nickname, also without OpenAI, and nothing changes", async () => {
+  it("a text for a friend, who receives nothing, and the logs don't have it", async () => {
     const friends = await playing();
     const { ana, ben } = friends;
     const { version } = ana.game;
-    const asker = [ana, ben].find(({ game }) => game.view.toAct === "player")!;
-    const question = { action: { type: "ask", text: "Is it in example.com?" }, sendAnyway: true };
+    const [asker, other] = ana.game.view.toAct === "player" ? [ana, ben] : [ben, ana];
 
-    expect(await send(asker.socket, "act", question)).toEqual(refused("link_not_allowed"));
-    const eve = new Browser("eve.example.com");
-    expect(await eve.cantJoin(two, await new Browser().newRoom(one))).toEqual({ status: 422, code: "offensive_nickname" });
+    expect(await send(asker.socket, "act", { action: { type: "ask", text: "Hello, stranger" } })).toEqual(rejected("ai_games_only"));
 
-    await asker.act({ type: "ask", text: "Is it very tall?" });
+    await asker.act(ASK);
     await bothSee(version, friends);
     expect(ana.game.version).toBe(version + 1);
-    for (const { output } of [one, two]) {
-      expect(output.logs).toContain("There is no OPENAI_API_KEY");
-      expect(output.logs).not.toContain("example.com");
+    for (const place of [other.games, other.rooms, one.output.logs, two.output.logs]) {
+      expect(JSON.stringify(place)).not.toContain("stranger");
     }
   });
 
   it("a person who tries many codes, in all the servers together, and Redis doesn't learn their address", async () => {
-    const eve = new Browser("Nosy Eve");
+    const eve = new Browser("axolotl");
     await eve.newGame(one);
     for (let times = 0; times < 10; times++) {
       for (const server of [one, two]) {
@@ -260,7 +251,7 @@ describe.concurrent("a friend who loses the connection", { timeout: 40_000 }, ()
     const friends = await playing();
     const { ana, ben, code } = friends;
     const asker = [ana, ben].find(({ game }) => game.view.toAct === "player")!;
-    await asker.act({ type: "ask", text: "Is it very tall?" });
+    await asker.act(ASK);
 
     // A browser doesn't wait for the end of the former connection.
     ben.socket.disconnect();
@@ -268,7 +259,7 @@ describe.concurrent("a friend who loses the connection", { timeout: 40_000 }, ()
 
     // The last thing that Ben has came from the new connection.
     await until(() => expectSameGame(friends));
-    expect(ben.game.messages).toContainEqual(expect.objectContaining({ text: "Is it very tall?" }));
+    expect(ben.game.messages).toContainEqual(expect.objectContaining({ params: { question: ASK.question } }));
     expect(ana.room.rival?.connected).toBe(true);
     expect(ana.game.view).toMatchObject({ other: { connected: true }, claimWinAt: null });
   });
@@ -297,7 +288,7 @@ describe.concurrent("a friend who loses the connection", { timeout: 40_000 }, ()
 
     // It was saved and announced before the end of the process, so nobody has to notice it.
     await until(() => expect(ana.game.view.other.connected).toBe(false), 3_000);
-    expect(ana.room.rival).toMatchObject({ name: "Loud Ben", connected: false });
+    expect(ana.room.rival).toMatchObject({ name: "kraken", connected: false });
     expect(ana.game.view.claimWinAt).not.toBeNull();
     expect(ben.closed).toEqual([]);
     ben.socket.disconnect();
@@ -417,57 +408,31 @@ describe.concurrent("after a game", { timeout: 40_000 }, () => {
     await start(friends);
   });
 
-  it("that was reported nobody wins, and who joins next receives nothing of it", async () => {
+  it("who joins next receives nothing of it", async () => {
     const friends = await playing();
     const { ana, ben, code } = friends;
     const asker = [ana, ben].find(({ game }) => game.view.toAct === "player")!;
-    await asker.act({ type: "ask", text: "Our little secret?" });
-    await ben.press("report");
-    await until(() => expect(ana.game.summary?.result).toEqual({ winner: null, reason: "reported" }));
+    await asker.act(ASK);
+    await ben.press("leave");
+    await until(() => expect(ana.game.summary).not.toBeNull());
     await until(() => expectSameGame(friends));
     const former = ana.game.id;
     await ben.press("leave");
     const { length } = ben.rooms;
 
-    const eve = new Browser("New Eve");
+    const eve = new Browser("unicorn");
     await eve.join(two, code);
     await eve.open(two, code);
 
     const next = { ana, ben: eve, code };
     await until(() => expectSameGame(next));
-    expect(ana.room).toMatchObject({ state: "choosing", rival: { name: "New Eve", connected: true }, admin: "player" });
+    expect(ana.room).toMatchObject({ state: "choosing", rival: { name: "unicorn", connected: true }, admin: "player" });
     await start(next);
     const received = JSON.stringify([eve.rooms, eve.games]);
-    for (const hidden of [former, "Our little secret?", "Loud Ben"]) expect(received).not.toContain(hidden);
+    for (const hidden of [former, ASK.question, "kraken"]) expect(received).not.toContain(hidden);
     // And Ben receives nothing of the new one.
     expect(ben.rooms).toHaveLength(length);
     expect((await ben.me(two)).returnTo).toBeNull();
-  });
-
-  it("that was reported, only the key of the server can read what the other person wrote", async () => {
-    const { ana, ben } = await playing();
-    const [writer, reporter] = ana.game.view.toAct === "player" ? [ana, ben] : [ben, ana];
-    await writer.act({ type: "ask", text: "Are you an awful person?" });
-
-    expect(await send(reporter.socket, "report", { reason: "offensive" })).toEqual({ ok: true });
-
-    // In what is saved, who created the room is the "player".
-    const id = `${ana.game.id}/${reporter === ana ? "player" : "rival"}`;
-    const report = await until(() => {
-      const [row] = sqlite("SELECT * FROM reports WHERE id = ?", id);
-      expect(row).toMatchObject({ reason: "offensive", language: "en" });
-      return row!;
-    });
-    const content: unknown = JSON.parse(decrypt(Buffer.from(REPORTS_KEY, "base64"), id, String(report.text)));
-    expect(content).toEqual({ name: writer.nickname, messages: ["Are you an awful person?"] });
-    await until(async () => expect(await redisCli("HEXISTS", "outbox", `report:${id}`)).toBe("0"));
-    // What SQLite wrote last is still in the second file. The last test looks at the logs.
-    const saved = await Promise.all([DATABASE, `${DATABASE}-wal`].map((file) => readFile(file, "latin1")));
-    for (const place of [...saved, await redisCli("HGETALL", "outbox")]) {
-      for (const hidden of ["awful", "Quiet Ana", "Loud Ben"]) expect(place).not.toContain(hidden);
-    }
-    // It is really there.
-    expect(saved.join("")).toContain(report.text);
   });
 
   it("that a person leaves for another one, the friend wins and sees that they are gone", async () => {

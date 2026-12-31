@@ -51,7 +51,7 @@ export const PHRASES: Readonly<Record<Language, Phrases>> = {
 
 const capitalize = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
-const NEGATIVE_VERB = { is: "isn't", has: "doesn't have", can: "can't" } as const;
+const NEGATIVE_VERB = { is: "isn't", has: "doesn't have", wears: "doesn't wear", can: "can't" } as const;
 
 function predicate({ say }: Concept, isTrue: boolean, language: Language): string {
   if (language === "es") return isTrue ? say.es : `no ${say.es}`;
@@ -83,12 +83,4 @@ export function shortAnswer(
   if (language === "en") return `${isYes ? "Yes" : "No"}, my character ${fact}.`;
   if (language === "pt") return `${isYes ? "Sim" : "Não"}, ${fact}.`;
   return `${isYes ? "Sí" : "No"}, ${fact}.`;
-}
-
-export function questionAbout({ say }: Concept, language: Language): string {
-  if (language === "es") return `¿Tu personaje ${say.es}?`;
-  if (language === "pt") return `Seu personagem ${say.pt}?`;
-  const [verb, rest] = say.en;
-  if (verb === "has") return `Does your character have ${rest}?`;
-  return `${verb === "is" ? "Is" : "Can"} your character ${rest}?`;
 }

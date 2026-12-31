@@ -117,6 +117,8 @@ const DATABASE_MESSAGE = "must be an address, such as file:whox-that.db or libsq
 const KEY_MESSAGE = "must be 32 random bytes in base64, such as the ones of `openssl rand -base64 32`";
 
 const variablesSchema = z.object({
+  // The image of Docker has "production".
+  NODE_ENV: z.string().optional(),
   PORT: z.string().refine(isPort, "must be a number from 1 to 65535").transform(Number).default(3000),
   HOST: z.string().min(1, "must be an address, such as 127.0.0.1").default("127.0.0.1"),
   REDIS_URL: z
@@ -169,11 +171,15 @@ const environmentSchema = variablesSchema.superRefine((variables, context) => {
     const other = pair.find((name) => name !== missing[0]);
     context.addIssue({ code: "custom", path: missing, message: `must be there too, because ${other} is there` });
   }
-  const { PUBLIC_URL, REPORTS_KEY } = variables;
-  // This also runs with a wrong address, which has its own message.
-  const isPublic = PUBLIC_URL && URL.canParse(PUBLIC_URL) && !isHere(new URL(PUBLIC_URL).hostname);
+  const { NODE_ENV, PUBLIC_URL, REPORTS_KEY } = variables;
+  // This also runs with a wrong address, which has its own message. Without any, only production is taken for the internet.
+  const isPublic = PUBLIC_URL
+    ? URL.canParse(PUBLIC_URL) && !isHere(new URL(PUBLIC_URL).hostname)
+    : NODE_ENV === "production";
   if (isPublic && REPORTS_KEY.toString() === DEVELOPMENT_KEY) {
-    const message = "must be a new one with this PUBLIC_URL, because everybody can read the one for development";
+    const message =
+      "must be a new one on the internet, because everybody can read the one for development. " +
+      "On your computer, write PUBLIC_URL, such as http://localhost:3000";
     context.addIssue({ code: "custom", path: ["REPORTS_KEY"], message });
   }
   const { OTEL_EXPORTER_OTLP_ENDPOINT: endpoint, OTEL_EXPORTER_OTLP_HEADERS: headers } = variables;

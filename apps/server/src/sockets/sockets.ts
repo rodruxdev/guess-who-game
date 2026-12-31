@@ -1,4 +1,5 @@
 import type { IncomingMessage, Server as HttpServer } from "node:http";
+import type { PlayerAction } from "@whox-that/core/game";
 import {
   type GameMessage,
   type Reply,
@@ -10,10 +11,11 @@ import {
 import { Server, type Socket } from "socket.io";
 import type { z } from "zod";
 import { type Games, type Place, textOf } from "../games";
-import { isSameHost } from "../http";
+import { addressOf, isSameHost } from "../http";
 import type { Person, Players } from "../players";
 import type { Rooms } from "../rooms";
 import type { Announcements, Arrival } from "./announcements";
+import { createOpenSockets } from "./openSockets";
 import { createPersonRates, createRate, type Rate } from "./rate";
 
 /** More than enough for any message. A bigger one cuts the connection. */
@@ -30,10 +32,12 @@ export interface SocketsOptions {
   readonly games: Games;
   readonly rooms: Rooms;
   readonly players: Players;
+  /** How many proxies of ours are in front, as for the app. */
+  readonly proxies: number;
   readonly announcements: Announcements;
   /** In milliseconds, to know how long ago a message arrived. */
   readonly now: () => number;
-  readonly log: { error(details: object, message: string): void };
+  readonly log: { error(details: object, message: string): void; warn(message: string): void };
   /** Goes around each answer to measure it, and gives the same reply. An unknown message has the name "unknown". */
   readonly measure?: (name: string, answer: () => Promise<Reply>) => Promise<Reply>;
 }
@@ -76,9 +80,11 @@ function parts(sent: readonly unknown[]) {
 
 /** Socket.IO on the same port as the app. It keeps who is connected here, and what they watch. */
 export function createSockets(options: SocketsOptions) {
-  const { server, serverId, games, rooms, players, announcements, now, log } = options;
+  const { server, serverId, games, rooms, players, proxies, announcements, now, log } = options;
   const { measure = (_name, answer) => answer() } = options;
   const personRates = createPersonRates(now);
+  const openSockets = createOpenSockets();
+  let tooManyAt = -Infinity;
   const connections = new Set<Connection>();
   /** The closed ones, until their rooms know it. */
   const leaving = new Set<Connection>();
@@ -147,8 +153,22 @@ export function createSockets(options: SocketsOptions) {
   /** Who sent the request of each connection. They are that person until it closes, also if they sign in or out. */
   const people = new WeakMap<IncomingMessage, Person>();
 
+  /** Without the address. At most once a minute, because somebody could do it on purpose. */
+  function sayTooMany(): void {
+    if (now() - tooManyAt < 60_000) return;
+    tooManyAt = now();
+    log.warn("A network has too many connections. If all the people seem to come from one, PROXIES is wrong");
+  }
+
   async function isAllowed(request: IncomingMessage): Promise<boolean> {
     if (isClosing || !isSameHost(request.headers)) return false;
+    // It counts from now, so many at the same moment can't all enter, until its connection closes for any reason.
+    const release = openSockets.take(addressOf(request, proxies));
+    if (!release) {
+      sayTooMany();
+      return false;
+    }
+    request.socket.once("close", release);
     // Nobody else listens yet. If the browser goes away while SQLite answers, the error would end the process.
     request.socket.on("error", () => undefined);
     try {
@@ -266,13 +286,13 @@ export function createSockets(options: SocketsOptions) {
       return reply;
     }
 
-    async function actInRoom(code: string, { action, sendAnyway }: z.output<typeof toServerSchemas.act>): Promise<Reply> {
+    async function actInRoom(code: string, action: PlayerAction): Promise<Reply> {
       if (action.type === "guess") {
         // With turns, each wrong guess already costs one.
         const isCall = (await rooms.messagesFor(personId, code))?.room.settings.callMode;
         if (isCall && !rates.guess()) return tooMany();
       }
-      return rooms.act(personId, code, action, sendAnyway);
+      return rooms.act(personId, code, action);
     }
 
     on("watch", toServerSchemas.watch, async (sent) => {
@@ -285,11 +305,11 @@ export function createSockets(options: SocketsOptions) {
       await stopCounting(connection);
       return isThere ? reply : failed(isGame ? "game_not_found" : "room_not_found");
     });
-    on("act", toServerSchemas.act, (sent) => {
-      if (textOf(sent.action) !== null && !rates.text()) return tooMany();
+    on("act", toServerSchemas.act, ({ action }) => {
+      if (textOf(action) !== null && !rates.text()) return tooMany();
       return inPlace(
-        (id) => games.act(personId, id, sent.action),
-        (code) => actInRoom(code, sent),
+        (id) => games.act(personId, id, action),
+        (code) => actInRoom(code, action),
       );
     });
     on("leave", toServerSchemas.leave, () => inPlace((id) => games.leave(personId, id), leaveRoom));
@@ -297,11 +317,7 @@ export function createSockets(options: SocketsOptions) {
       on(name, toServerSchemas[name], () => inPlace(notAvailable, (code) => rooms[name](personId, code)));
     }
     on("report", toServerSchemas.report, ({ messageId, reason = null }) =>
-      // One answer against the AI, and a whole game with a friend.
-      inPlace(
-        (id) => (messageId ? games.report(personId, id, messageId, reason) : notAvailable()),
-        (code) => (messageId ? notAvailable() : rooms.report(personId, code, reason)),
-      ),
+      inPlace((id) => games.report(personId, id, messageId, reason), notAvailable),
     );
     on("rivalChoice", toServerSchemas.rivalChoice, ({ choice }) =>
       inPlace((id) => games.chooseRival(personId, id, choice), notAvailable),

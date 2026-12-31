@@ -40,7 +40,7 @@ it("doesn't use the AI game of the guest if the AI stops afterwards", async () =
 
   expect(await games.act(ACCOUNT, id, { type: "ask", text: "Is it female?" })).toEqual(OK);
 
-  expect((await settled(games, ACCOUNT, id)).rival).toEqual({ type: "ai", hasStopped: true });
+  expect((await settled(games, ACCOUNT, id)).rival).toEqual({ type: "ai", hasStopped: true, isResting: true });
   await vi.waitFor(() => expect(giveBack.mock.calls).toEqual([[["ai:trial:guest"]]]));
 });
 
@@ -103,6 +103,6 @@ it("counts a game that the account loses, and none of a guest", async () => {
     expect(await games.leave(person, id)).toEqual(OK);
   }
 
-  expect(outbox).toMatchObject([{ accounts: [{ account: "ana", result: "loss" }] }, { reason: "abandoned" }]);
+  expect(outbox).toMatchObject([{ accounts: [{ account: "ana", result: "loss" }] }, { reason: "surrender" }]);
   expect(outbox[1]).not.toHaveProperty("accounts");
 });

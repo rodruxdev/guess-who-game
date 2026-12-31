@@ -4,7 +4,6 @@ import { ErrorScreen } from "./ErrorScreen";
 
 interface Props {
   onError: (report: ErrorReport) => void;
-  hasUnfinishedGame: () => boolean;
   children: ReactNode;
 }
 
@@ -22,7 +21,6 @@ export class ErrorBoundary extends Component<Props, { failed: boolean }> {
     }
   }
   render() {
-    const { hasUnfinishedGame, children } = this.props;
-    return this.state.failed ? <ErrorScreen hasUnfinishedGame={hasUnfinishedGame} /> : children;
+    return this.state.failed ? <ErrorScreen /> : this.props.children;
   }
 }

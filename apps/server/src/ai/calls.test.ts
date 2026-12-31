@@ -1,7 +1,18 @@
 import { askRival } from "@whox-that/core/rival";
 import { BRAM, contextFor, MIRA, play, startedWith } from "@whox-that/core/rival/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { breaks, createFakeRival, fails, isCut, isSilent, KEY, refuses, says, saysWithUsage } from "./testing";
+import {
+  breaks,
+  createFakeRival,
+  fails,
+  isCut,
+  isSilent,
+  KEY,
+  PERSON_CODE,
+  refuses,
+  says,
+  saysWithUsage,
+} from "./testing";
 
 const QUESTION = "Does she have a wooden spoon?";
 const TEXT = "Yes, a very old spoon.";
@@ -117,6 +128,33 @@ describe("the numbers of a call", () => {
   });
 });
 
+describe("the code of the person", () => {
+  const named = { reply: { type: "answer", meaning: "yes", text: "Mira!" } };
+  const asked = play(startedWith("rival", { player: BRAM.id, rival: MIRA.id }), ["rival", { type: "ask", text: QUESTION }], [
+    "player",
+    { type: "answer", text: "Yes" },
+  ]);
+  const over = play(asked, ["player", { type: "abandon" }]);
+
+  it("goes with every request, also with the second one after a reply with the name", async () => {
+    const { rival, requests } = createFakeRival([() => says(named)]);
+
+    await expect(rival.answer(contextFor(state))).rejects.toThrow("named_character");
+    await expect(rival.playTurn(contextFor(asked))).rejects.toThrow("malformed");
+    await expect(rival.findMismatches(contextFor(over))).rejects.toThrow("malformed");
+
+    expect(requests.map((request) => request.safety_identifier)).toEqual(Array(4).fill(PERSON_CODE));
+  });
+
+  it("isn't in what the model reads", async () => {
+    const { rival, requests } = createFakeRival([() => says(good)]);
+
+    await rival.answer(contextFor(state));
+
+    expect(JSON.stringify(requests[0]?.input)).not.toContain(PERSON_CODE);
+  });
+});
+
 describe("a call that fails", () => {
   it.each([
     ["malformed", () => says({ reply: { type: "answer", text: TEXT } })],
@@ -133,6 +171,7 @@ describe("a call that fails", () => {
     ["no_money", tooMany("a_newer_code", "insufficient_quota")],
     ["server_error", () => fails(500, QUESTION)],
     ["server_error", () => fails(409, QUESTION)],
+    ["unauthorized", () => fails(403, `Blocked: ${PERSON_CODE}`)],
     ["unauthorized", () => fails(401, `Incorrect API key provided: ${KEY}`)],
     ["bad_request", () => fails(400, QUESTION)],
     ["no_connection", () => Promise.reject(new TypeError(`fetch failed: ${QUESTION}`))],
@@ -148,7 +187,7 @@ describe("a call that fails", () => {
     expect(error.message).toBe(code);
     expect(error.cause).toBeUndefined();
     const told = JSON.stringify([calls, error, error.stack]);
-    for (const secret of [QUESTION, TEXT, KEY, "Mira"]) expect(told).not.toContain(secret);
+    for (const secret of [QUESTION, TEXT, KEY, PERSON_CODE, "Mira"]) expect(told).not.toContain(secret);
     for (const spy of [...output, ...logs]) expect(spy).not.toHaveBeenCalled();
   });
 
@@ -213,6 +252,66 @@ describe("a call that fails", () => {
 
     expect(await result).toMatchObject({ ok: false, cause: "rival_threw" });
     expect(calls).toMatchObject([{ result: "timeout", tokens: null, costUsd: null }]);
+  });
+});
+
+describe("the reserve before a reply", () => {
+  const named = { reply: { type: "answer", meaning: "yes", text: `${"\ud83d".repeat(290)}Mira!` } };
+  const ended = play(state, ["rival", { type: "answer", text: "Yes" }], ["player", { type: "abandon" }]);
+
+  it("has the most of each request, also of the one after a reply with the name", async () => {
+    const reserved: (readonly number[])[] = [];
+    const { rival, calls, requests } = createFakeRival([() => says(named)], {
+      reserve(mostUsd) {
+        expect(requests).toEqual([]);
+        reserved.push(mostUsd);
+        return Promise.resolve();
+      },
+    });
+
+    await expect(rival.answer(contextFor(state))).rejects.toThrow("named_character");
+
+    // Two requests, and one reserve before both.
+    expect(calls).toHaveLength(2);
+    expect(reserved).toHaveLength(1);
+    const [first, second] = reserved[0]!;
+    expect(calls[0]?.mostUsd).toBe(first);
+    expect(calls[1]?.mostUsd).toBeLessThanOrEqual(second!);
+    expect(second!).toBeLessThan(2 * first!);
+  });
+
+  it("is only one request when no name is forbidden", async () => {
+    const reserve = vi.fn(() => Promise.resolve());
+    const asked = play(startedWith("rival", { player: BRAM.id, rival: MIRA.id }), ["rival", { type: "ask", text: QUESTION }], [
+      "player",
+      { type: "answer", text: "Yes" },
+    ]);
+    const over = play(asked, ["player", { type: "abandon" }]);
+    const { rival, calls } = createFakeRival([() => says({ reply: { type: "check", checks: [{ question: 1, doNotFit: [] }] } })], { reserve });
+
+    await rival.findMismatches(contextFor(over));
+
+    expect(reserve.mock.calls).toEqual([[[calls[0]?.mostUsd]]]);
+  });
+
+  it("isn't made without a request, such as when there is no answer to check", async () => {
+    const reserve = vi.fn(() => Promise.resolve());
+    const { rival, requests } = createFakeRival([() => says(good)], { reserve });
+
+    expect(await rival.findMismatches(contextFor(ended))).toEqual([]);
+
+    expect([reserve.mock.calls, requests]).toEqual([[], []]);
+  });
+
+  it("sends nothing if it fails, or if the caller stops meanwhile", async () => {
+    const refused = createFakeRival([() => says(good)], { reserve: () => Promise.reject(new Error("No money")) });
+    await expect(refused.rival.answer(contextFor(state))).rejects.toThrow("No money");
+
+    const caller = new AbortController();
+    const late = createFakeRival([() => says(good)], { reserve: () => Promise.resolve(caller.abort()) });
+    await expect(late.rival.answer({ ...contextFor(state), signal: caller.signal })).rejects.toThrow("aborted");
+
+    for (const { requests, calls } of [refused, late]) expect([requests, calls]).toEqual([[], []]);
   });
 });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { viewFor } from "./index";
-import { started } from "./testing";
+import { newGame, started } from "./testing";
 
 const ask = { type: "ask", text: "Is it like that?" } as const;
 const clarify = { type: "askToClarify", text: "What do you mean by that?" } as const;
@@ -25,7 +25,7 @@ describe("asking for a clearer question", () => {
   });
 
   it("is capped at 2 per turn, then only an answer or I don't know is left", () => {
-    const game = started().do("player", ask).do("rival", clarify);
+    const game = started({ mode: "ai" }).do("player", ask).do("rival", clarify);
     game.do("player", ask).do("rival", { type: "askToClarify" }).do("player", ask);
     expect(viewFor(game.state, "rival").clarificationsLeft).toBe(0);
     game.rejects("rival", clarify, "clarify_not_available");
@@ -38,7 +38,7 @@ describe("asking for a clearer question", () => {
   });
 
   it("is only for the answering side, before its first answer", () => {
-    const game = started()
+    const game = started({ mode: "ai" })
       .rejects("rival", clarify, "wrong_phase")
       .do("player", ask)
       .rejects("player", clarify, "not_your_turn")
@@ -49,7 +49,7 @@ describe("asking for a clearer question", () => {
   });
 
   it("blocks the answerer's own name", () => {
-    started()
+    started({ mode: "ai" })
       .do("player", ask)
       .rejects("rival", { type: "askToClarify", text: "About Katara?" }, "names_secret");
   });
@@ -64,15 +64,17 @@ describe("asking for a clearer question", () => {
   });
 });
 
-describe("abandoning an AI game", () => {
-  it("gives the win to the other side", () => {
-    const game = started({ mode: "ai" }).do("player", { type: "abandon" });
-    const result = { winner: "rival", reason: "abandoned" };
-    expect(game.events).toEqual([{ type: "ended", result }]);
-    expect(viewFor(game.state, "player")).toMatchObject({ phase: "ended", result });
-  });
-
-  it("isn't offered against a person", () => {
-    started().rejects("player", { type: "abandon" }, "ai_games_only");
+describe("an AI game that isn't finished", () => {
+  it.each([
+    ["is a draw if the person went away", "abandon", { winner: null, reason: "abandoned" }],
+    ["is a loss if the person gave up, also when the rules didn't offer it", "giveUp", { winner: "rival", reason: "surrender" }],
+  ] as const)("%s", (_, type, result) => {
+    for (const game of [started({ mode: "ai" }), newGame({ mode: "ai" })]) {
+      expect(viewFor(game.state, "player").own.canSurrender).toBe(false);
+      game.do("player", { type });
+      expect(game.events).toEqual([{ type: "ended", result }]);
+      expect(viewFor(game.state, "player")).toMatchObject({ phase: "ended", result });
+    }
+    started().rejects("player", { type }, "ai_games_only");
   });
 });

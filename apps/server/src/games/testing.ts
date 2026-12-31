@@ -115,11 +115,16 @@ export const contentOf = ({ id, text }: Report) =>
 
 /** Counts as Redis does, but forever. */
 export class MemoryBudget implements AiBudget {
+  /** The highest total that it has had. */
+  highest = 0;
   constructor(public total = 0) {}
   spent = () => Promise.resolve(this.total);
-  spend = (amount: number) => {
-    this.total += amount;
-    return Promise.resolve();
+  reserve: AiBudget["reserve"] = (most, limit) => {
+    if (this.total + most > limit) return Promise.resolve({ total: this.total, reserve: null });
+    this.total += most;
+    this.highest = Math.max(this.highest, this.total);
+    const settle = (cost: number) => Promise.resolve(void (this.total += cost - most));
+    return Promise.resolve({ total: this.total, reserve: { settle } });
   };
 }
 
@@ -133,16 +138,17 @@ export const CALL: AiCall = {
 };
 
 /**
- * An AI that plays as this rival, and makes one call each time. A failure of the rival is one of the call.
+ * An AI that plays as this rival, and makes one call each time, after its reserve. A failure of the rival is one of the call.
  * As the real one, it checks nothing after the end if there were no questions.
  */
 export const aiLike =
   (rival: Rival): NewAi =>
-  (onCall) => {
+  ({ reserve, onCall }) => {
     const withCall =
       (job: keyof Rival): Rival[typeof job] =>
       async (context) => {
         if (job === "findMismatches" && context.view.history.length === 0) return [];
+        await reserve([CALL.mostUsd]);
         try {
           const reply = await rival[job](context);
           onCall(CALL);
@@ -159,7 +165,10 @@ export const aiLike =
 export function newParts(random = createSeededRandom(1), adapter = adapterWith()) {
   const logs: object[] = [];
   const delivered: Entry[] = [];
-  const log: Log = { error: (details, message) => void logs.push({ ...details, message }) };
+  const log: Log = {
+    error: (details, message) => void logs.push({ ...details, message }),
+    warn: (details, message) => void logs.push({ level: "warn", ...details, message }),
+  };
   const shared = { now: Date.now, random, log };
   const deliver = (entries: readonly Entry[]) => void delivered.push(...entries);
   return { logs, delivered, parts: { ...shared, deliver, cards: createCards({ adapter, ...shared }) } };

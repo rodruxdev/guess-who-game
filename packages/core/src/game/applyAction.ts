@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import type { QuestionCode } from "../shared";
 import { type Action, actionSchema, playerActionSchema } from "./actionSchema";
 import { IDLE_AI_TURNS_DRAW, MAX_INVALID_MESSAGES, UNKNOWN_DRAW } from "./limits";
 import { mentions } from "./names";
@@ -7,8 +8,8 @@ import {
   canSurrender,
   claimWinAt,
   clarificationsLeft,
-  isBeingPlayed,
   openQuestion,
+  openReady,
   otherSide,
   requestsLeft,
   sideToAct,
@@ -22,6 +23,7 @@ import type {
   Phase,
   QuestionEntry,
   QuestionOutcome,
+  ReadyEntry,
   Rejection,
   RejectionCode,
   Side,
@@ -39,17 +41,8 @@ interface Move {
 
 type Verdict = Rejection | null;
 
-/** Taking one of these steps shows the player is there. */
-const STEPS: readonly Action["type"][] = [
-  "ask",
-  "guess",
-  "answer",
-  "dontKnow",
-  "requestBetter",
-  "askToClarify",
-  "accept",
-  "endTurn",
-];
+/** Between two people, taking one of these steps shows that they are there. Nobody misses a turn against the AI. */
+const STEPS: readonly Action["type"][] = ["guess", "askReady", "answerReady", "dontKnow", "endTurn"];
 
 const isBlank = (text: string): boolean => text.trim() === "";
 
@@ -57,9 +50,8 @@ const reject = (code: RejectionCode): Rejection => ({ code });
 
 /**
  * Applies what a person sent, whatever it is. The check runs here, next to the
- * rules, and not in the screen or in a server's routes: the browser session and
- * a server both have to come through here to change a game, so neither can skip
- * it. Our own code uses `applyAction` for the AI and for what only the system may do.
+ * rules, and not in the routes of the server, so no route can skip it. The server
+ * uses `applyAction` for the AI and for what only the system may do.
  */
 export function applyPlayerAction(
   state: GameState,
@@ -117,6 +109,8 @@ function mismatch({ issues: [issue] }: z.ZodError): Rejection {
 }
 
 function perform(move: Move, action: Action): Verdict {
+  // Nothing that a person writes can reach another one, whatever the action is.
+  if (move.state.mode === "human" && "text" in action) return reject("ai_games_only");
   switch (action.type) {
     case "choose":
       return choose(move, action.character);
@@ -128,6 +122,10 @@ function perform(move: Move, action: Action): Verdict {
       return guess(move, action.character);
     case "answer":
       return answer(move, action.text);
+    case "askReady":
+      return askReady(move, action.question);
+    case "answerReady":
+      return answerReady(move, action.answer);
     case "requestBetter":
       return requestBetter(move, action.text ?? "");
     case "askToClarify":
@@ -150,10 +148,10 @@ function perform(move: Move, action: Action): Verdict {
       return setConnected(move, true);
     case "claimWin":
       return claimWin(move);
-    case "report":
-      return report(move);
     case "abandon":
-      return abandon(move);
+      return leaveAi(move, null, "abandoned");
+    case "giveUp":
+      return leaveAi(move, otherSide(move.side), "surrender");
     case "tick":
       return tick(move);
   }
@@ -216,6 +214,40 @@ function answer(move: Move, text: string): Verdict {
   return null;
 }
 
+/** It can't name a character, so it is never a guess. */
+function askReady(move: Move, code: QuestionCode): Verdict {
+  const { state, side, events } = move;
+  if (state.mode !== "human") return reject("human_games_only");
+  const rejection = outOfTurn(move, "asking");
+  if (rejection) return rejection;
+  state.history.push({
+    type: "ready",
+    id: state.history.length + 1,
+    turnNumber: state.turnNumber,
+    side,
+    question: code,
+    answer: null,
+  });
+  state.messageCount += 1;
+  events.push({ type: "askedReady", side, question: code });
+  enter(move, "answering");
+  return null;
+}
+
+/** A yes or a no is always clear, so nobody reviews it. */
+function answerReady(move: Move, answer: "yes" | "no"): Verdict {
+  const { state, side, events } = move;
+  const rejection = outOfTurn(move, "answering");
+  if (rejection) return rejection;
+  const ready: Mutable<ReadyEntry> | null = openReady(state);
+  if (!ready) return reject("wrong_phase");
+  ready.answer = answer;
+  state.messageCount += 1;
+  events.push({ type: "answeredReady", side, answer });
+  enter(move, "lowering");
+  return null;
+}
+
 function requestBetter(move: Move, text: string): Verdict {
   const { state, side, events } = move;
   const rejection = outOfTurn(move, "reviewing");
@@ -254,7 +286,9 @@ function dontKnow(move: Move): Verdict {
   const own = state.sides[side];
   own.unknownCount += 1;
   state.messageCount += 1;
-  closeQuestion(state, "unknown");
+  const ready: Mutable<ReadyEntry> | null = openReady(state);
+  if (ready) ready.answer = "dontKnow";
+  else closeQuestion(state, "unknown");
   events.push({ type: "didNotKnow", side, count: own.unknownCount });
   if (own.unknownCount >= UNKNOWN_DRAW) end(move, null, "unknown_answers");
   else enter(move, "asking");
@@ -299,16 +333,10 @@ function claimWin(move: Move): Verdict {
   return null;
 }
 
-function report(move: Move): Verdict {
-  if (move.state.mode !== "human") return reject("human_games_only");
-  if (!isBeingPlayed(move.state)) return reject("wrong_phase");
-  end(move, null, "reported");
-  return null;
-}
-
-function abandon(move: Move): Verdict {
+/** Also before the start. */
+function leaveAi(move: Move, winner: Side | null, reason: EndReason): Verdict {
   if (move.state.mode !== "ai") return reject("ai_games_only");
-  end(move, otherSide(move.side), "abandoned");
+  end(move, winner, reason);
   return null;
 }
 
@@ -318,20 +346,10 @@ function tick(move: Move): Verdict {
   const late = sideToAct(state);
   if (late === null || state.deadline === null || now < state.deadline) return reject("not_due");
   events.push({ type: "timedOut", side: late, phase: state.phase });
-  // Only not asking or not answering is a missed turn. Not reviewing or not
-  // lowering cards has a harmless default: accept the answer, end the turn.
-  if (state.phase === "asking") {
-    state.sides[late].missedTurns += 1;
-    passTurn(move);
-  } else if (state.phase === "answering") {
-    state.sides[late].missedTurns += 1;
-    if (question(state).answers.length > 0) acceptAnswer(move);
-    else {
-      // The asker shouldn't lose the turn because the other side is away.
-      closeQuestion(state, "unanswered");
-      enter(move, "asking");
-    }
-  } else if (state.phase === "reviewing") acceptAnswer(move);
+  // Not lowering cards is harmless, so it isn't a missed turn.
+  if (state.phase !== "lowering") state.sides[late].missedTurns += 1;
+  // The asker shouldn't lose the turn because the other side is away.
+  if (state.phase === "answering") enter(move, "asking");
   else passTurn(move);
   return null;
 }
@@ -467,8 +485,9 @@ function startTurn(move: Move, side: Side): void {
 }
 
 function end({ state, events }: Move, winner: Side | null, reason: EndReason): void {
+  const result = { winner, reason };
   state.phase = "ended";
   state.deadline = null;
-  state.result = { winner, reason };
-  events.push({ type: "ended", result: { winner, reason } });
+  state.result = result;
+  events.push({ type: "ended", result });
 }

@@ -122,6 +122,46 @@ it("deletes the game and its person a little after 24 hours from the last action
   }
 });
 
+it("deletes a game without a chosen character much earlier, and nothing is left of it", async () => {
+  const ana = randomUUID();
+  const id = await one.games.start(ana, { language: "en" });
+  const keys = [`game:${id}`, `place:${ana}`];
+  const minutesLeft = async (name: string) => Number(await redisCli("PTTL", name)) / 60_000;
+  for (const name of keys) expect(Math.round(await minutesLeft(name))).toBe(40);
+
+  expect(await two.games.leave(ana, id)).toEqual(OK);
+
+  for (const name of keys) {
+    expect(await minutesLeft(name)).toBeGreaterThan(0.9);
+    expect(await minutesLeft(name)).toBeLessThanOrEqual(1);
+  }
+  for (const work of ["end", "rival"]) expect(await redisCli("ZSCORE", "work:game", `${work}:${id}`)).toBe("");
+  expect(await redisCli("HEXISTS", "outbox", `game:${id}`)).toBe("0");
+});
+
+it("knows how much memory of Redis is used, only if it has a maximum and tells it", async () => {
+  const [, most] = (await redisCli("CONFIG", "GET", "maxmemory")).split("\n");
+  const user = ["ACL", "SETUSER", "silent"];
+  await redisCli(...user, "on", ">SECRET", "~*", "&*", "+@all", "-info");
+  const redis = createRedis(REDIS_URL.replace("//", "//silent:SECRET@"));
+  redis.connect(log);
+  await until(() => redis.ping());
+  try {
+    const used = (await one.redis.memoryUsed())!;
+    expect(used).toBeGreaterThan(0.01);
+    expect(used).toBeLessThan(0.8);
+    await redisCli("CONFIG", "SET", "maxmemory", String(Math.round((Number(most) * used) / 0.9)));
+    expect(await one.redis.memoryUsed()).toBeGreaterThan(0.8);
+    await redisCli("CONFIG", "SET", "maxmemory", "0");
+    expect(await one.redis.memoryUsed()).toBeNull();
+  } finally {
+    await redisCli("CONFIG", "SET", "maxmemory", most!);
+  }
+  expect(await redis.memoryUsed()).toBeNull();
+  await redis.close();
+  await redisCli("ACL", "DELUSER", "silent");
+});
+
 it("counts together what several servers let a person do, until the time of the first one ends", async () => {
   const [name, other] = [randomUUID(), randomUUID()];
   const key = `limit:${name}`;
@@ -176,36 +216,63 @@ it("gives nothing back to a counter that is empty or whose time is over", async 
   expect(await one.redis.limits.take({ name: empty, max: 1, seconds: 600 })).toBe(false);
 });
 
-it("adds together what the AI costs in several servers, by the day in UTC", async () => {
+it("reserves money for the AI in several servers without going over the limit, by the day in UTC", async () => {
   // Days that no other test uses.
   let time = Date.UTC(2001, 0, 1, 23, 59);
-  const [first, second] = [one.redis.budget(() => time), two.redis.budget(() => time)];
+  const budgets = [one.redis.budget(() => time), two.redis.budget(() => time)] as const;
+  const [first, second] = budgets;
+  const key = "ai:spent:2001-01-01";
   expect(await first.spent()).toBe(0);
 
-  await Promise.all([first.spend(10), second.spend(20), first.spend(5)]);
+  // 20 tries at the same moment, and there is money for 3.
+  const reserves = await Promise.all(Array.from({ length: 20 }, (_, index) => budgets[index % 2]!.reserve(30, 100)));
 
-  expect(await Promise.all([first.spent(), second.spent()])).toEqual([35, 35]);
-  expect(Number(await redisCli("TTL", "ai:spent:2001-01-01"))).toBeGreaterThan(2 * 24 * 60 * 60);
+  const got = reserves.flatMap(({ reserve }) => reserve ?? []);
+  expect(got).toHaveLength(3);
+  // Each one learns the total with its own reserve, and the refused ones the total as it is.
+  expect(reserves.flatMap(({ total, reserve }) => (reserve ? total : [])).sort()).toEqual([30, 60, 90]);
+  expect(new Set(reserves.flatMap(({ total, reserve }) => (reserve ? [] : total)))).toEqual(new Set([90]));
+  expect(await Promise.all(budgets.map((budget) => budget.spent()))).toEqual([90, 90]);
+  expect(await second.reserve(11, 100)).toEqual({ total: 90, reserve: null });
+  expect(await second.reserve(10, 100)).toMatchObject({ total: 100, reserve: {} });
+  expect(Number(await redisCli("TTL", key))).toBeGreaterThan(2 * 24 * 60 * 60);
+
+  // The tries end on the next day, with a small cost, none, and more than expected.
   time = Date.UTC(2001, 0, 2);
+  await Promise.all([got[0]!.settle(5), got[1]!.settle(0), got[2]!.settle(31)]);
   expect(await second.spent()).toBe(0);
+  expect(await redisCli("GET", key)).toBe(String(5 + 0 + 31 + 10));
+  expect(Number(await redisCli("TTL", key))).toBeGreaterThan(2 * 24 * 60 * 60);
 });
 
-it("doesn't know what the AI costs without Redis, and adds what it missed when it comes back", async () => {
+it("adds the whole cost of a try whose reserve was lost with Redis", async () => {
+  const budget = one.redis.budget(() => Date.UTC(2001, 0, 4));
+  const { reserve } = await budget.reserve(30, 100);
+  await redisCli("DEL", "ai:spent:2001-01-04");
+
+  await reserve!.settle(5);
+
+  expect(await budget.spent()).toBe(5);
+  expect(Number(await redisCli("TTL", "ai:spent:2001-01-04"))).toBeGreaterThan(0);
+});
+
+it("knows nothing of the money without Redis, and what it couldn't settle stays reserved", async () => {
   const cable = await redisCable();
   const redis = createRedis(cable.url);
   redis.connect(log);
   await until(() => redis.ping());
   const budget = redis.budget(() => Date.UTC(2001, 0, 3));
-  await budget.spend(1);
+  const { reserve } = await budget.reserve(30, 100);
 
   cable.cut();
-  await expect(budget.spend(10)).rejects.toThrow();
-  await expect(budget.spend(20)).rejects.toThrow();
+  await expect(reserve!.settle(1)).rejects.toThrow();
+  await expect(budget.reserve(30, 100)).rejects.toThrow();
   await expect(budget.spent()).rejects.toThrow();
   await cable.join();
 
-  await until(async () => expect(await budget.spent()).toBe(31));
+  await until(async () => expect(await budget.spent()).toBe(30));
   await redis.close();
+  cable.cut();
 });
 
 it("says that it hears the others again after losing only that connection", async () => {
@@ -303,14 +370,14 @@ it.each([
   expect(Number(await redisCli("PTTL", `game:${id}`))).toBeGreaterThan(0);
 });
 
-const NEW_ROOM = { language: "en", timerMinutes: null, callMode: false, nickname: null } as const;
+const NEW_ROOM = { timerMinutes: null, callMode: false, nickname: null } as const;
 const ROOM_NOT_FOUND = { ok: false, error: { code: "room_not_found" } };
 
 /** Two people who have just entered a new room. */
 async function twoFriends() {
   const [ana, ben] = [randomUUID(), randomUUID()];
   const code = await one.rooms.create(ana, NEW_ROOM);
-  expect(await two.rooms.join(ben, code, "Ben")).toEqual(OK);
+  expect(await two.rooms.join(ben, code, "lynx")).toEqual(OK);
   return { ana, ben, code, place: { type: "room", id: code } as const };
 }
 
@@ -467,7 +534,7 @@ describe("a guest who signs in", () => {
     await Promise.all([one.rooms.handOver(ben, account, free), two.rooms.watch(ana, code, "two/a")]);
 
     expect(await one.roomStore.load(code)).toMatchObject({
-      people: { player: { personId: ana, connection: "two/a" }, rival: { personId: account, name: "Ben" } },
+      people: { player: { personId: ana, connection: "two/a" }, rival: { personId: account, name: "lynx" } },
     });
     for (const person of [ana, account]) expect(await two.roomStore.placeOf(person)).toEqual(place);
     expect(await placeKeys(ben)).toBe("0");
@@ -526,37 +593,34 @@ it("puts an entry in the outbox only with a save that works", async () => {
   expect(await one.store.save(last, { deleteAt, work: {}, entries: [entry] })).toBe(true);
   expect(JSON.parse(await waiting())).toEqual(entry);
   expect(await one.games.leave(ana, id)).toEqual(OK);
-  expect(JSON.parse(await waiting())).toMatchObject({ winner: "rival", reason: "abandoned", turns: 1 });
+  expect(JSON.parse(await waiting())).toMatchObject({ winner: "rival", reason: "surrender", turns: 1 });
   expect(await work("end")).toBe("");
 });
 
 it("keeps in the outbox a finished game and its report until each one is removed", async () => {
-  const { ana, ben, code } = await twoFriends();
+  const ana = randomUUID();
+  const id = await startedGame(one.games, ana, "player");
   await redisCli("DEL", "outbox");
-  const character = (await one.roomStore.load(code))!.game!.characters[0]!.id;
-  for (const person of [ana, ben]) {
-    expect(await one.rooms.watch(person, code, `one/${person}`)).toEqual(OK);
-    expect(await one.rooms.act(person, code, { type: "choose", character })).toEqual(OK);
-  }
-  expect(await one.rooms.start(ana, code)).toEqual(OK);
   expect(await two.redis.outbox.some()).toEqual([]);
 
-  expect(await two.rooms.report(ben, code, "offensive")).toEqual(OK);
+  const text = "encrypted";
+  const report = { type: "report", id: `${id}/m3`, reportedAt: 1, reason: "wrong_answer", language: "en", text } as const;
+  const { version, ...game } = (await one.store.load(id))!;
+  const plan = { deleteAt: Date.now() + HOUR, work: {}, entries: [report] };
+  expect(await one.store.save({ ...game, version: version + 1 }, plan)).toBe(true);
+  expect(await two.games.leave(ana, id)).toEqual(OK);
 
-  const { id } = (await one.roomStore.load(code))!.game!;
   const entries = await one.redis.outbox.some();
-  const [game, report] = ["game", "report"].map((type) => entries.find((entry) => entry.type === type)!);
   expect(entries).toHaveLength(2);
-  expect(game).toMatchObject({ id, rival: "friend", winner: null, reason: "reported" });
-  expect(report).toMatchObject({ id: `${id}/rival`, reason: "offensive" });
+  expect(entries).toContainEqual(report);
+  const finished = entries.find(({ type }) => type === "game")!;
+  expect(finished).toMatchObject({ id, rival: "simple", winner: "rival", reason: "surrender" });
   // They wait as long as it takes.
   expect(await redisCli("PTTL", "outbox")).toBe("-1");
-  // The places of both are still the room.
-  for (const person of [ana, ben]) expect(await one.rooms.openRoomOf(person)).toBe(code);
 
-  await one.redis.outbox.remove(game!);
+  await one.redis.outbox.remove(finished);
   expect(await two.redis.outbox.some()).toEqual([report]);
-  await two.redis.outbox.remove(report!);
+  await two.redis.outbox.remove(report);
   expect(await two.redis.outbox.some()).toEqual([]);
 });
 

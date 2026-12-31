@@ -3,21 +3,18 @@ import { summarize, viewFor } from "./index";
 import { type Driver, newGame, other, started } from "./testing";
 
 const MINUTE = 60_000;
-const ask = { type: "ask", text: "Long hair?" } as const;
-const answer = { type: "answer", text: "Yes" } as const;
 const dontKnow = { type: "dontKnow" } as const;
 const invalid = { type: "invalidMessage" } as const;
 const tick = { type: "tick" } as const;
 const claimWin = { type: "claimWin" } as const;
 const surrender = { type: "surrender" } as const;
-const report = { type: "report" } as const;
 const wrongGuess = { type: "guess", character: "id-09" } as const;
 const resultOf = (game: Driver) => viewFor(game.state, "player").result;
 
 /** The current side asks and the other doesn't know, `times` times. */
 function unknowns(game: Driver, times: number): Driver {
   const asker = game.state.turn;
-  for (let i = 0; i < times; i++) game.do(asker, ask).do(other(asker), dontKnow);
+  for (let i = 0; i < times; i++) game.ask().do(other(asker), dontKnow);
   return game;
 }
 
@@ -28,7 +25,7 @@ function playTurns(game: Driver, times: number): Driver {
 
 describe("I don't know", () => {
   it("lets the asker ask something else in the same turn", () => {
-    const game = started().do("player", ask).do("rival", dontKnow);
+    const game = started({ mode: "ai" }).ask().do("rival", dontKnow);
     expect(game.events).toEqual([{ type: "didNotKnow", side: "rival", count: 1 }]);
     expect(viewFor(game.state, "player")).toMatchObject({
       phase: "asking",
@@ -42,7 +39,7 @@ describe("I don't know", () => {
   });
 
   it("can also reply to a request for a better answer", () => {
-    const game = started().do("player", ask).do("rival", answer);
+    const game = started({ mode: "ai" }).ask().answer();
     game.do("player", { type: "requestBetter" }).do("rival", dontKnow);
     expect(viewFor(game.state, "player")).toMatchObject({ phase: "asking", turn: "player" });
   });
@@ -72,8 +69,7 @@ describe("I don't know", () => {
 /** A game between people at every step after the start, with the player's turn. */
 const stepsAgainstAPerson: [string, () => Driver][] = [
   ["asking", () => started()],
-  ["answering", () => started().do("player", ask)],
-  ["reviewing", () => started().do("player", ask).do("rival", answer)],
+  ["answering", () => started().ask()],
   ["lowering", () => started().round()],
   ["calling", () => started({ callMode: true })],
 ];
@@ -93,22 +89,6 @@ describe("giving up against a person", () => {
   it("needs a game that has started", () => {
     const game = newGame().rejects("player", surrender, "surrender_not_offered");
     expect(viewFor(game.state, "player").own.canSurrender).toBe(false);
-  });
-});
-
-describe("leaving with a report", () => {
-  it.each(stepsAgainstAPerson)("ends the game without a winner while %s", (_, at) => {
-    for (const side of ["player", "rival"] as const) {
-      const game = at().do(side, report);
-      const result = { winner: null, reason: "reported" };
-      expect(game.events).toEqual([{ type: "ended", result }]);
-      expect(resultOf(game)).toEqual(result);
-    }
-  });
-
-  it("needs a game between people that has started", () => {
-    newGame().rejects("player", report, "wrong_phase");
-    started({ mode: "ai" }).rejects("player", report, "human_games_only");
   });
 });
 
@@ -152,10 +132,10 @@ describe("AI games", () => {
 
   it("draws at the message limit, counting both sides, clarifications and invalid messages", () => {
     const game = started({ mode: "ai", messageLimit: 6 });
-    game.do("player", invalid).do("player", ask).do("rival", answer);
-    game.do("player", { type: "requestBetter" }).do("rival", answer);
+    game.do("player", invalid).ask().answer();
+    game.do("player", { type: "requestBetter" }).answer();
     expect(resultOf(game)).toBeNull();
-    game.do("player", { type: "accept" }).do("player", { type: "endTurn" }).do("rival", ask);
+    game.do("player", { type: "accept" }).do("player", { type: "endTurn" }).ask();
     expect(viewFor(game.state, "player")).toMatchObject({ messageCount: 6, messageLimit: 6 });
     expect(resultOf(game)).toEqual({ winner: null, reason: "message_limit" });
   });
@@ -170,9 +150,9 @@ describe("AI games", () => {
   it("passes the turn after 3 invalid messages in one turn", () => {
     const game = ai().do("player", invalid);
     expect(game.events).toEqual([{ type: "invalidMessage", side: "player" }]);
-    game.do("player", ask).do("rival", dontKnow).do("player", invalid);
+    game.ask().do("rival", dontKnow).do("player", invalid);
     expect(viewFor(game.state, "player")).toMatchObject({ turn: "player", invalidCount: 2 });
-    game.do("player", ask).do("rival", answer).do("player", invalid);
+    game.ask().answer().do("player", invalid);
     expect(viewFor(game.state, "player")).toMatchObject({
       phase: "asking",
       turn: "rival",
@@ -183,7 +163,7 @@ describe("AI games", () => {
   });
 
   it("doesn't let invalid answers skip the asker's turn", () => {
-    const game = ai().playTurn().do("rival", ask);
+    const game = ai().playTurn().ask();
     for (let i = 0; i < 4; i++) game.do("player", invalid);
     expect(viewFor(game.state, "player")).toMatchObject({ phase: "answering", turn: "rival" });
     game.rejects("rival", invalid, "not_your_turn");
@@ -252,13 +232,12 @@ describe("step timer", () => {
     const deadline = () => viewFor(game.state, "player").deadline;
     expect(deadline()).toBe(game.now + step);
     game.now += step - 1;
-    game.rejects("player", tick, "not_due").do("player", ask);
+    game.rejects("player", tick, "not_due").ask();
     expect(deadline()).toBe(game.now + step);
     game.now += 10;
     game.do("player", { type: "setCard", position: 0, down: true });
     expect(deadline()).toBe(game.now - 10 + step);
-    game.do("rival", answer).now += 10;
-    game.do("player", { type: "requestBetter" });
+    game.answer();
     expect(deadline()).toBe(game.now + step);
   });
 
@@ -292,37 +271,25 @@ describe("step timer", () => {
     game.now += MINUTE;
     game.do("player", tick);
     expect(viewFor(game.state, "player").own.missedTurns).toBe(1);
-    game.do("rival", ask).do("player", answer);
+    game.ask().answer();
     expect(viewFor(game.state, "player").own.missedTurns).toBe(0);
   });
 
   it("gives the turn back to the asker when nobody answers", () => {
     const game = started({ timerMinutes: 1 });
     for (const missedTurns of [1, 2]) {
-      game.do("player", ask).now += MINUTE;
+      game.ask().now += MINUTE;
       game.do("player", tick);
       const view = viewFor(game.state, "player");
       expect(view).toMatchObject({ phase: "asking", turn: "player", other: { missedTurns } });
-      expect(view.history.at(-1)).toMatchObject({ outcome: "unanswered" });
+      expect(view.history.at(-1)).toMatchObject({ answer: null });
     }
     game.do("player", claimWin);
     expect(resultOf(game)?.winner).toBe("player");
   });
 
-  it("keeps the earlier answer when a better one never comes", () => {
-    const game = started({ timerMinutes: 1 }).do("player", ask).do("rival", answer);
-    game.do("player", { type: "requestBetter" }).now += MINUTE;
-    game.do("player", tick);
-    const view = viewFor(game.state, "player");
-    expect(view).toMatchObject({ phase: "lowering", other: { missedTurns: 1 } });
-    expect(view.history.at(-1)).toMatchObject({ answers: ["Yes"], outcome: "accepted" });
-  });
-
-  it("accepts the answer and then passes when the asker stops, without a missed turn", () => {
-    const game = started({ timerMinutes: 1 }).do("player", ask).do("rival", answer);
-    game.now += MINUTE;
-    game.do("rival", tick);
-    expect(viewFor(game.state, "player").phase).toBe("lowering");
+  it("passes the turn when the asker lowers no cards, without a missed turn", () => {
+    const game = started({ timerMinutes: 1 }).round();
     game.now += MINUTE;
     game.do("rival", tick);
     expect(viewFor(game.state, "player")).toMatchObject({
@@ -346,7 +313,7 @@ describe("after the end", () => {
   });
 
   it("summarizes both characters, the history and the answers the caller marked", () => {
-    const game = playTurns(started(), 2);
+    const game = playTurns(started({ mode: "ai" }), 2);
     expect(summarize(game.state, [1])).toBeNull();
     game.do("player", { type: "guess", character: "id-00" });
     const { history } = viewFor(game.state, "player");

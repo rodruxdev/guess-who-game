@@ -1,6 +1,11 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig, devices } from "@playwright/test";
 
 const ADDRESS = "http://localhost:4317/guess-who-game/";
+/** From scripts/with-stores.js, with the `DATABASE_URL`. */
+const { REDIS_PORT = "", SERVER_PORT = "" } = process.env;
+/** A server left by someone else could have an older build. */
+const NEW = { reuseExistingServer: false, timeout: 4 * 60_000 };
 
 /** Run it with `npm run test:e2e`, which keeps it from taking over the computer. */
 export default defineConfig({
@@ -19,11 +24,21 @@ export default defineConfig({
     actionTimeout: 30_000,
     screenshot: "only-on-failure",
   },
-  webServer: {
-    command: "npm run build && npm run preview -- --port 4317 --strictPort",
-    url: ADDRESS,
-    // A server left by someone else could have an older build.
-    reuseExistingServer: false,
-    timeout: 4 * 60_000,
-  },
+  // One after the other, in this order.
+  webServer: [
+    {
+      ...NEW,
+      command: "npm run build --workspace=@whox-that/server && node apps/server/dist/main.js",
+      cwd: fileURLToPath(new URL("../..", import.meta.url)),
+      // Without the key and the monitoring that the terminal may have: the first one costs money.
+      env: {
+        PORT: SERVER_PORT,
+        REDIS_URL: `redis://127.0.0.1:${REDIS_PORT}`,
+        OPENAI_API_KEY: "",
+        OTEL_EXPORTER_OTLP_ENDPOINT: "",
+      },
+      url: `http://127.0.0.1:${SERVER_PORT}/health`,
+    },
+    { ...NEW, command: "npm run build && npm run preview -- --port 4317 --strictPort", url: ADDRESS },
+  ],
 });

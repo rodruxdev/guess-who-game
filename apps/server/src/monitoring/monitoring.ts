@@ -9,7 +9,6 @@ import type { Reply } from "@whox-that/core/protocol";
 import { atMost } from "../stop";
 import { type Exporters, telling } from "./exporters";
 import { createLogStream, type Write } from "./logs";
-import { type Check, type Measure, watchedModerator } from "./moderation";
 import { createNumbers, type Entrance, type Numbers, type Part, type Readings } from "./numbers";
 import { lookedAt, type Looks, watched } from "./watching";
 
@@ -35,19 +34,13 @@ interface MeasuredRequest {
 /** Measures the server from outside, so almost none of its parts knows it. */
 export interface Monitor {
   /**
-   * Measures some work: how long it takes, and if it fails. Inside a request, a message or a turn of the rival,
-   * it is also a step of its trace.
-   */
-  readonly measure: Measure;
-  /**
-   * The same object, where each call that gives a promise is measured with its own name. So are the calls to the
-   * objects that it has or gives, such as "gameStore.save". Each call to the rival is a trace of its own.
+   * The same object, where each call that gives a promise is measured with its own name: how long it takes, and if it
+   * fails. So are the calls to the objects that it has or gives, such as "gameStore.save". Inside a request, a message
+   * or a turn of the rival, each one is also a step of its trace. Each call to the rival is a trace of its own.
    */
   watch<Service extends object>(part: Part, service: Service): Service;
   /** The same object. When a call to one of these methods goes well, its function receives the result. */
   after<Service extends object>(service: Service, looks: Looks<Service>): Service;
-  /** The moderator that `create` makes with a `fetch`. It also counts what it says. */
-  moderator(create: (request: typeof fetch) => Check): Check;
   /** Starts a trace for a request to this route. Without monitoring there is none, as with the next two. */
   readonly request?: (route: string) => MeasuredRequest;
   /** Answers a socket message as a trace of its own. */
@@ -63,10 +56,8 @@ export interface Monitor {
 
 /** Does nothing, and costs nothing. */
 const SILENT: Monitor = {
-  measure: (_part, _operation, work) => work(),
   watch: (_part, service) => service,
   after: (service) => service,
-  moderator: (create) => create(fetch),
   count: createNumbers(createNoopMeter()),
   observe: () => undefined,
   stop: () => Promise.resolve(),
@@ -168,14 +159,9 @@ export function createMonitor({
     };
   }
 
-  const measure = <Result>(service: Part, operation: string, work: () => Promise<Result>) =>
-    call(service, operation, work) as Promise<Result>;
-
   return {
-    measure,
     watch: (part, service) => watched(service, (name, work) => call(part, name, work)),
     after: lookedAt,
-    moderator: (create) => watchedModerator(create, measure, count.textChecked),
     request: (route) => enter("http", route),
     async message(name, answer) {
       const { within, end } = enter("socket", name);

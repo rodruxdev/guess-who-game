@@ -16,21 +16,27 @@ import type { AnswerReporter, Entry, Recorder, ReportReason } from "../records";
 import type { AiBudget, AiLimits, NewAi } from "./ai";
 import { answerIn } from "./answers";
 import type { Cards } from "./cards";
+import { hasContactDetails } from "./contactDetails";
 import { Draft } from "./draft";
 import { finishedGame } from "./finishedGame";
-import { currentState, type Game, hadAi, hasStopped, wakeRival } from "./game";
+import { currentState, type Game, hadAi, hasStarted, hasStopped, wakeRival } from "./game";
 import type { Log } from "./log";
+import { textOf } from "./match";
 import { lookForWork } from "./pendingWork";
 import { createRivalWork, LEASE_MS } from "./rivalWork";
 import { messagesFor, summaryOf, viewOf } from "./sides";
 import type { GameStore, GameWork, Plan, Work } from "./store";
 
-/** Later than this without an action, the person loses. */
+/** Later than this without an action, the game is a draw. */
 const RESUME_MS = RESUME_HOURS * 60 * 60_000;
+/** The same before they choose a character. Anybody can create many of these games, and each one uses memory. */
+const CHOOSE_MS = 30 * 60_000;
 /** More time for a server to end it. If none does, Redis deletes it. */
 const LATE_MS = 10 * 60_000;
 /** After its end, a game stays for a rematch or a last look. */
 const ENDED_MS = 60 * 60_000;
+/** The same for a game that never started. It is enough for a browser that is looking at it. */
+const NEVER_STARTED_MS = 60_000;
 
 /** How many times a change starts again because another one came first. */
 const MAX_TRIES = 5;
@@ -74,7 +80,12 @@ type EntriesFor = (game: Game) => readonly Entry[];
 const OK: Reply = { ok: true };
 const NOT_FOUND: Reply = { ok: false, error: { code: "game_not_found" } };
 const NOT_AVAILABLE: Reply = { ok: false, error: { code: "not_available" } };
+const CONTACT_DETAILS: Reply = { ok: false, error: { code: "contact_details" } };
+const PLAYING_AI = { type: "ai", hasStopped: false, isResting: false } as const;
 const rejected = (rejection: Rejection): Reply => ({ ok: false, error: { code: "rejected", rejection } });
+
+/** When it is a draw if the person doesn't come back. */
+const endOf = (game: Game): number => game.lastActionAt + (hasStarted(game) ? RESUME_MS : CHOOSE_MS);
 
 /** What is kept of a game against the simple rival or the AI, if it has just ended. */
 const finishedIn = (before: Game, after: Game, at: number) =>
@@ -95,10 +106,8 @@ export function createGames(options: GamesOptions) {
 
   /** `previous` is null for a new game. */
   function planFor(game: Game, previous: Game | null): Plan<GameWork> {
-    const hasEnded = game.state.phase === "ended";
-    const endsAt = game.lastActionAt + RESUME_MS;
-    const end = hasEnded ? null : endsAt;
-    const deleteAt = hasEnded ? now() + ENDED_MS : endsAt + LATE_MS;
+    const end = game.state.phase === "ended" ? null : endOf(game);
+    const deleteAt = end === null ? now() + (hasStarted(game) ? ENDED_MS : NEVER_STARTED_MS) : end + LATE_MS;
     // While the rival thinks, its work may belong to another server.
     if (game.rivalSince === (previous?.rivalSince ?? null)) return { deleteAt, work: { end } };
     // This server starts it now.
@@ -137,11 +146,16 @@ export function createGames(options: GamesOptions) {
   const changeOwn = (personId: string, id: string, step: Step, entriesFor?: EntriesFor) =>
     change(id, (game) => (game.personId === personId ? step(game) : NOT_FOUND), entriesFor);
 
-  /** The person left the game, or didn't come back in time. */
-  function abandon(game: Game): Game | Reply {
+  function endBy(type: "abandon" | "giveUp", game: Game): Game | Reply {
     if (game.state.phase === "ended") return rejected({ code: "game_ended" });
-    return wakeRival(new Draft(game, now()).do("player", { type: "abandon" }).result, now());
+    const ended = new Draft(game, now()).do("player", { type }).result;
+    // Without answers to check, the rival has nothing to do.
+    return hasStarted(ended) ? wakeRival(ended, now()) : { ...ended, mismatches: [] };
   }
+  /** A draw: the person started something else, or didn't come back in time. */
+  const abandon = (game: Game) => endBy("abandon", game);
+  /** A loss. */
+  const giveUp = (game: Game) => endBy("giveUp", game);
 
   async function loadOwn(personId: string, id: string | null | undefined): Promise<Game | null> {
     const game = id ? await store.load(id) : null;
@@ -162,7 +176,7 @@ export function createGames(options: GamesOptions) {
       version: 1,
       personId,
       language,
-      rival: opponent === "ai" ? { type: "ai", hasStopped: false } : { type: "simple" },
+      rival: opponent === "ai" ? PLAYING_AI : { type: "simple" },
       ai: null,
       countedIn,
       characters,
@@ -190,14 +204,14 @@ export function createGames(options: GamesOptions) {
       rival: game.rival,
       // Nobody waits for its check after the end.
       rivalTyping: game.rivalSince !== null && view.phase !== "ended",
+      hasAiAnswers: hadAi(game),
       summary: summaryOf(game.state, "player", game.mismatches ?? []),
     };
   }
 
   async function doWork({ type, id }: Work<GameWork>): Promise<void> {
     if (type === "end") {
-      const isOver = (game: Game) => now() >= game.lastActionAt + RESUME_MS;
-      await change(id, (game) => (isOver(game) ? abandon(game) : game));
+      await change(id, (game) => (now() >= endOf(game) ? abandon(game) : game));
     } else {
       const game = await store.load(id);
       if (game) await rivalWork.start(game);
@@ -223,7 +237,7 @@ export function createGames(options: GamesOptions) {
     },
 
     /**
-     * Starts a game and returns its id. The unfinished one of this person ends as a loss. If it fails, the
+     * Starts a game and returns its id. The unfinished one of this person ends as a draw. If it fails, the
      * new one no longer counts anywhere.
      */
     async start(personId: string, newGame: NewGame): Promise<string> {
@@ -276,18 +290,24 @@ export function createGames(options: GamesOptions) {
 
     act: (personId: string, id: string, action: PlayerAction) =>
       changeOwn(personId, id, (game) => {
+        // First of all, because OpenAI would receive it.
+        if (game.rival.type === "ai" && hasContactDetails(textOf(action) ?? "")) return CONTACT_DETAILS;
         const attempt = applyPlayerAction(currentState(game, now()), "player", action, { now: now() });
         if (!attempt.ok) return rejected(attempt.rejection);
         return wakeRival(new Draft(game, now()).act(action, attempt.state.phase === "ended").result, now());
       }),
 
-    leave: (personId: string, id: string) => changeOwn(personId, id, abandon),
+    /** Gives up. */
+    leave: (personId: string, id: string) => changeOwn(personId, id, giveUp),
+
+    /** The person has entered another place. */
+    abandon: (personId: string, id: string) => changeOwn(personId, id, abandon),
 
     /** When the AI has stopped: asks it again, or goes on with the simple rival, its character and its cards. */
     chooseRival: (personId: string, id: string, choice: "simple" | "tryAgain") =>
       changeOwn(personId, id, (game) => {
         if (!hasStopped(game) || game.state.phase === "ended") return NOT_AVAILABLE;
-        const next: Game = { ...game, rival: { type: "ai", hasStopped: false }, lastActionAt: now() };
+        const next: Game = { ...game, rival: PLAYING_AI, lastActionAt: now() };
         if (choice === "tryAgain") return wakeRival(next, now());
         // The turns of the AI without lowering a card aren't its own, or the game could end as a draw at once.
         const state = { ...game.state, aiIdleTurns: 0 };
