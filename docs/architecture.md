@@ -298,7 +298,7 @@ An old link does the same, or the person couldn't read why it doesn't work. The 
 `/guess-who-game/privacy/` and `/guess-who-game/parents/` say in plain words what the game does with the data of a person, and what a parent has to know. Anybody can open them without the game, and send their address.
 
 - **Each one is an HTML file**, `privacy/index.html` and `parents/index.html` in `apps/web`. `vite.config.ts` has the list. So any hosting opens them, also after a reload, and there is no router.
-- **They don't load the game.** `pages.tsx` starts them with React, the styles and their own texts. The board, the session, the socket and the texts of the game stay out, and a test fails if one of them comes in. They ask other sites for nothing, not even the font.
+- **They don't load the game.** `pages.tsx` starts them with React, the styles and their own texts. The board, the session, the socket and the texts of the game stay out, and a test fails if one of them comes in. They ask other sites for nothing.
 - **The texts** are in `app/pages/texts`, one file for each language. They are lists of sections with paragraphs, points and tables, so `app/pages/TextPage.tsx` draws both pages. A test checks that the three languages have the same parts and the same numbers.
 - **The language** is the one of the game, because both remember it in the same place.
 - **While they are drafts**, a line at the top says that no lawyer has checked them, and search engines are asked to leave them out. `IS_DRAFT` of `app/pages/draft.ts` turns off both. The date of the last change is there too.
@@ -307,7 +307,9 @@ An old link does the same, or the person couldn't read why it doesn't work. The 
 
 **They must only say what the code does.** After a change in [what the browser has](#who-is-asking), [what Redis has](#what-redis-has), [what lasts](#what-lasts), [an account](#what-an-account-keeps), [the logs](#running-it), [what OpenAI receives](#ai-rival) or the sites that the browser asks, change the texts too. `app/numbers.ts` has the numbers that come from the server.
 
-On its own, the game asks three other sites, and each one sees the address of the person: the API that has the links of the pictures, the wiki that has the pictures, and Google for the font.
+On its own, the game asks two other sites, and each one sees the address of the person: the API that has the links of the pictures, and the wiki that has the pictures. The browser tests fail if a page asks another one.
+
+**The font** comes from our own server (`src/fonts.css`). The files are in the npm package `@fontsource/chakra-petch`, and are the same ones that Google Fonts has. `fonts.css` only takes the weights 500 and 600, and says which letters each file has, so a browser takes two small files and the others only if it needs them. The names on the 3D cards are painted again when the font arrives. nginx tells the browser to keep the files of `assets` for a year, because a new version has another name. So the text only changes its font in the first visit.
 
 ### Questions for a friend
 

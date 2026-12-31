@@ -179,11 +179,6 @@ export const en: Texts = {
                 "The game takes the pictures of the characters from there.",
               ],
               [
-                "Google Fonts",
-                "The same: your internet address and which browser you use.",
-                "The game takes the shape of its letters from there. This page doesn't.",
-              ],
-              [
                 "The companies where our server and its data are",
                 "All that our server receives and saves goes through their computers.",
                 "The game needs a computer that is always on. We haven't chosen them yet.",

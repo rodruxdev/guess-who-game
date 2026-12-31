@@ -3,14 +3,20 @@ import { type BrowserContext, type ConsoleMessage, expect, type Page, test as ba
 
 /* What the tests share. They only know what a person can see, hear or touch. */
 
-/** The pictures and the font come from other sites. The game works without them, so their failures don't count. */
-const OTHER_SITES =
-  /last-airbender-api\.fly\.dev|vignette\.wikia\.nocookie\.net|fonts\.(googleapis|gstatic)\.com|Game error: pictures_not_loaded/;
+/** Only the pictures come from other sites. The game works without them, so their failures don't count. */
+const PICTURE_SITES = ["last-airbender-api.fly.dev", "vignette.wikia.nocookie.net"];
+const OTHER_SITES = new RegExp(`${PICTURE_SITES.join("|").replaceAll(".", "\\.")}|Game error: pictures_not_loaded`);
 const isFromOtherSites = (message: ConsoleMessage): boolean =>
   OTHER_SITES.test(message.text()) || OTHER_SITES.test(message.location().url);
 
-function collectErrors(context: BrowserContext, errors: string[]): void {
+function collectErrors(context: BrowserContext, errors: string[], baseURL?: string): void {
+  const { host: ours } = new URL(baseURL!);
   context.on("weberror", (error) => errors.push(String(error.error())));
+  // Each site that the page asks learns the address of the person.
+  context.on("request", (request) => {
+    const { protocol, host } = new URL(request.url());
+    if (/^https?:$/.test(protocol) && host !== ours && !PICTURE_SITES.includes(host)) errors.push(`It asks ${host}`);
+  });
   context.on("console", (message) => {
     if (message.type() === "error" && !isFromOtherSites(message)) errors.push(message.text());
   });
@@ -26,14 +32,14 @@ interface Fixtures {
 export const test = base.extend<Fixtures>({
   friendPage: async ({ browser, contextOptions, viewport, baseURL, pageErrors }, run) => {
     const context = await browser.newContext({ ...contextOptions, viewport, baseURL, locale: "es-MX" });
-    collectErrors(context, pageErrors);
+    collectErrors(context, pageErrors, baseURL);
     await run(await context.newPage());
     await context.close();
   },
   pageErrors: [
-    async ({ context }, run) => {
+    async ({ context, baseURL }, run) => {
       const errors: string[] = [];
-      collectErrors(context, errors);
+      collectErrors(context, errors, baseURL);
       await run(errors);
       expect(errors, "errors in the page").toEqual([]);
     },

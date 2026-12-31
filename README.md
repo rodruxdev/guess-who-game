@@ -301,4 +301,4 @@ If step 4 comes before the server sends anything, the alert "The server is down"
 
 The characters come from *Avatar: The Last Airbender*. This project is not affiliated with, endorsed by or sponsored by its owners. Character names and pictures belong to their owners. The picture links come from the third-party [Last Airbender API](https://last-airbender-api.fly.dev/), and your browser loads the pictures from the wiki that hosts them. None of them are covered by this repository's [license](LICENSE).
 
-The title, board and scene were made for this game. The element symbols are by [JorMxDos](https://www.deviantart.com/jormxdos) and are not covered by the license either.
+The title, board and scene were made for this game. The font is [Chakra Petch](https://github.com/m4rc1e/Chakra-Petch), with the SIL Open Font License. The element symbols are by [JorMxDos](https://www.deviantart.com/jormxdos) and are not covered by the license either.

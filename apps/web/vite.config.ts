@@ -33,5 +33,7 @@ export default defineConfig({
     include: ["src/**/*.test.{ts,tsx}"],
     environment: "jsdom",
     setupFiles: "./src/test/setup.ts",
+    // The styles are empty in the tests, except for one that reads their text.
+    css: { include: [/\.css\?raw$/] },
   },
 });

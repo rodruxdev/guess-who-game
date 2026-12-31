@@ -231,7 +231,7 @@ Privacy and For parents. They have no board and no frame, only one column of 840
 - **Text:** 16px, with 18px under the title. Titles in capitals, 36px and 24px.
 - **Tables** have no frame, as the results of an account. Under 640px, each row is a block: its first cell in bold, and the name of the column before each of the others.
 - **Links** look like the quiet action, and are 44px high.
-- **Font:** the one of the system, because the page asks Google for nothing.
+- **Font:** the one of the game.
 - **On paper**, the languages and the links to other pages aren't printed.
 
 ## Painted terrace scene (04)

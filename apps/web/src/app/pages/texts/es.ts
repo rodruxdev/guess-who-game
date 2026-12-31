@@ -179,11 +179,6 @@ export const es: Texts = {
                 "El juego toma de ahí las imágenes de los personajes.",
               ],
               [
-                "Google Fonts",
-                "Lo mismo: tu dirección de internet y qué navegador usas.",
-                "El juego toma de ahí la forma de sus letras. Esta página no.",
-              ],
-              [
                 "Las empresas donde están nuestro servidor y sus datos",
                 "Todo lo que nuestro servidor recibe y guarda pasa por sus computadoras.",
                 "El juego necesita una computadora que esté siempre encendida. Todavía no las elegimos.",

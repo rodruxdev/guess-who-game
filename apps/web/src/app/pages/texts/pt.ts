@@ -179,11 +179,6 @@ export const pt: Texts = {
                 "O jogo pega ali as imagens dos personagens.",
               ],
               [
-                "O Google Fonts",
-                "O mesmo: seu endereço de internet e qual navegador você usa.",
-                "O jogo pega ali o formato das letras. Esta página não.",
-              ],
-              [
                 "As empresas onde ficam nosso servidor e os dados dele",
                 "Tudo o que nosso servidor recebe e guarda passa pelos computadores delas.",
                 "O jogo precisa de um computador que fique sempre ligado. Ainda não escolhemos essas empresas.",
