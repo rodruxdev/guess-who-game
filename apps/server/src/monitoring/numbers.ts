@@ -28,7 +28,6 @@ const REASONS = Object.keys({
   no_discards: true,
   message_limit: true,
   abandoned: true,
-  reported: true,
 } satisfies Record<EndReason, true>);
 
 const JOBS = Object.keys({ answer: true, playTurn: true, findMismatches: true } satisfies Record<AiCall["job"], true>);

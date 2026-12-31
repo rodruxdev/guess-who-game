@@ -20,7 +20,6 @@ export const endReasonSchema = z.enum([
   "no_discards",
   "message_limit",
   "abandoned",
-  "reported",
 ]);
 
 const questionSchema = z.strictObject({
@@ -53,12 +52,7 @@ const guessSchema = z.strictObject({
   correct: z.boolean(),
 });
 
-const resultSchema = z
-  .strictObject({ winner: sideSchema.nullable(), reason: endReasonSchema, reportedBy: sideSchema.optional() })
-  .refine(
-    ({ reason, reportedBy }) => (reason === "reported") === (reportedBy !== undefined),
-    "Only a report says who did it",
-  );
+const resultSchema = z.strictObject({ winner: sideSchema.nullable(), reason: endReasonSchema });
 
 export const viewSchema = z
   .strictObject({

@@ -17,7 +17,7 @@ const GAME: FinishedGame = {
   callMode: true,
   language: null,
   winner: null,
-  reason: "reported",
+  reason: "unknown_answers",
   turns: 7,
 };
 const AI = {
@@ -42,9 +42,9 @@ const WITHOUT_AI = {
 };
 const REPORT: Report = {
   type: "report",
-  id: "game-1/player",
+  id: "game-1/m3",
   reportedAt: Date.UTC(2026, 11, 29),
-  reason: "offensive",
+  reason: "wrong_answer",
   language: "pt",
   text: "encrypted",
 };
@@ -100,7 +100,7 @@ describe("the archive", () => {
         call_mode: 1,
         language: null,
         winner: null,
-        reason: "reported",
+        reason: "unknown_answers",
         turns: 7,
         ...WITHOUT_AI,
       },

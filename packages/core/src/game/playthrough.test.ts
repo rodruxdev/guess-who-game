@@ -45,7 +45,6 @@ function randomMove(state: GameState, random: () => number): [Side, Action] {
     { type: "disconnect" },
     { type: "reconnect" },
     { type: "claimWin" },
-    { type: "report" },
     { type: "tick" },
   ];
   const { toAct, phase } = viewFor(state, "player");
@@ -143,7 +142,7 @@ describe("seeded random games", () => {
     }
     // Proof that the random games reach very different endings.
     expect([...reasons]).toEqual(
-      expect.arrayContaining(["correct_guess", "claimed", "surrender", "reported", "message_limit"]),
+      expect.arrayContaining(["correct_guess", "claimed", "surrender", "message_limit"]),
     );
   }, 60_000);
 });

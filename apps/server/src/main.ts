@@ -11,7 +11,7 @@ import { createCards, createGames, type NewAi } from "./games";
 import { addAccounts, addGames, createApp, createIsFull, createPlaces } from "./http";
 import { createExporters, createMonitor } from "./monitoring";
 import { createAccounts, createEmailSender, createPlayers } from "./players";
-import { createAnswerReporter, createRecorder, createReporter } from "./records";
+import { createAnswerReporter, createRecorder } from "./records";
 import { createRooms, newCode } from "./rooms";
 import { createSockets } from "./sockets";
 import { atMost, createStop } from "./stop";
@@ -111,7 +111,6 @@ const rooms = monitor.after(
     newCode,
     aliveAmong: redis.aliveAmong,
     deliver,
-    newReport: createReporter(config.reportsKey),
     ...shared,
   }),
   { create: count.roomCreated, join: ifOk(count.roomJoined), start: ifOk(() => count.gameStarted("friend")) },

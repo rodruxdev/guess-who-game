@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { decrypt, encrypt } from "./encryption";
 
 const KEY = randomBytes(32);
-const ID = "1b9d/player";
+const ID = "1b9d/m3";
 const TEXT = "¿Es calvo? 🦁";
 
 const bytesOf = (encrypted: string) => Buffer.from(encrypted, "base64");
@@ -23,7 +23,7 @@ it("fails with another key, or with the id of another report", () => {
   const encrypted = encrypt(KEY, ID, TEXT);
 
   expect(() => decrypt(randomBytes(32), ID, encrypted)).toThrow();
-  expect(() => decrypt(KEY, "1b9d/rival", encrypted)).toThrow();
+  expect(() => decrypt(KEY, "1b9d/m5", encrypted)).toThrow();
 });
 
 it.each([

@@ -80,15 +80,12 @@ export type EndReason =
   | "unknown_answers"
   | "no_discards"
   | "message_limit"
-  | "abandoned"
-  | "reported";
+  | "abandoned";
 
 export interface GameResult {
-  /** null means that nobody won: a draw or a report. */
+  /** null is a draw. */
   readonly winner: Side | null;
   readonly reason: EndReason;
-  /** Only when the reason is "reported": the side that reported the other one and left. */
-  readonly reportedBy?: Side;
 }
 
 export interface SideState {

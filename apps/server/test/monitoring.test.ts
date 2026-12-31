@@ -15,7 +15,7 @@ afterEach(() => {
 });
 afterAll(endAll);
 
-/** A room with names, a question, a refused text and a report. */
+/** A room with names, a question and a refused text, until somebody gives up. */
 async function playWithFriend(server: Server) {
   const [ana, ben] = [new Browser("quetzal"), new Browser("kraken")];
   const code = await ana.newRoom(server);
@@ -32,8 +32,8 @@ async function playWithFriend(server: Server) {
   const [asker, other] = ana.game.view.toAct === "player" ? [ana, ben] : [ben, ana];
   expect(await send(asker.socket, "act", { action: { type: "ask", text: HIDDEN } })).toMatchObject({ ok: false });
   await asker.act({ type: "askReady", question: "hairPresent:no" });
-  await other.press("report");
-  await until(() => expect(ana.game.summary?.result.reason).toBe("reported"));
+  await other.press("leave");
+  await until(() => expect(ana.game.summary?.result.reason).toBe("surrender"));
 }
 
 async function sendWrongThings(server: Server) {
@@ -85,13 +85,13 @@ it("sends the numbers, the traces and the logs of complete games, and nothing pr
   const { reason } = view.result!;
   // This server also ends what the ones of the other files have left.
   expect(valueOf("whox.games.finished", { rival: "simple", reason, call_mode: false })).toBeGreaterThanOrEqual(1);
-  expect(valueOf("whox.games.finished", { rival: "friend", reason: "reported", call_mode: false })).toBe(1);
+  expect(valueOf("whox.games.finished", { rival: "friend", reason: "surrender", call_mode: false })).toBe(1);
   expect([valueOf("whox.rooms.created"), valueOf("whox.rooms.joined")]).toEqual([1, 1]);
   expect(valueOf("whox.requests", { operation: "act", result: "rejected" })).toBe(1);
   expect(valueOf("whox.requests", { operation: "/api/rooms", result: "invalid_request" })).toBe(1);
   expect(valueOf("whox.requests", { operation: "unknown", entrance: "http", result: "invalid_request" })).toBe(1);
   expect(valueOf("whox.requests", { operation: "/health" })).toBeUndefined();
-  expect(valueOf("whox.calls", { service: "sqlite", operation: "keep", result: "ok" })).toBeGreaterThanOrEqual(3);
+  expect(valueOf("whox.calls", { service: "sqlite", operation: "keep", result: "ok" })).toBeGreaterThanOrEqual(2);
 
   const spans = receiver.spans();
   const nameOf = (id?: string) => spans.find(({ spanId }) => spanId === id)?.name;

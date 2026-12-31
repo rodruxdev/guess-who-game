@@ -26,7 +26,7 @@ const VALID: Record<Name, object[]> = {
   ],
   start: [{}],
   leave: [{}],
-  report: [{}, { reason: "offensive" }, { reason: "unfair" }, { messageId: "m3", reason: "wrong_answer" }],
+  report: [{ messageId: "m3" }, { messageId: "m3", reason: "wrong_answer" }],
   rematch: [{}],
   rivalChoice: [{ choice: "simple" }, { choice: "tryAgain" }],
 };
@@ -45,7 +45,7 @@ const INVALID: Record<Name, unknown[]> = {
   ],
   start: [],
   leave: [],
-  report: [{ reason: "They wrote my address" }, { messageId: 3 }],
+  report: [{}, { reason: "wrong_answer" }, { messageId: "m3", reason: "They wrote my address" }, { messageId: 3 }],
   rematch: [],
   rivalChoice: [{}, { choice: "wait" }],
 };

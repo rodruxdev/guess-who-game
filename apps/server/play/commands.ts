@@ -115,15 +115,10 @@ function lastAnswer({ game }: Situation): string | null {
   return last;
 }
 
-function report(typed: string, now: Situation): Step {
-  if (!now.room) {
-    const messageId = lastAnswer(now);
-    if (messageId === null) return say("There is no answer to report yet.");
-    return { say: ["If the server accepts it, the last answer is reported."], send: [{ name: "report", data: { messageId, reason: "wrong_answer" } }] };
-  }
-  const reason = (["offensive", "unfair"] as const).find((one) => one === typed);
-  if (typed !== "" && !reason) return say("The reason can be offensive or unfair, or nothing.");
-  return { send: [{ name: "report", data: { reason } }] };
+function report(_: string, now: Situation): Step {
+  const messageId = lastAnswer(now);
+  if (messageId === null) return say("There is no answer to report yet.");
+  return { say: ["If the server accepts it, the last answer is reported."], send: [{ name: "report", data: { messageId, reason: "wrong_answer" } }] };
 }
 
 function rematch(_: string, now: Situation): Step {
@@ -217,9 +212,8 @@ const COMMANDS: Record<string, Command> = {
     run: () => act({ type: "claimWin" }),
   },
   report: {
-    use: "[reason]",
-    help: "With a friend, end the game without a winner, because they are offensive or unfair. Against the AI, report its last answer.",
-    isUseful: (now) => (now.room ? isPlaying(now) || hasEnded(now) : !!now.game?.hasAiAnswers && lastAnswer(now) !== null),
+    help: "Report the last answer of the AI, because it is wrong",
+    isUseful: (now) => !!now.game?.hasAiAnswers && lastAnswer(now) !== null,
     run: report,
   },
   tryagain: { help: "Ask the AI again", isUseful: hasStopped, run: () => choose("tryAgain") },

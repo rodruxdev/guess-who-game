@@ -1,19 +1,17 @@
 import type { ReactNode } from "react";
 import type { Character } from "@whox-that/core/characters";
 import { type GameView, RESUME_HOURS } from "@whox-that/core/game";
-import type { FriendReason } from "../session";
 import type { RivalAnswer } from "./answers";
 import { useGameTexts } from "./friend";
 import { GuessDialog } from "./GuessDialog";
 import { ReportDialog } from "./ReportDialog";
-import { ReportFriendDialog } from "./ReportFriendDialog";
 import { Button } from "./ui/Button";
 import { Dialog } from "./ui/Dialog";
 import { SendButton } from "./ui/SendButton";
 import type { Reports } from "./useReports";
 
 export type OpenDialog =
-  | { type: "leave" | "surrender" | "leaveAndReport" }
+  | { type: "leave" | "surrender" }
   /** Only for the turn when it was opened. */
   | { type: "guess"; ids: readonly string[]; fromQuestion: boolean; turnNumber: number }
   | { type: "report"; answer: RivalAnswer };
@@ -29,14 +27,12 @@ interface Props {
   onLeave: () => void;
   onSurrender: () => void;
   onReport: Reports["report"];
-  onLeaveAndReport: (reason: FriendReason | null) => void;
   onClose: () => void;
 }
 
 /** The dialogs of a game, one at a time. */
 export function GameDialogs(props: Props) {
-  const { open, view, characters, isBlocked, isLost, onGuess, onLeave, onSurrender, onReport } = props;
-  const { onLeaveAndReport, onClose } = props;
+  const { open, view, characters, isBlocked, isLost, onGuess, onLeave, onSurrender, onReport, onClose } = props;
   const t = useGameTexts();
   switch (open.type) {
     case "guess":
@@ -62,17 +58,6 @@ export function GameDialogs(props: Props) {
     case "report":
       return (
         <ReportDialog answer={open.answer} isBlocked={isBlocked} isLost={isLost} onReport={onReport} onClose={onClose} />
-      );
-    case "leaveAndReport":
-      return (
-        <ReportFriendDialog
-          isLeaving
-          isCall={false}
-          isBlocked={isBlocked}
-          isLost={isLost}
-          onReport={onLeaveAndReport}
-          onClose={onClose}
-        />
       );
   }
 }

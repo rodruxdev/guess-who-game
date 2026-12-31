@@ -8,7 +8,6 @@ const invalid = { type: "invalidMessage" } as const;
 const tick = { type: "tick" } as const;
 const claimWin = { type: "claimWin" } as const;
 const surrender = { type: "surrender" } as const;
-const report = { type: "report" } as const;
 const wrongGuess = { type: "guess", character: "id-09" } as const;
 const resultOf = (game: Driver) => viewFor(game.state, "player").result;
 
@@ -90,22 +89,6 @@ describe("giving up against a person", () => {
   it("needs a game that has started", () => {
     const game = newGame().rejects("player", surrender, "surrender_not_offered");
     expect(viewFor(game.state, "player").own.canSurrender).toBe(false);
-  });
-});
-
-describe("leaving with a report", () => {
-  it.each(stepsAgainstAPerson)("ends the game without a winner while %s, and both know who did it", (_, at) => {
-    for (const side of ["player", "rival"] as const) {
-      const game = at().do(side, report);
-      const result = { winner: null, reason: "reported", reportedBy: side };
-      expect(game.events).toEqual([{ type: "ended", result }]);
-      expect(resultOf(game)).toEqual(result);
-    }
-  });
-
-  it("needs a game between people that has started", () => {
-    newGame().rejects("player", report, "wrong_phase");
-    started({ mode: "ai" }).rejects("player", report, "human_games_only");
   });
 });
 

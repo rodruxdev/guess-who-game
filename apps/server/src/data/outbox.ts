@@ -3,7 +3,7 @@ import type { Client } from "./connection";
 import { nameOf } from "./names";
 
 /**
- * A hash with the JSON of each entry by its name, such as "report:1b9d/player". The scripts of `saved.ts`
+ * A hash with the JSON of each entry by its name, such as "report:1b9d/m3". The scripts of `saved.ts`
  * write in it. It has no time limit, because an entry waits until SQLite has it.
  */
 export const OUTBOX_KEY = "outbox";

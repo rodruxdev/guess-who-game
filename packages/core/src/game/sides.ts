@@ -31,8 +31,4 @@ const turnEntry = <Entry extends HistoryEntry>(entry: Entry): Entry => ({
   side: otherSide(entry.side),
 });
 
-const turnResult = ({ winner, reason, reportedBy }: GameResult): GameResult => ({
-  winner: winner && otherSide(winner),
-  reason,
-  ...(reportedBy && { reportedBy: otherSide(reportedBy) }),
-});
+const turnResult = ({ winner, reason }: GameResult): GameResult => ({ winner: winner && otherSide(winner), reason });

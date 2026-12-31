@@ -121,7 +121,6 @@ describe.each(["en", "es", "pt"] as const)("the numbers of the rules in %s", (la
           reports={reports}
           onAct={vi.fn()}
           onChooseRival={vi.fn()}
-          onLeaveAndReport={vi.fn()}
           onMovedOn={vi.fn()}
           onForgetError={vi.fn()}
           onChatOpen={vi.fn()}

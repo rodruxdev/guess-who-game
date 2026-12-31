@@ -57,7 +57,6 @@ describe("a command", () => {
     ["/yes", answeringReady, act({ type: "answerReady", answer: "yes" })],
     ["/no", answeringReady, act({ type: "answerReady", answer: "no" })],
     ["/start", choosing, message("start")],
-    ["/report unfair", asking, { send: [{ name: "report", data: { reason: "unfair" } }] }],
     ["/quit", asking, { then: "quit" }],
   ])("%s sends its message", (line, now, step) => {
     expect(read(line, now)).toEqual(step);
@@ -140,12 +139,12 @@ describe("a command", () => {
 
 it.each<[string, Situation, string]>([
   ["choosing in a room", choosing, "/choose /lower /cards /leave /help /quit"],
-  ["my turn with a friend", asking, "/questions /ask /guess /lower /end /cards /report /giveup /help /quit"],
-  ["answering a friend", answeringReady, "/yes /no /dontknow /lower /cards /report /giveup /help /quit"],
+  ["my turn with a friend", asking, "/questions /ask /guess /lower /end /cards /giveup /help /quit"],
+  ["answering a friend", answeringReady, "/yes /no /dontknow /lower /cards /giveup /help /quit"],
   ["my turn with the simple rival", askingSimple, "/guess /lower /end /cards /giveup /help /quit"],
   ["answering the simple rival", answering, "/dontknow /clarify /lower /cards /giveup /help /quit"],
   ["an AI that has stopped", stopped, "/dontknow /clarify /lower /cards /tryagain /simple /giveup /help /quit"],
-  ["call mode", calling, "/guess /lower /cards /report /giveup /help /quit"],
+  ["call mode", calling, "/guess /lower /cards /giveup /help /quit"],
   ["after a game", over, "/cards /rematch /leave /help /quit"],
 ])("the help only has what is possible: %s", (_, now, names) => {
   const [, ...commands] = read("/help", now).say ?? [];

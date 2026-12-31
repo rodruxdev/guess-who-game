@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { PlayerAction } from "@whox-that/core/game";
 import type { GameMessage } from "@whox-that/core/protocol";
-import type { FriendReason, SendReply } from "../session";
+import type { SendReply } from "../session";
 import { AwayNotice } from "./AwayNotice";
 import { MessageList } from "./chat/MessageList";
 import { linesOf, messageText } from "./chat/messageText";
@@ -11,7 +11,6 @@ import { CallHeader, GameMenu } from "./GameHeader";
 import { GuessDialog } from "./GuessDialog";
 import { MovedCards } from "./MovedCards";
 import type { ErrorKey } from "./refusals";
-import { ReportFriendDialog } from "./ReportFriendDialog";
 import type { FriendNews } from "./shown";
 import { isAway } from "./step";
 import { Button } from "./ui/Button";
@@ -28,17 +27,16 @@ interface Props {
   /** Why the last action was refused. */
   error: ErrorKey | null;
   onAct: (action: PlayerAction) => Promise<SendReply>;
-  onLeaveAndReport: (reason: FriendReason | null) => void;
   onForgetError: () => void;
 }
 
 /** A game between friends who talk on a call: the guesses and two buttons, without turns or anything to write. */
 export function CallScreen(props: Props) {
-  const { game, news, isSmall, isBlocked, isLost, error, onAct, onLeaveAndReport, onForgetError } = props;
+  const { game, news, isSmall, isBlocked, isLost, error, onAct, onForgetError } = props;
   const t = useGameTexts();
   const language = useLanguage();
   const { view, characters, messages } = game;
-  const [dialog, setDialog] = useState<"guess" | "surrender" | "report" | null>(null);
+  const [dialog, setDialog] = useState<"guess" | "surrender" | null>(null);
   const closeDialog = () => setDialog(null);
   const { chat: panel } = useGameFocus({
     step: "calling",
@@ -75,7 +73,6 @@ export function CallScreen(props: Props) {
           isSmall={isSmall}
           onSurrender={() => setDialog("surrender")}
           onLeave={null}
-          onReport={() => setDialog("report")}
         />
         <AwayNotice view={view} isBlocked={isBlocked} onClaim={() => send({ type: "claimWin" })} />
         {/* On a portrait phone it always has the same height. If not, each guess would move the cards under a thumb. */}
@@ -115,17 +112,6 @@ export function CallScreen(props: Props) {
         />
       )}
       {dialog === "surrender" && <SurrenderDialog {...shared} onConfirm={() => send({ type: "surrender" })} />}
-      {dialog === "report" && (
-        <ReportFriendDialog
-          {...shared}
-          isLeaving
-          isCall
-          onReport={(reason) => {
-            closeDialog();
-            onLeaveAndReport(reason);
-          }}
-        />
-      )}
     </main>
   );
 }

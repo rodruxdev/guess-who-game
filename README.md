@@ -9,7 +9,7 @@ The board is a 3D scene drawn for this game. It works on desktop and phones, in 
 - A full game against an **AI**: questions, answers, guesses, surrender, draws and rematches. It needs a server with a [key of OpenAI](#the-server), and each person has a limit of games. You can report an answer that is wrong.
 - The same against the **simple rival**, without a limit. It follows a script and isn't an AI, so it only understands questions about looks, home, abilities and similar facts. If the AI stops in the middle of a game, the simple rival can go on.
 - A game with a **friend**, in a room with a code or a link. Nobody writes: one of you chooses a question from a list, and the other one answers "Yes", "No" or "I don't know". Each one reads it in their language. Each step can have a limit of 1, 2 or 5 minutes. If you talk on a call, you can play without the questions and without turns. If your friend goes away, you can wait or claim the win, and after the end you can play again.
-- A friend has a nickname from a list of animals. You can leave a game and report a friend who doesn't play fair.
+- A friend has a nickname from a list of animals.
 - The server runs the game, so nobody can find the rival's character in the browser. An unfinished game waits there for 24 hours, and a lost connection comes back by itself.
 - Without WebGL, a flat board replaces the 3D scene. Without pictures, the cards show names.
 
@@ -128,7 +128,8 @@ You can play against the simple rival or the AI, create a room, or join one with
 | `/end` | Ends your turn |
 | `/cards` | Shows your cards |
 | `/claim` | Wins, when your friend doesn't play for a while |
-| `/report`, `/giveup` | Ends the game, without a winner or with a loss. Against the AI, `/report` reports its last answer, and the game goes on. |
+| `/report` | Against the AI: reports its last answer, and the game goes on |
+| `/giveup` | Loses the game |
 | `/tryagain`, `/simple` | When the AI has stopped: asks it again, or goes on with the simple rival |
 | `/rematch`, `/leave` | Plays again, or goes back to the menu |
 | `/quit` | Closes the client. The next time, it offers to go on. |
@@ -156,7 +157,7 @@ Enter without a text shows what the game waits for, and how long is left.
 | `npm run test:e2e:ci` | The same without limits; it only runs in CI |
 | `npm run evals` | Measures how well the AI plays, with the real OpenAI. It costs money, so only the owner runs it. |
 | `npm run tables` | After a change in `tables.ts` or `accountTables.ts` of `apps/server/src/data`, writes the SQL that changes the real tables. Commit it too. |
-| `npm run reports` | Shows what people reported, already decrypted |
+| `npm run reports` | Shows the answers of the AI that people reported, already decrypted |
 | `npm run grafana` | Sends the charts and the alerts to [Grafana Cloud](#in-grafana-cloud) |
 | `npm run deploy` | Publishes `apps/web/dist` to GitHub Pages; build first. **Don't use it now:** there is no server there, so nobody could start a game. |
 
@@ -194,7 +195,7 @@ The summary goes to the screen, and everything else to a file in `apps/server/ev
 
 ### Read the reports
 
-`npm run reports` shows the reports of the last 30 days: the date, the reason, the language and what was reported. For a friend, that is their nickname. For an answer of the AI, it is the question, the answer and the character that the AI had. Without anything else, it reads the database of `npm run dev:server`. To read the real ones, put the `DATABASE_URL` and the `REPORTS_KEY` of that server in a file `.env` at the root, and remove them afterwards. The first line says which database it is reading. If no server has used that database yet, the answer is `no such table`.
+`npm run reports` shows the reports of the last 30 days: the date, the reason, the language, the question, the answer and the character that the AI had. Without anything else, it reads the database of `npm run dev:server`. To read the real ones, put the `DATABASE_URL` and the `REPORTS_KEY` of that server in a file `.env` at the root, and remove them afterwards. The first line says which database it is reading. If no server has used that database yet, the answer is `no such table`.
 
 ### See how the server works
 

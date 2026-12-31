@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import type { PlayerAction } from "@whox-that/core/game";
-import type { FriendReason, GameSession, SendReply, SessionSnapshot } from "../session";
+import type { GameSession, SendReply, SessionSnapshot } from "../session";
 import { type Refusal, refusalKey } from "./refusals";
 import { momentOf } from "./step";
 
@@ -76,7 +76,6 @@ export function useActions(session: GameSession, situation: Situation) {
     chooseRival: (choice: "simple" | "tryAgain") => follow(() => session.chooseRival(choice)),
     start: () => follow(session.start),
     rematch: () => follow(session.rematch),
-    reportFriend: (reason: FriendReason | null) => follow(() => session.reportFriend(reason)),
     leaveRoom: () => follow(session.leaveRoom),
     isSending,
     error: errorNow(),

@@ -17,7 +17,7 @@ import type { Nickname } from "@whox-that/core/shared";
 import { apply, type Match, showAction } from "../games";
 
 /** Change it whenever `Room`, `Match` or the state of the rules changes. A server only reads the rooms with its number. */
-export const ROOM_FORMAT = 5;
+export const ROOM_FORMAT = 6;
 
 /** Later than this without the admin, the other person is the admin. */
 const ADMIN_WAIT_MS = 2 * 60_000;
@@ -232,18 +232,6 @@ export function leave(room: Room, side: Side, now: number): Room {
     game: staysGame ? game : null,
     endedAt: staysGame ? endedAt : null,
   };
-}
-
-/**
- * Ends the game without a winner, and both know who did it. After the end it changes nothing and nobody is told, but
- * the copy is saved with the report. So nobody can avoid one by giving up.
- */
-export function report(room: Room, side: Side, now: number): Room | Refusal {
-  const { game } = room;
-  const state = stateOf(room);
-  if (game && state === "ended") return { ...room };
-  if (!game || state !== "playing") return refusal("not_available");
-  return withGame(room, apply(game, side, { type: "report" }, now), now);
 }
 
 export function rematch(room: Room, side: Side, deal: Deal): Room | Refusal {

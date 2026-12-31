@@ -214,7 +214,6 @@ Also derived: `#ffffff` in open fields, `#5b6772` placeholder text, `rgba(206,22
   - The list has the same height in every topic, so nothing moves under the mouse. The last message always stays visible over it.
 - **Answers:** three outline buttons of the same width, 48px high, right under the question. None is orange.
 - **After an answer**, the text about the step starts with it: "Dolphin answered "No". Lower the cards that don't fit."
-- **Reports** are quiet: underlined text, never orange. In their dialogs, the orange button is the one that reports nothing.
 
 ## Painted terrace scene (04)
 

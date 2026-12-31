@@ -79,8 +79,8 @@ describe("each person", () => {
     ],
     [
       "an end without a winner",
-      { id: "m1", role: "system", key: "event.ended", params: { winner: "none", reason: "reported" } },
-      { id: "m1", role: "system", key: "event.ended", params: { winner: "none", reason: "reported" } },
+      { id: "m1", role: "system", key: "event.ended", params: { winner: "none", reason: "unknown_answers" } },
+      { id: "m1", role: "system", key: "event.ended", params: { winner: "none", reason: "unknown_answers" } },
     ],
   ])("is the player in the chat, with %s", (_what, message, turned) => {
     expect(messagesFor({ messages: [message] }, "player")).toEqual([message]);

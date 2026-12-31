@@ -41,7 +41,7 @@ export function clarificationsLeft(state: GameState): number {
   return MAX_CLARIFICATIONS - state.clarifyCount;
 }
 
-export const isBeingPlayed = ({ phase }: GameState): boolean =>
+const isBeingPlayed = ({ phase }: GameState): boolean =>
   phase !== "choosing" && phase !== "ended";
 
 /** A person can leave another one at any moment. Against the AI, it is a way out for whoever is stuck. */

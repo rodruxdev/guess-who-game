@@ -14,7 +14,7 @@ Accepted with the brief. They can still change.
 4. **You don't have to discard a card** after an answer. You can raise or lower your own cards at any time.
 5. **If the answers rule out all 24 characters,** the AI brings back the ones that fit best and keeps playing.
 6. **If a player disconnects,** the rival can claim the win or keep waiting after 2 minutes. The same applies after 2 missed turns in a row when a timer is on. Before the start there is nothing to win: if the admin is gone for 2 minutes, the friend becomes the admin.
-7. **Chats are deleted** when the room closes. What somebody reports is kept for 30 days, encrypted.
+7. **Chats are deleted** when the room closes. An answer of the AI that somebody reports is kept for 30 days, encrypted.
 8. **Each player's cards are in a different order,** so the rival's board shows how many cards are down but not which characters they are.
 9. **"I don't know" answers are counted per player over the whole game,** not in a row. In AI games they don't count toward the 3-round draw.
 10. **If OpenAI fails mid-game,** the server retries. If it still fails, the player chooses to continue with the simple rival or to come back within 24 hours. That game doesn't use up a daily game.
@@ -60,10 +60,9 @@ Questions can be about how the character looks in the picture or about the story
 
 ### How a game ends
 
-- **Win:** someone guesses correctly, the rival surrenders or gives up, or a player claims the win after the rival disconnects. In a friend game you can give up at any time.
+- **Win:** someone guesses correctly, the rival surrenders or gives up, or a player claims the win after the rival disconnects. In a friend game you can give up at any time, and it is the only way to leave.
 - **Draw, any game:** a player answers "I don't know" 10 times.
 - **Draw, AI games only:** the AI discards nobody for 3 of its turns in a row, the message limit is reached, or you don't finish the game.
-- **No winner:** a player leaves and reports the rival.
 - At the end, both characters and the full question history are shown. In AI games, answers that didn't match your character are marked.
 
 ## Modes
@@ -85,7 +84,6 @@ Children and adults could play together, so two people never write to each other
 1. One person chooses a question from a list, by topic. The other one answers yes, no or "I don't know".
 2. The nicknames come from a list too, and nobody sees the name of an account.
 3. The forms say: "Play only with somebody you know."
-4. Leaving with a report ends the game without a winner. The rival reads who reported them and that we are sorry, but not the reason.
 
 ## The simple rival
 
@@ -173,8 +171,8 @@ Tests before setting the final limits:
 | Tricking the AI through chat | Your messages are treated as game text, not instructions. The turn-playing job doesn't know your character, and the server decides who wins. |
 | The AI revealing its character | The server blocks answers containing the name. Tests will include attempts to extract it. |
 | Repeated guest trials | Bot check, plus limits per device and network. This reduces abuse but can't fully stop it. |
-| Abusive chat | Private rooms only, no free text between people, and leaving with a report. |
-| Private data | Little is stored, and chats are deleted when the room closes. Players are told that OpenAI receives the messages of AI games, that it can keep them for up to 30 days, that we can read what they report, and what a friend can see. |
+| Abusive chat | Private rooms only, and no free text between people. |
+| Private data | Little is stored, and chats are deleted when the room closes. Players are told that OpenAI receives the messages of AI games, that it can keep them for up to 30 days, that we can read the answers that they report, and what a friend can see. |
 | Copyright | Unofficial fan notice, credits, removal contact and no monetization. **The risk remains**, and must be revisited before charging for anything. |
 
 ## Not in release 1

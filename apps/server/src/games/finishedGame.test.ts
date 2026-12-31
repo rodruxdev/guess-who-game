@@ -73,19 +73,15 @@ it.each<[string, (games: Games) => Promise<unknown>]>([
   await games.stop();
 });
 
-it.each([
-  ["a draw", "no_discards", [{ account: "ana", result: "draw" }]],
-  ["a report", "reported", undefined],
-] as const)("counts %s for its accounts as it should", (_what, reason, accounts) => {
+it("counts a draw for its accounts", () => {
   const at = (phase: string, result: object | null) =>
     ({ id: "1", state: { phase, result, callMode: false, turnNumber: 9 } }) as unknown as Match;
   const people = { player: "account:ana", rival: "guest" };
   const about = { rival: "friend", language: null, endedAt: 1, people } as const;
 
-  const [entry] = finishedGame(at("asking", null), at("ended", { winner: null, reason }), about);
+  const [entry] = finishedGame(at("asking", null), at("ended", { winner: null, reason: "unknown_answers" }), about);
 
-  expect(entry).toMatchObject({ winner: null, reason });
-  expect(entry?.accounts).toEqual(accounts);
+  expect(entry).toMatchObject({ winner: null, reason: "unknown_answers", accounts: [{ account: "ana", result: "draw" }] });
   expect(entry).not.toHaveProperty("people");
 });
 
